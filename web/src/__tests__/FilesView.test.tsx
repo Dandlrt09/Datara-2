@@ -247,7 +247,8 @@ describe("FilesView", () => {
     const refetch = vi.fn();
     useFilesMock.mockReturnValue(
       listResult({
-        data: [],
+        // A failed FIRST read: nothing ever resolved, so there is no data.
+        data: undefined,
         error: new Error("Session files failed"),
         refetch,
       }),
@@ -259,10 +260,66 @@ describe("FilesView", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the cached rows with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
+    const refetch = vi.fn();
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: [sessionFile],
+        error: new Error("Session files failed"),
+        refetch,
+      }),
+    );
+    renderWithProviders(<FilesView />);
+
+    // Cached rows stay on screen; only a failed FIRST read is an error card.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(screen.getByText("sales.csv")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks a cached EMPTY result as not up to date instead of a failed read (T7)", () => {
+    // D11 names this case: the screen already resolved EMPTY, so the failed
+    // revalidation must not read as "the read failed".
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: [],
+        error: new Error("Session files failed"),
+      }),
+    );
+    renderWithProviders(<FilesView />);
+
+    expect(screen.getByText("No hay archivos en esta sesión.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(screen.queryByText("Session files failed")).toBeNull();
+  });
+
+  it("does not crash while the cross-session list is still loading", () => {
+    // The global list has no data yet: the table gate reads its length, so an
+    // undefined payload used to throw and blank the screen.
+    useFilesGlobalMock.mockReturnValue(
+      listResult({
+        data: undefined,
+        isLoading: true,
+        isPending: true,
+        isFetching: true,
+        fetchStatus: "fetching",
+      }),
+    );
+    renderWithProviders(<FilesView />);
+    selectAllView();
+
+    expect(screen.getByRole("status").textContent).toBe(
+      "Cargando archivos…",
+    );
+  });
+
   it("shows the global error and retry in 'Todas las sesiones' (R-ErrorUI-1)", () => {
     useFilesGlobalMock.mockReturnValue(
       listResult({
-        data: [],
+        data: undefined,
         error: new Error("Failed to load files"),
       }),
     );
@@ -316,7 +373,7 @@ describe("FilesView", () => {
     // cross-session view (the session picker has no error surface).
     useFilesGlobalMock.mockReturnValue(
       listResult({
-        data: [],
+        data: undefined,
         error: new Error("Failed to load files"),
       }),
     );

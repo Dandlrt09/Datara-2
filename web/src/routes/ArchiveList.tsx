@@ -9,6 +9,7 @@ import {
   type ArchiveDetail,
 } from "../queries/useArchives";
 import { ErrorCard } from "../components/ErrorCard";
+import { StaleDataNotice } from "../components/StaleDataNotice";
 import { queryUiState, type QueryUiState } from "../lib/queryState";
 import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
@@ -114,13 +115,18 @@ export default function ArchiveList() {
     fetchStatus: listFetchStatus,
   } = useArchives({ q: debouncedSearch, order });
   // F7 (T10): resolve the real observer state of the list and the single
-  // detail read, so a paused (offline) query never reads as empty.
+  // detail read, so a paused (offline) query never reads as empty. T7 (D2):
+  // `hasData` gates the "stale" state, a failed revalidation over cached data.
   const listState = queryUiState({
     isPending: listPending,
     isError: !!error,
     isFetching: listFetching,
     fetchStatus: listFetchStatus,
+    hasData: data !== undefined,
   });
+  // T7 (D2): a failed revalidation keeps the cached rows on screen with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const listShowsData = listState === "ready" || listState === "stale";
 
   // Debounce the search so each keystroke does not fire a server query. The
   // trimmed value feeds the query key and the order toggle resets to page 1.
@@ -149,6 +155,7 @@ export default function ArchiveList() {
     isError: !!detailError,
     isFetching: detailFetching,
     fetchStatus: detailFetchStatus,
+    hasData: detail !== undefined,
   });
 
   const hasArchives = archives.length > 0;
@@ -225,6 +232,10 @@ export default function ArchiveList() {
         />
       )}
 
+      {/* T7 (D2): cached rows stay with the marker; the failed read is retried
+          without replacing what the analyst already had. */}
+      {listState === "stale" && <StaleDataNotice onRetry={refetch} />}
+
       {listState === "paused" && (
         <ErrorCard
           variant="warning"
@@ -243,7 +254,7 @@ export default function ArchiveList() {
         </p>
       )}
 
-      {listState === "ready" && archives.length === 0 && !hasQuery && (
+      {listShowsData && archives.length === 0 && !hasQuery && (
         <EmptyState title="Sube un archivo y pide un análisis">
           <p style={{ marginTop: 12 }}>
             <Link to="/app/chat">Ir al chat</Link>
@@ -251,7 +262,7 @@ export default function ArchiveList() {
         </EmptyState>
       )}
 
-      {listState === "ready" && archives.length === 0 && hasQuery && (
+      {listShowsData && archives.length === 0 && hasQuery && (
         <EmptyState title="No se encontraron análisis" />
       )}
 
@@ -347,6 +358,9 @@ function ArchiveCard({
   onRequestDelete: () => void;
 }) {
   const [primaryFile, ...extraFiles] = archive.files ?? [];
+  // T7 (D2): a failed detail revalidation keeps the cached snapshot with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const detailShowsData = detailState === "ready" || detailState === "stale";
   const { numberFormat, dateFormat } = usePreferences();
 
   const renameArchive = useRenameArchive();
@@ -577,7 +591,10 @@ function ArchiveCard({
         {expanded && detailState === "loading" && (
           <Loading label="Cargando detalle…" />
         )}
-        {expanded && detailState === "ready" && detail && (
+        {expanded && detailState === "stale" && (
+          <StaleDataNotice onRetry={onRetryDetail} />
+        )}
+        {expanded && detailShowsData && detail && (
           <ArchiveSnapshot name={archive.name} payload={detail.payload} />
         )}
       </div>

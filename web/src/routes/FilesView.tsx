@@ -8,6 +8,7 @@ import { ErrorCard, QueryError } from "../components/ErrorCard";
 import { queryUiState } from "../lib/queryState";
 import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
+import { StaleDataNotice } from "../components/StaleDataNotice";
 import { SheetPicker } from "../components/SheetPicker";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfileTable } from "../components/ProfileTable";
@@ -102,20 +103,15 @@ export default function FilesView() {
 
   // D6: one active list drives error, loading, pagination and the empty state.
   const activeList = viewFilter === "session" ? sessionFiles : globalFiles;
-  // F7 (T10): resolve the active list's real observer state, so a paused
-  // (offline) query is never mistaken for an empty list.
-  const activeState = queryUiState({
-    isPending: activeList.isPending,
-    isError: !!activeList.error,
-    isFetching: activeList.isFetching,
-    fetchStatus: activeList.fetchStatus,
-  });
 
   const selectedSessionTitle =
     sessionList.find((s) => s.id === effectiveSessionId)?.title ?? null;
 
   // D5: the session endpoint omits `session_title`; fill it from the selected
   // session so the Session column stays populated in both views.
+  // The cross-session list has no data until its first page resolves (and none
+  // while it loads or fails), and `rows.length` is read below: keep it an array
+  // so a view switch before the first page cannot throw.
   const rows: FileRowModel[] =
     viewFilter === "session"
       ? (sessionFiles.data ?? []).map((f) => ({
@@ -123,7 +119,24 @@ export default function FilesView() {
           chat_session_id: effectiveSessionId,
           session_title: selectedSessionTitle,
         }))
-      : globalFiles.data;
+      : (globalFiles.data ?? []);
+
+  // F7 (T10): resolve the active list's real observer state, so a paused
+  // (offline) query is never mistaken for an empty list. T7 (D2): `hasData`
+  // gates the "stale" state, and the cached RESULT is what counts -- an empty
+  // result that already resolved is still data on screen (D11 says "even an
+  // empty result"), so it keeps the empty state with the marker instead of
+  // reading as a failed read.
+  const activeState = queryUiState({
+    isPending: activeList.isPending,
+    isError: !!activeList.error,
+    isFetching: activeList.isFetching,
+    fetchStatus: activeList.fetchStatus,
+    hasData: activeList.data !== undefined,
+  });
+  // T7 (D2): a failed revalidation keeps the cached rows on screen with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const showsData = activeState === "ready" || activeState === "stale";
 
   const onDrop = useCallback(
     async (accepted: File[]) => {
@@ -306,8 +319,17 @@ export default function FilesView() {
         />
       )}
 
+      {/* T7 (D2): the cached rows stay on screen with the marker while the
+          failed revalidation is retried. */}
+      {activeState === "stale" && (
+        <StaleDataNotice onRetry={() => activeList.refetch()} />
+      )}
+
       {/* Active view file list (session or all) */}
-      <QueryError error={activeList.error as Error | null} onRetry={() => activeList.refetch()}>
+      <QueryError
+        error={activeState === "error" ? activeList.error : null}
+        onRetry={() => activeList.refetch()}
+      >
         {/* F7 (S3/T10): loading, offline and empty states on the shared pieces;
             the empty state must only render once the query resolved. */}
         {activeState === "paused" && (
@@ -320,7 +342,7 @@ export default function FilesView() {
           />
         )}
         {activeState === "loading" && <Loading label="Cargando archivos…" />}
-        {activeState === "ready" && rows.length === 0 && (
+        {showsData && rows.length === 0 && (
           viewFilter === "session"
             ? effectiveSessionId !== null && (
                 <EmptyState
