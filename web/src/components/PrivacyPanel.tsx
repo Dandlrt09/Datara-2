@@ -152,7 +152,10 @@ function PrivacyPanelContent({
         {privacyState === "ready" && files.length === 0 && (
           <EmptyState title="No hay archivos en esta sesión." />
         )}
-        {files.length > 0 && (
+        {/* R3-suggestion-2: a failed read owns the surface. Cached rows are
+            from an earlier fetch, so rendering them under the error card
+            would show error and stale data at once. */}
+        {privacyState !== "error" && files.length > 0 && (
           <ul style={{ listStyle: "none", padding: 0, margin: "0 0 20px" }}>
             {files.map((file) => (
               <li
