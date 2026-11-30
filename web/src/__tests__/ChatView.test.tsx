@@ -21,6 +21,7 @@ function makeMessagesMock(
 ): UseMessagesResult {
   return {
     messages: [],
+    isLoading: false,
     hasMore: false,
     isLoadingOlder: false,
     loadOlderError: null,
@@ -511,11 +512,65 @@ describe("ChatView component", () => {
   it("empty state no longer offers the first-run wizard button", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
 
-    expect(screen.getByText("Select a chat or create a new one")).toBeTruthy();
+    expect(screen.getByText("Elige un chat o crea uno nuevo")).toBeTruthy();
     // The wizard is hidden, not deleted (F4/S5): its button is gone from here.
     expect(screen.queryByText("Start first-run wizard")).toBeNull();
     // The slot it used now reopens the guided tour (F4/D5).
     expect(screen.getByText("Ver el recorrido guiado")).toBeTruthy();
+  });
+
+  // ── F7 (S3): loading and empty states of this screen ──────────────────────
+
+  it("announces the chats list while it loads, instead of reading as empty (F7)", () => {
+    useSessionsMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando chats…");
+    expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
+  });
+
+  it("shows the empty chats state once the list resolves empty (F7)", () => {
+    useSessionsMock.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByText("Todavía no tienes chats")).toBeTruthy();
+  });
+
+  it("never shows the empty chats state when the sessions query failed (F7/D3)", () => {
+    useSessionsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error("Failed to load sessions"),
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByText("Failed to load sessions")).toBeTruthy();
+    expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
+  });
+
+  it("announces the history while the newest message window loads (F7)", () => {
+    useMessagesMock.mockReturnValue(makeMessagesMock({ isLoading: true }));
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando mensajes…");
   });
 
   it("clicking the guided-tour control opens the tour", () => {

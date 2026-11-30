@@ -264,7 +264,7 @@ describe("guided tour gate", () => {
     // chunk can take longer than the 1s default, so it gets a generous timeout
     // instead of a flaky one.
     expect(
-      await screen.findByText("+ New Chat", undefined, { timeout: 5000 }),
+      await screen.findByText("Nuevo chat", undefined, { timeout: 5000 }),
     ).toBeTruthy();
     expect(screen.queryByRole("dialog", TOUR_DIALOG)).toBeNull();
   });

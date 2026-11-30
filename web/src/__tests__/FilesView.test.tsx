@@ -130,7 +130,7 @@ describe("FilesView", () => {
 
   it("renders the heading", () => {
     renderWithProviders(<FilesView />);
-    expect(screen.getByText("Files")).toBeTruthy();
+    expect(screen.getByText("Archivos")).toBeTruthy();
   });
 
   it("defaults to 'Solo esta sesión' and queries the selected session", () => {
@@ -148,13 +148,13 @@ describe("FilesView", () => {
   it("shows 'No hay archivos en esta sesión.' when the selected session has none", () => {
     renderWithProviders(<FilesView />);
     expect(screen.getByText("No hay archivos en esta sesión.")).toBeTruthy();
-    expect(screen.queryByText("No files uploaded yet.")).toBeNull();
+    expect(screen.queryByText("Todavía no hay archivos.")).toBeNull();
   });
 
-  it("shows 'No files uploaded yet.' in 'Todas las sesiones'", () => {
+  it("shows the empty state in 'Todas las sesiones'", () => {
     renderWithProviders(<FilesView />);
     selectAllView();
-    expect(screen.getByText("No files uploaded yet.")).toBeTruthy();
+    expect(screen.getByText("Todavía no hay archivos.")).toBeTruthy();
     expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
   });
 
@@ -184,7 +184,7 @@ describe("FilesView", () => {
 
     // Named query: each row now also renders a privacy combobox.
     fireEvent.change(
-      screen.getByRole("combobox", { name: "Upload to session" }),
+      screen.getByRole("combobox", { name: "Subir a la sesión" }),
       { target: { value: "ses-2" } },
     );
 
@@ -210,7 +210,7 @@ describe("FilesView", () => {
     renderWithProviders(<FilesView />);
 
     expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
-    expect(screen.queryByText("No files uploaded yet.")).toBeNull();
+    expect(screen.queryByText("Todavía no hay archivos.")).toBeNull();
   });
 
   it("'Todas las sesiones' renders the global rows", () => {
@@ -260,10 +260,10 @@ describe("FilesView", () => {
     });
     renderWithProviders(<FilesView />);
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/Upload failed/i)).toBeTruthy();
+    expect(screen.getByText(/No se pudo subir/i)).toBeTruthy();
   });
 
-  it("shows Cancel button while upload is pending", () => {
+  it("shows the cancel button while upload is pending", () => {
     useUploadFileMock.mockReturnValue({
       mutate: vi.fn(),
       isError: false,
@@ -271,10 +271,10 @@ describe("FilesView", () => {
     });
     renderWithProviders(<FilesView />);
     expect(screen.getByRole("status")).toBeTruthy();
-    expect(screen.getByText("Cancel")).toBeTruthy();
+    expect(screen.getByText("Cancelar")).toBeTruthy();
   });
 
-  it("shows 'Upload cancelled' instead of failure when aborted", () => {
+  it("shows the cancelled copy instead of failure when aborted", () => {
     const abortError = new Error("The operation was aborted.");
     abortError.name = "AbortError";
     useUploadFileMock.mockReturnValue({
@@ -285,8 +285,8 @@ describe("FilesView", () => {
     });
     renderWithProviders(<FilesView />);
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByText("Upload cancelled")).toBeTruthy();
-    expect(screen.queryByText(/Upload failed/i)).toBeNull();
+    expect(screen.getByText("Se canceló la subida.")).toBeTruthy();
+    expect(screen.queryByText(/No se pudo subir/i)).toBeNull();
   });
 
   it("__all__ regression: all endpoints reject → error + retry visible (R-TestWall-2)", () => {
@@ -311,7 +311,7 @@ describe("FilesView", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
   });
 
-  it("when 0 sessions, shows 'Create a chat session' button and no dead-end text", () => {
+  it("when 0 sessions, shows the create-chat button and no dead-end text", () => {
     useSessionsMock.mockReturnValue({
       data: [],
       isLoading: false,
@@ -320,11 +320,11 @@ describe("FilesView", () => {
     renderWithProviders(<FilesView />);
 
     // Should show the create session button
-    expect(screen.getByText("Create a chat session")).toBeTruthy();
+    expect(screen.getByText("Crear un chat")).toBeTruthy();
     // Should NOT show the old dead-end text
     expect(screen.queryByText("Create a chat session before uploading files")).toBeNull();
     // Should show helper text
-    expect(screen.getByText("Create a chat session to upload files")).toBeTruthy();
+    expect(screen.getByText("Crea un chat para subir archivos")).toBeTruthy();
   });
 
   it("shows error when session creation fails", () => {
@@ -343,10 +343,10 @@ describe("FilesView", () => {
 
     renderWithProviders(<FilesView />);
 
-    expect(screen.getByText(`Failed to create session: ${errorMessage}`)).toBeTruthy();
+    expect(screen.getByText(`No se pudo crear el chat: ${errorMessage}`)).toBeTruthy();
   });
 
-  it("shows 'Creating session...' while session creation is pending", () => {
+  it("shows the creating-chat label while session creation is pending", () => {
     useSessionsMock.mockReturnValue({
       data: [],
       isLoading: false,
@@ -360,14 +360,14 @@ describe("FilesView", () => {
 
     renderWithProviders(<FilesView />);
 
-    expect(screen.getByText("Creating session...")).toBeTruthy();
+    expect(screen.getByText("Creando chat…")).toBeTruthy();
     // The button should be disabled
-    const button = screen.getByRole("button", { name: /Creating session.../ }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: /Creando chat…/ }) as HTMLButtonElement;
     expect(button).toBeTruthy();
     expect(button.disabled).toBe(true);
   });
 
-  it("renders a 'Not profiled' badge when a file has no profile", () => {
+  it("renders a 'Sin perfil' badge when a file has no profile", () => {
     useFilesMock.mockReturnValue(
       listResult({
         data: [
@@ -383,7 +383,7 @@ describe("FilesView", () => {
       }),
     );
     renderWithProviders(<FilesView />);
-    expect(screen.getByText("Not profiled")).toBeTruthy();
+    expect(screen.getByText("Sin perfil")).toBeTruthy();
   });
 
   it("renders the tabular profile when useProfile returns a profile", () => {
@@ -442,7 +442,7 @@ describe("FilesView", () => {
     // The sheet list is lazy: nothing fetched/shown until the row is opened.
     expect(screen.queryByText(/This workbook has/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Sheets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hojas" }));
 
     expect(screen.getByText("This workbook has 2 sheets")).toBeTruthy();
   });
@@ -468,7 +468,7 @@ describe("FilesView", () => {
     });
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Sheets" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hojas" }));
 
     expect(screen.queryByText(/This workbook has/)).toBeNull();
   });
@@ -479,10 +479,10 @@ describe("FilesView", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
 
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByText('Delete "sales.csv"? This cannot be undone.')).toBeTruthy();
+    expect(screen.getByText('¿Eliminar "sales.csv"? Esta acción no se puede deshacer.')).toBeTruthy();
     expect(mutate).not.toHaveBeenCalled();
   });
 
@@ -492,8 +492,8 @@ describe("FilesView", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete file" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar archivo" }));
 
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenCalledWith(42);
@@ -505,8 +505,8 @@ describe("FilesView", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mutate).not.toHaveBeenCalled();
@@ -518,7 +518,7 @@ describe("FilesView", () => {
 
     renderWithProviders(<FilesView />);
 
-    const button = screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement;
+    const button = screen.getByRole("button", { name: "Eliminar" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
   });
 
@@ -607,7 +607,7 @@ describe("FilesView", () => {
     expect(screen.getByText("1.500 KB")).toBeTruthy();
   });
 
-  it("keeps the Sheets/Profile/Delete actions alongside Descargar", () => {
+  it("keeps the Hojas/Perfil/Eliminar actions alongside Descargar", () => {
     useFilesMock.mockReturnValue(
       listResult({
         data: [
@@ -640,9 +640,9 @@ describe("FilesView", () => {
     renderWithProviders(<FilesView />);
 
     expect(screen.getByRole("link", { name: "Descargar" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sheets" })).toBeTruthy();
-    expect(screen.getByText("Profile")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hojas" })).toBeTruthy();
+    expect(screen.getByText("Perfil")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Eliminar" })).toBeTruthy();
   });
 
   it("Renombrar opens an inline editor prefilled with the current name", () => {

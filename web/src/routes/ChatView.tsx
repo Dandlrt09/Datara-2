@@ -16,6 +16,9 @@ import { isKnownErrorCode, resolveErrorPresentation } from "../lib/errorCodes";
 import { SUPPORTED_UPLOAD_EXTENSIONS, UPLOAD_ACCEPT_ATTR } from "../lib/uploadFormats";
 import ChatMessage from "../components/ChatMessage";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
+// F7 (S3): the shared loading and empty pieces for this screen.
+import { Loading } from "../components/Loading";
+import { EmptyState } from "../components/EmptyState";
 import { SheetPicker } from "../components/SheetPicker";
 import { SaveAnalysisDialog } from "../components/SaveAnalysisDialog";
 // F6 (T6): session/file privacy controls and the outgoing-payload viewer.
@@ -51,6 +54,7 @@ export default function ChatView() {
   const {
     data: sessions,
     error: sessionsError,
+    isLoading: sessionsLoading,
     refetch: refetchSessions,
   } = useSessions();
   const {
@@ -61,6 +65,7 @@ export default function ChatView() {
     loadOlder,
     isLoadingOlder,
     loadOlderError,
+    isLoading: messagesLoading,
   } = useMessages(sessionId ?? null);
   const createSession = useCreateSession();
   const deleteSession = useDeleteSession();
@@ -560,12 +565,19 @@ export default function ChatView() {
         }}
       >
         <button onClick={handleNewSession} style={{ width: "100%", marginBottom: 12 }}>
-          + New Chat
+          Nuevo chat
         </button>
         <QueryError
           error={sessionsError as Error | null}
           onRetry={refetchSessions}
         >
+          {sessionsLoading && <Loading label="Cargando chats…" />}
+          {!sessionsLoading && (sessions?.length ?? 0) === 0 && (
+            <EmptyState
+              title="Todavía no tienes chats"
+              message="Crea uno para empezar a preguntar por tus datos."
+            />
+          )}
           {sessions?.map((s) => (
             <div
               key={s.id}
@@ -694,8 +706,11 @@ export default function ChatView() {
         >
           <div ref={contentRef}>
           {!sessionId && (
-            <div style={{ textAlign: "center", marginTop: 80, color: "#999" }}>
-              <p>Select a chat or create a new one</p>
+            <div style={{ marginTop: 80, maxWidth: 420, marginInline: "auto" }}>
+              <EmptyState
+                title="Elige un chat o crea uno nuevo"
+                message="Cada chat guarda sus archivos y su historial."
+              >
               {/* This slot used to hold the old first-run wizard's button.
                   The wizard is HIDDEN, not deleted (F4/S5, T5): the guided tour
                   took the slot, because reopening it is how the maintainer
@@ -725,12 +740,16 @@ export default function ChatView() {
               >
                 Ver el recorrido guiado
               </button>
+              </EmptyState>
             </div>
           )}
           <QueryError
             error={messagesError as Error | null}
             onRetry={refetchMessages}
           >
+            {sessionId && messagesLoading && (
+              <Loading label="Cargando mensajes…" />
+            )}
             {hasMore && (
               <div style={{ textAlign: "center", marginBottom: 12 }}>
                 {loadOlderError && (
