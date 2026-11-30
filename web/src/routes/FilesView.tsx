@@ -3,8 +3,9 @@ import { useDropzone } from "react-dropzone";
 import { useSessions, useCreateSession } from "../queries/useSessions";
 import { useFiles, useFilesGlobal, useUploadFile, useDeleteFile, useProfile, useFileSheets, useRenameFile } from "../queries/useFiles";
 import type { UploadedFile } from "../queries/useFiles";
-import { QueryError } from "../components/ErrorCard";
-// F7 (S3): the shared loading and empty pieces for this screen.
+import { ErrorCard, QueryError } from "../components/ErrorCard";
+// F7 (S3/T10): the shared state pieces for this screen.
+import { queryUiState } from "../lib/queryState";
 import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
 import { SheetPicker } from "../components/SheetPicker";
@@ -101,6 +102,14 @@ export default function FilesView() {
 
   // D6: one active list drives error, loading, pagination and the empty state.
   const activeList = viewFilter === "session" ? sessionFiles : globalFiles;
+  // F7 (T10): resolve the active list's real observer state, so a paused
+  // (offline) query is never mistaken for an empty list.
+  const activeState = queryUiState({
+    isPending: activeList.isPending,
+    isError: !!activeList.error,
+    isFetching: activeList.isFetching,
+    fetchStatus: activeList.fetchStatus,
+  });
 
   const selectedSessionTitle =
     sessionList.find((s) => s.id === effectiveSessionId)?.title ?? null;
@@ -299,10 +308,19 @@ export default function FilesView() {
 
       {/* Active view file list (session or all) */}
       <QueryError error={activeList.error as Error | null} onRetry={() => activeList.refetch()}>
-        {/* F7 (S3): loading and empty states on the shared pieces; the empty
-            state must never render while the query is pending or failed. */}
-        {activeList.isLoading && <Loading label="Cargando archivos…" />}
-        {!activeList.isLoading && rows.length === 0 && (
+        {/* F7 (S3/T10): loading, offline and empty states on the shared pieces;
+            the empty state must only render once the query resolved. */}
+        {activeState === "paused" && (
+          <ErrorCard
+            variant="warning"
+            title="Sin conexión"
+            message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+            actionLabel="Reintentar"
+            onRetry={() => activeList.refetch()}
+          />
+        )}
+        {activeState === "loading" && <Loading label="Cargando archivos…" />}
+        {activeState === "ready" && rows.length === 0 && (
           viewFilter === "session"
             ? effectiveSessionId !== null && (
                 <EmptyState

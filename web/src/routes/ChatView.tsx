@@ -16,7 +16,8 @@ import { isKnownErrorCode, resolveErrorPresentation } from "../lib/errorCodes";
 import { SUPPORTED_UPLOAD_EXTENSIONS, UPLOAD_ACCEPT_ATTR } from "../lib/uploadFormats";
 import ChatMessage from "../components/ChatMessage";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
-// F7 (S3): the shared loading and empty pieces for this screen.
+// F7 (S3/T10): the shared state pieces for this screen.
+import { queryUiState } from "../lib/queryState";
 import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
 import { SheetPicker } from "../components/SheetPicker";
@@ -54,7 +55,10 @@ export default function ChatView() {
   const {
     data: sessions,
     error: sessionsError,
-    isLoading: sessionsLoading,
+    isError: sessionsIsError,
+    isPending: sessionsPending,
+    isFetching: sessionsFetching,
+    fetchStatus: sessionsFetchStatus,
     refetch: refetchSessions,
   } = useSessions();
   const {
@@ -65,8 +69,24 @@ export default function ChatView() {
     loadOlder,
     isLoadingOlder,
     loadOlderError,
-    isLoading: messagesLoading,
+    isPending: messagesPending,
+    isFetching: messagesFetching,
+    fetchStatus: messagesFetchStatus,
   } = useMessages(sessionId ?? null);
+  // F7 (T10): resolve the real observer state, so a paused (offline) query is
+  // never mistaken for an empty list.
+  const sessionsState = queryUiState({
+    isPending: sessionsPending,
+    isError: sessionsIsError,
+    isFetching: sessionsFetching,
+    fetchStatus: sessionsFetchStatus,
+  });
+  const messagesState = queryUiState({
+    isPending: messagesPending,
+    isError: !!messagesError,
+    isFetching: messagesFetching,
+    fetchStatus: messagesFetchStatus,
+  });
   const createSession = useCreateSession();
   const deleteSession = useDeleteSession();
   const renameSession = useRenameSession();
@@ -571,8 +591,17 @@ export default function ChatView() {
           error={sessionsError as Error | null}
           onRetry={refetchSessions}
         >
-          {sessionsLoading && <Loading label="Cargando chats…" />}
-          {!sessionsLoading && (sessions?.length ?? 0) === 0 && (
+          {sessionsState === "paused" && (
+            <ErrorCard
+              variant="warning"
+              title="Sin conexión"
+              message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+              actionLabel="Reintentar"
+              onRetry={refetchSessions}
+            />
+          )}
+          {sessionsState === "loading" && <Loading label="Cargando chats…" />}
+          {sessionsState === "ready" && (sessions?.length ?? 0) === 0 && (
             <EmptyState
               title="Todavía no tienes chats"
               message="Crea uno para empezar a preguntar por tus datos."
@@ -747,7 +776,16 @@ export default function ChatView() {
             error={messagesError as Error | null}
             onRetry={refetchMessages}
           >
-            {sessionId && messagesLoading && (
+            {sessionId && messagesState === "paused" && (
+              <ErrorCard
+                variant="warning"
+                title="Sin conexión"
+                message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+                actionLabel="Reintentar"
+                onRetry={() => void refetchMessages()}
+              />
+            )}
+            {sessionId && messagesState === "loading" && (
               <Loading label="Cargando mensajes…" />
             )}
             {hasMore && (

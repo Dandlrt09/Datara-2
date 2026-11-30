@@ -11,7 +11,8 @@
 // any URL parameter.
 
 import { useEffect, useState } from "react";
-import { QueryError } from "../components/ErrorCard";
+import { ErrorCard, QueryError } from "../components/ErrorCard";
+import { queryUiState } from "../lib/queryState";
 import { Loading } from "../components/Loading";
 import GuidedFlow from "./settings/GuidedFlow";
 import ProviderGuide from "./settings/ProviderGuide";
@@ -64,6 +65,15 @@ function AdvancedView({ setup }: { setup: ProviderSetup }) {
 
 export default function SettingsView() {
   const setup = useProviderSetup();
+  // F7 (T10): resolve the settings observer's real state. A paused (offline)
+  // query is pending but not fetching, so `!isLoading && !isError` alone would
+  // let the provider form render blind.
+  const setupState = queryUiState({
+    isPending: setup.isPending,
+    isError: !!setup.settingsError,
+    isFetching: setup.isFetching,
+    fetchStatus: setup.fetchStatus,
+  });
   // Once the user picks a mode, that choice wins; until then an app with
   // nothing configured opens the guided flow and a configured one opens the
   // full view (S5).
@@ -80,7 +90,22 @@ export default function SettingsView() {
     }
   }, [initialMode, setup.isLoading, setup.isConfigured]);
 
-  if (setup.isLoading) return <Loading label="Cargando ajustes..." />;
+  if (setupState === "paused") {
+    return (
+      <ErrorCard
+        variant="warning"
+        title="Sin conexión"
+        message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+        actionLabel="Reintentar"
+        onRetry={setup.refetchSettings}
+      />
+    );
+  }
+
+  // The settings query is always enabled, so `idle` is not a real state here:
+  // an idle observer (an incomplete mock) falls through to the form, exactly
+  // as `!isLoading` did before. Only paused/loading/error change the answer.
+  if (setupState === "loading") return <Loading label="Cargando ajustes..." />;
 
   // The derived value is only the fallback for the first render with settings,
   // so a configured app never flashes the guided flow.

@@ -6,7 +6,7 @@ import {
   screen,
   fireEvent,
 } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -279,6 +279,23 @@ describe("PrivacyPanel", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Cargando vista previa…",
     );
+  });
+
+  it("shows the offline notice instead of the empty state while paused (T10)", () => {
+    // The exact live-validated shape: offline, React Query PAUSES the query
+    // (pending, not fetching, not failed) and it must not read as empty.
+    onlineManager.setOnline(false);
+    try {
+      renderWithProviders(
+        <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+      );
+
+      expect(screen.getByText("Sin conexión")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+      expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("shows the shared empty state when the session has no files", async () => {

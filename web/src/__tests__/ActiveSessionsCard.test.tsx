@@ -59,13 +59,25 @@ function makeSession(overrides: Partial<ActiveSession> = {}): ActiveSession {
 
 function renderCard(
   sessions: ActiveSession[],
-  state: { isLoading?: boolean; isError?: boolean; error?: Error | null } = {},
+  state: {
+    isLoading?: boolean;
+    isError?: boolean;
+    isPaused?: boolean;
+    error?: Error | null;
+  } = {},
 ) {
   const refetch = vi.fn();
   const pending = state.isLoading === true || state.isError === true;
   activeSessionsMock.mockReturnValue({
     data: pending ? undefined : { sessions, new_session_at: null },
     isLoading: state.isLoading ?? false,
+    isPending: state.isLoading === true || state.isPaused === true,
+    isFetching: state.isLoading ?? false,
+    fetchStatus: state.isPaused
+      ? "paused"
+      : state.isLoading
+        ? "fetching"
+        : "idle",
     isError: state.isError ?? false,
     error: state.error ?? null,
     refetch,
@@ -83,6 +95,10 @@ beforeEach(() => {
   settingsMock.mockReturnValue({
     data: { user_id: 1, date_format: "absolute" },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
+    isError: false,
     error: null,
   });
   closeSessionMock.mockReturnValue({
@@ -200,5 +216,13 @@ describe("ActiveSessionsCard", () => {
 
     expect(screen.getByText("No hay sesiones activas.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the offline notice instead of the empty copy when paused (T10)", () => {
+    renderCard([], { isPaused: true });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("No hay sesiones activas.")).toBeNull();
   });
 });

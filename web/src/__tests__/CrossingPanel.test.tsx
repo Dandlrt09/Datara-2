@@ -132,6 +132,10 @@ describe("CrossingPanel", () => {
     useCrossingFilesMock.mockReturnValue({
       data: [leftFile, rightFile],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -144,6 +148,10 @@ describe("CrossingPanel", () => {
     useCrossingMock.mockImplementation(() => ({
       data: { crossing: crossingState },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     }));
@@ -156,6 +164,10 @@ describe("CrossingPanel", () => {
     useCrossingFilesMock.mockReturnValue({
       data: [leftFile],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -173,6 +185,10 @@ describe("CrossingPanel", () => {
     useCrossingFilesMock.mockReturnValue({
       data: undefined,
       isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -189,6 +205,10 @@ describe("CrossingPanel", () => {
     useCrossingMock.mockReturnValue({
       data: undefined,
       isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -203,12 +223,20 @@ describe("CrossingPanel", () => {
     useCrossingFilesMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
       error: new Error("No se pudo listar los archivos"),
       refetch: refetchFiles,
     });
     useCrossingMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: refetchCrossing,
     });
@@ -230,6 +258,10 @@ describe("CrossingPanel", () => {
     useCrossingMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
       error: new Error("No se pudo leer el cruce activo"),
       refetch: refetchCrossing,
     });
@@ -369,6 +401,23 @@ describe("CrossingPanel", () => {
       right_key: "amount",
       how: "inner",
     });
+  });
+
+  it("shows the offline notice instead of hiding when the files read is paused (T10)", () => {
+    useCrossingFilesMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
   it("shows an active crossing with no numbers after a load", () => {

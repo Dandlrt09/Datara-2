@@ -68,6 +68,11 @@ export interface UseFilesPagedResult<T> {
   /** Flattened pages, newest-first (page 1 first, older pages appended). */
   data: T[];
   isLoading: boolean;
+  /** F7 (T10): the raw observer fields consumers need to resolve an honest
+   * UI state (`queryUiState`): a paused query is pending, not fetching. */
+  isPending: boolean;
+  isFetching: boolean;
+  fetchStatus: "fetching" | "paused" | "idle";
   isSuccess: boolean;
   error: Error | null;
   refetch: () => Promise<unknown>;
@@ -130,6 +135,9 @@ function usePagedFiles<T extends { id: number }>(
   return {
     data,
     isLoading: query.isLoading,
+    isPending: query.isPending,
+    isFetching: query.isFetching,
+    fetchStatus: query.fetchStatus,
     isSuccess: query.isSuccess,
     error: query.error,
     refetch: query.refetch,

@@ -26,7 +26,12 @@ vi.mock("../queries/useAuth", () => ({
   useActiveSessions: () => ({
     data: { sessions: [], new_session_at: null },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
+    isError: false,
     error: null,
+    refetch: vi.fn(),
   }),
   useCloseSession: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useCloseOtherSessions: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
@@ -40,6 +45,9 @@ vi.mock("../queries/useActivity", () => ({
       month: { chats: 0, analyses: 0, files: 0, rows: 0, archives: 0 },
     },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
     isError: false,
     error: null,
     refetch: vi.fn(),
@@ -52,6 +60,9 @@ vi.mock("../queries/useUsage", () => ({
   useUsage: () => ({
     data: { months: [] },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
     isError: false,
     error: null,
     refetch: vi.fn(),
@@ -62,6 +73,9 @@ vi.mock("../queries/useSettings", () => ({
   useSettings: () => ({
     data: { user_id: 1 },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
     isError: false,
     error: null,
     refetch: vi.fn(),
@@ -83,6 +97,9 @@ describe("ProfileView", () => {
     useMeMock.mockReturnValue({
       data: { id: 1, email: "dan@datara.ai", name: null },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
       isError: false,
       error: null,
       refetch: meRefetch,
@@ -198,6 +215,9 @@ describe("ProfileView", () => {
     useMeMock.mockReturnValue({
       data: undefined,
       isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
       isError: false,
       error: null,
       refetch: meRefetch,
@@ -207,11 +227,32 @@ describe("ProfileView", () => {
     expect(screen.getByRole("status").textContent).toBe("Cargando perfil…");
   });
 
+  it("shows the offline notice instead of a blank screen when the profile is paused (T10)", () => {
+    useMeMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+    renderWithProviders(<ProfileView />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Perfil" })).toBeNull();
+  });
+
   it("shows an error card with retry instead of a blank screen on failure", () => {
     // D3 (F7): a failed profile query must never render as nothing to show.
     useMeMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
       isError: true,
       error: new Error("boom"),
       refetch: meRefetch,
@@ -230,6 +271,9 @@ describe("ProfileView", () => {
     useMeMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
       isError: false,
       error: null,
       refetch: meRefetch,

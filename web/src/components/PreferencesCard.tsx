@@ -9,6 +9,7 @@ import {
   type OpenBehavior,
   type Preferences,
 } from "../lib/preferences";
+import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { ErrorCard } from "./ErrorCard";
 import { colors, typography } from "../design/tokens";
@@ -71,9 +72,11 @@ const secondaryButtonStyle = {
  * reversible and the controls already show the new value.
  */
 export default function PreferencesCard() {
-  const { data: settings, isLoading, isError, error, refetch } = useSettings();
+  const { data: settings, isPending, isFetching, fetchStatus, isError, error, refetch } =
+    useSettings();
   const update = useUpdateSettings();
   const current = effectivePreferences(settings);
+  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
 
   const [draft, setDraft] = useState<Preferences>(current);
   const [notice, setNotice] = useState<"saved" | "reset" | null>(null);
@@ -113,18 +116,29 @@ export default function PreferencesCard() {
   };
 
   return (
-    <section style={cardStyle} aria-busy={isLoading}>
+    <section style={cardStyle} aria-busy={state === "loading"}>
       <h2 style={{ margin: 0, color: colors.textPrimary }}>Preferencias</h2>
       <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
         Se aplican al formato de la app. En el chat, cada respuesta respeta estas
         reglas.
       </p>
 
-      {/* F7 (S3/D3): while loading or on failure the form is not shown. A
-          failed settings read must never silently serve the defaults. */}
-      {isLoading && <Loading label="Cargando preferencias…" />}
+      {/* F7 (S3/D3/T10): while loading, offline or on failure the form is not
+          shown. A failed settings read must never silently serve the
+          defaults. */}
+      {state === "paused" && (
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={() => refetch()}
+        />
+      )}
 
-      {isError && (
+      {state === "loading" && <Loading label="Cargando preferencias…" />}
+
+      {state === "error" && (
         <ErrorCard
           title="No se pudieron cargar las preferencias"
           error={error}
@@ -133,7 +147,7 @@ export default function PreferencesCard() {
         />
       )}
 
-      {!isLoading && !isError && (
+      {state === "ready" && (
         <>
       <div style={fieldRowStyle}>
         <label htmlFor="pref-number-format">

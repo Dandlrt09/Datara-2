@@ -22,6 +22,9 @@ function makeMessagesMock(
   return {
     messages: [],
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
     hasMore: false,
     isLoadingOlder: false,
     loadOlderError: null,
@@ -239,6 +242,10 @@ describe("ChatView component", () => {
     useSessionsMock.mockReturnValue({
       data: [{ id: "ses-1", title: "Chat 1" }],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -554,6 +561,10 @@ describe("ChatView component", () => {
     useSessionsMock.mockReturnValue({
       data: undefined,
       isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -564,10 +575,33 @@ describe("ChatView component", () => {
     expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
   });
 
+  it("shows the offline notice instead of the empty chats state when the list is paused (T10)", () => {
+    useSessionsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
+  });
+
   it("shows the empty chats state once the list resolves empty (F7)", () => {
     useSessionsMock.mockReturnValue({
       data: [],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -581,6 +615,10 @@ describe("ChatView component", () => {
     useSessionsMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
       error: new Error("Failed to load sessions"),
       refetch: vi.fn(),
     });
@@ -592,7 +630,14 @@ describe("ChatView component", () => {
   });
 
   it("announces the history while the newest message window loads (F7)", () => {
-    useMessagesMock.mockReturnValue(makeMessagesMock({ isLoading: true }));
+    useMessagesMock.mockReturnValue(
+      makeMessagesMock({
+        isLoading: true,
+        isPending: true,
+        isFetching: true,
+        fetchStatus: "fetching",
+      }),
+    );
 
     renderWithProviders(<ChatView />, {
       route: "/app/chat/ses-1",
@@ -600,6 +645,24 @@ describe("ChatView component", () => {
     });
 
     expect(screen.getByRole("status").textContent).toBe("Cargando mensajes…");
+  });
+
+  it("shows the offline notice instead of an empty conversation when the history is paused (T10)", () => {
+    useMessagesMock.mockReturnValue(
+      makeMessagesMock({
+        isPending: true,
+        isFetching: false,
+        fetchStatus: "paused",
+      }),
+    );
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
   it("clicking the guided-tour control opens the tour", () => {

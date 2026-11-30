@@ -9,6 +9,7 @@
  * consumer so its behavior is testable through the DOM.
  */
 import { useState } from "react";
+import { queryUiState } from "../lib/queryState";
 import { ErrorCard } from "./ErrorCard";
 import { Loading } from "./Loading";
 import { formatNumber, usePreferences } from "../lib/preferences";
@@ -99,28 +100,54 @@ export default function CrossingPanel({
   const files = filesQuery.data ?? [];
   // One failure surface for both reads: a swallowed query error renders as an
   // empty panel, telling the analyst "there is no crossing" when the truth is
-  // "the request failed" (D3).
-  const queryError = filesQuery.error ?? crossingQuery.error ?? null;
+  // "the request failed" (D3). F7 (T10) adds the offline (paused) answer, which
+  // must not read as "there is no crossing" either.
   const retryQueries = () => {
     void filesQuery.refetch();
     void crossingQuery.refetch();
   };
+  const filesState = queryUiState({
+    isPending: filesQuery.isPending,
+    isError: filesQuery.isError,
+    isFetching: filesQuery.isFetching,
+    fetchStatus: filesQuery.fetchStatus,
+  });
+  const crossingState = queryUiState({
+    isPending: crossingQuery.isPending,
+    isError: crossingQuery.isError,
+    isFetching: crossingQuery.isFetching,
+    fetchStatus: crossingQuery.fetchStatus,
+  });
 
   if (!sessionId) return null;
 
-  if (queryError) {
+  if (filesState === "error") {
     return (
       <div data-testid="crossing-panel" style={PANEL_STYLE}>
         <ErrorCard
           title={QUERY_ERROR_TITLE}
-          error={queryError}
+          error={filesQuery.error}
           onRetry={retryQueries}
         />
       </div>
     );
   }
 
-  if (filesQuery.isLoading) {
+  if (filesState === "paused") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (filesState === "loading") {
     return (
       <div data-testid="crossing-panel" style={PANEL_STYLE}>
         <Loading label={LOADING_FILES} />
@@ -128,11 +155,40 @@ export default function CrossingPanel({
     );
   }
 
+  // A disabled files read has nothing to cross: render nothing.
+  if (filesState === "idle") return null;
+
   // Fewer than two datasets is the deliberate F5 design, not a missing state:
   // the panel simply has nothing to cross.
   if (files.length < 2) return null;
 
-  if (crossingQuery.isLoading) {
+  if (crossingState === "error") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          title={QUERY_ERROR_TITLE}
+          error={crossingQuery.error}
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (crossingState === "paused") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (crossingState === "loading") {
     return (
       <div data-testid="crossing-panel" style={PANEL_STYLE}>
         <Loading label={LOADING_CROSSING} />

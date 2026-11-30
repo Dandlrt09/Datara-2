@@ -5,6 +5,7 @@ import {
 } from "../queries/useAuth";
 import { describeUserAgent } from "../lib/userAgent";
 import { formatTimestamp, usePreferences } from "../lib/preferences";
+import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
@@ -68,27 +69,40 @@ const secondaryButtonStyle = {
  * refreshes itself: every close mutation invalidates `["auth", "sessions"]`.
  */
 export default function ActiveSessionsCard() {
-  const { data, isLoading, isError, error, refetch } = useActiveSessions();
+  const { data, isPending, isFetching, fetchStatus, isError, error, refetch } =
+    useActiveSessions();
   const close = useCloseSession();
   const closeOthers = useCloseOtherSessions();
   const { dateFormat } = usePreferences();
+  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
 
   const sessions = data?.sessions ?? [];
   const otherSessions = sessions.filter((session) => !session.is_current);
   const hasError = close.isError || closeOthers.isError;
 
   return (
-    <section style={cardStyle} aria-busy={isLoading}>
+    <section style={cardStyle} aria-busy={state === "loading"}>
       <h2 style={{ margin: 0, color: colors.textPrimary }}>Sesiones activas</h2>
       <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
         Navegadores con la sesión abierta. Cierra los que no reconozcas.
       </p>
 
-      {/* F7 (S3/D3): loading, error and empty are three different answers. A
-          failed query shows the error with a retry, never the empty copy. */}
-      {isLoading && <Loading label="Cargando sesiones…" />}
+      {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
+          answers. Only a resolved query may render the empty copy; a paused one
+          (browser offline) says so with a retry. */}
+      {state === "paused" && (
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={() => refetch()}
+        />
+      )}
 
-      {isError && (
+      {state === "loading" && <Loading label="Cargando sesiones…" />}
+
+      {state === "error" && (
         <ErrorCard
           title="No se pudieron cargar las sesiones"
           error={error}
@@ -97,14 +111,14 @@ export default function ActiveSessionsCard() {
         />
       )}
 
-      {!isLoading && !isError && sessions.length === 0 && (
+      {state === "ready" && sessions.length === 0 && (
         <EmptyState
           title="No hay sesiones activas."
           message="Aquí verás los navegadores donde hayas iniciado sesión."
         />
       )}
 
-      {!isLoading && !isError && sessions.map((session) => {
+      {state === "ready" && sessions.map((session) => {
         const label = describeUserAgent(session.user_agent);
         return (
           <div key={session.id} style={rowStyle}>
@@ -135,7 +149,7 @@ export default function ActiveSessionsCard() {
         );
       })}
 
-      {!isLoading && !isError && (
+      {state === "ready" && (
       <div
         style={{
           display: "flex",

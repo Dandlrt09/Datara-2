@@ -4,6 +4,7 @@ import {
   formatTimestamp,
   usePreferences,
 } from "../lib/preferences";
+import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
@@ -37,8 +38,10 @@ const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
  * today, so a deleted chat takes its history with it (S6) — the card says so.
  */
 export default function ActivityLogCard() {
-  const { data, isLoading, isError, error, refetch } = useActivity();
+  const { data, isPending, isFetching, fetchStatus, isError, error, refetch } =
+    useActivity();
   const { dateFormat, numberFormat } = usePreferences();
+  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
 
   const month = data?.month;
   const events = data?.events ?? [];
@@ -53,18 +56,29 @@ export default function ActivityLogCard() {
     : [];
 
   return (
-    <section style={cardStyle} aria-busy={isLoading}>
+    <section style={cardStyle} aria-busy={state === "loading"}>
       <h2 style={{ margin: 0, color: colors.textPrimary }}>Bitácora</h2>
       <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
         Tu actividad de este mes. Refleja lo que existe hoy: si borras un chat,
         también desaparece de aquí.
       </p>
 
-      {/* F7 (S3/D3): loading, error and empty are three different answers. A
-          failed query shows the error with a retry, never the empty copy. */}
-      {isLoading && <Loading label="Cargando actividad…" />}
+      {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
+          answers. Only a resolved query may render the empty copy; a paused one
+          (browser offline) says so with a retry. */}
+      {state === "paused" && (
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={() => refetch()}
+        />
+      )}
 
-      {isError && (
+      {state === "loading" && <Loading label="Cargando actividad…" />}
+
+      {state === "error" && (
         <ErrorCard
           title="No se pudo cargar la actividad"
           error={error}
@@ -73,7 +87,7 @@ export default function ActivityLogCard() {
         />
       )}
 
-      {!isLoading && !isError && (
+      {state === "ready" && (
         <>
           <dl
             style={{

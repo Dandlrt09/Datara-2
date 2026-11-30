@@ -51,6 +51,9 @@ function listResult(overrides: Record<string, unknown> = {}) {
   return {
     data: [],
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle" as const,
     isSuccess: true,
     error: null,
     refetch: vi.fn(),
@@ -156,6 +159,25 @@ describe("FilesView", () => {
     selectAllView();
     expect(screen.getByText("Todavía no hay archivos.")).toBeTruthy();
     expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+  });
+
+  it("shows the offline notice instead of the empty state when the list is paused (T10)", () => {
+    // The live-validation defect: a paused (offline) query is pending, not
+    // fetching and not failed, so the old gate fell through to the empty copy.
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: undefined,
+        isPending: true,
+        isFetching: false,
+        fetchStatus: "paused",
+      }),
+    );
+    renderWithProviders(<FilesView />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+    expect(screen.queryByText("Todavía no hay archivos.")).toBeNull();
   });
 
   it("renders the session picker", () => {

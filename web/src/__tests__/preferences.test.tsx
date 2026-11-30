@@ -118,6 +118,9 @@ describe("PreferencesCard", () => {
         open_behavior: "last_session",
       },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
       isError: false,
       error: null,
       refetch: refetchMock,
@@ -196,6 +199,9 @@ describe("PreferencesCard", () => {
     useSettingsMock.mockReturnValue({
       data: undefined,
       isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
       isError: false,
       error: null,
       refetch: refetchMock,
@@ -213,6 +219,9 @@ describe("PreferencesCard", () => {
     useSettingsMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
       isError: true,
       error: new Error("boom"),
       refetch: refetchMock,
@@ -225,5 +234,23 @@ describe("PreferencesCard", () => {
     expect(screen.queryByLabelText("Formato de números")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the offline notice instead of the form when settings are paused (T10)", () => {
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderWithProviders(<PreferencesCard />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByLabelText("Formato de números")).toBeNull();
   });
 });

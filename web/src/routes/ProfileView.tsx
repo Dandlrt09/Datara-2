@@ -14,6 +14,7 @@ import {
 } from "../components/ChangePasswordDialog";
 import { Loading } from "../components/Loading";
 import { ErrorCard } from "../components/ErrorCard";
+import { queryUiState } from "../lib/queryState";
 import PreferencesCard from "../components/PreferencesCard";
 import ActiveSessionsCard from "../components/ActiveSessionsCard";
 import ActivityLogCard from "../components/ActivityLogCard";
@@ -281,7 +282,11 @@ function ChangePasswordRow({ onChange }: { onChange: () => void }) {
  */
 export default function ProfileView() {
   const navigate = useNavigate();
-  const { data: user, isLoading, isError, error, refetch } = useMe();
+  const { data: user, isPending, isFetching, fetchStatus, isError, error, refetch } =
+    useMe();
+  // F7 (T10): resolve the profile observer's real state, so a paused (offline)
+  // query never renders as a blank page or an empty profile.
+  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
   const config = useAppConfig();
   const logout = useLogout();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -321,10 +326,21 @@ export default function ProfileView() {
   // F7 (S3/D3): a screen that is still fetching says so, and a screen whose
   // query failed shows an error with a retry — never a blank page that reads
   // like "there is nothing here".
-  if (isLoading) {
+  if (state === "paused") {
+    return (
+      <ErrorCard
+        variant="warning"
+        title="Sin conexión"
+        message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+        actionLabel="Reintentar"
+        onRetry={() => refetch()}
+      />
+    );
+  }
+  if (state === "loading") {
     return <Loading label="Cargando perfil…" />;
   }
-  if (isError) {
+  if (state === "error") {
     return (
       <ErrorCard
         title="No se pudo cargar el perfil"

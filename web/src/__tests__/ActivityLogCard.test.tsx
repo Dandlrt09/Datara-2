@@ -32,12 +32,24 @@ const FULL: Activity = {
 
 function renderCard(
   data: Activity | undefined,
-  state: { isLoading?: boolean; isError?: boolean; error?: Error | null } = {},
+  state: {
+    isLoading?: boolean;
+    isError?: boolean;
+    isPaused?: boolean;
+    error?: Error | null;
+  } = {},
 ) {
   const refetch = vi.fn();
   activityMock.mockReturnValue({
     data,
     isLoading: state.isLoading ?? false,
+    isPending: state.isLoading === true || state.isPaused === true,
+    isFetching: state.isLoading ?? false,
+    fetchStatus: state.isPaused
+      ? "paused"
+      : state.isLoading
+        ? "fetching"
+        : "idle",
     isError: state.isError ?? false,
     error: state.error ?? null,
     refetch,
@@ -55,6 +67,10 @@ beforeEach(() => {
   settingsMock.mockReturnValue({
     data: { user_id: 1, date_format: "absolute", number_format: "es" },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
+    isError: false,
     error: null,
   });
 });
@@ -110,5 +126,13 @@ describe("ActivityLogCard", () => {
     expect(screen.queryByText("Todavía no hay actividad.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the offline notice instead of the empty copy when paused (T10)", () => {
+    renderCard(undefined, { isPaused: true });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("Todavía no hay actividad.")).toBeNull();
   });
 });
