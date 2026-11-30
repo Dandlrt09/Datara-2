@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useCallback, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useCallback,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Routes,
   Route,
@@ -20,6 +27,7 @@ import { useSessions } from "../queries/useSessions";
 import { useFilesGlobal } from "../queries/useFiles";
 import { useChatStore } from "../stores/useChatStore";
 import { RouteErrorBoundary } from "../components/ErrorCard";
+import { LazyRoute } from "../components/LazyRoute";
 import { WizardOverlay } from "../components/WizardOverlay";
 import { GuidedTour, useGuidedTourStore } from "../components/GuidedTour";
 import { useWizardStore } from "../stores/useWizardStore";
@@ -30,12 +38,13 @@ import { landingDestination } from "../lib/landing";
 import { resolveDisplayName } from "../lib/displayName";
 import type { ChatSession } from "../queries/useSessions";
 
-const ChatView = lazy(() => import("./ChatView"));
-const FilesView = lazy(() => import("./FilesView"));
-const SettingsView = lazy(() => import("./SettingsView"));
-const ArchiveList = lazy(() => import("./ArchiveList"));
-const ProfileView = lazy(() => import("./ProfileView"));
-const LockStepScreen = lazy(() => import("./LockStepScreen"));
+// Module-level loaders so `LazyRoute` gets a stable `load` reference across the
+// shell's re-renders (a new function per render would rebuild the lazy).
+const loadChatView = () => import("./ChatView");
+const loadFilesView = () => import("./FilesView");
+const loadSettingsView = () => import("./SettingsView");
+const loadArchiveList = () => import("./ArchiveList");
+const loadProfileView = () => import("./ProfileView");
 
 function Loading() {
   return <div>Loading...</div>;
@@ -51,11 +60,9 @@ function NotFound() {
   );
 }
 
-function withErrorBoundary(viewName: string, Element: React.ComponentType) {
+function withErrorBoundary(viewName: string, element: ReactNode) {
   return (
-    <RouteErrorBoundary viewName={viewName}>
-      <Element />
-    </RouteErrorBoundary>
+    <RouteErrorBoundary viewName={viewName}>{element}</RouteErrorBoundary>
   );
 }
 
@@ -163,6 +170,15 @@ function LocalLockStepGate({ user }: { user: User }) {
   // The step was answered in this mount. It releases the gate without waiting
   // for the status query to refetch, so an answered step cannot loop.
   const [answered, setAnswered] = useState(false);
+  // The lock-step screen is code-split too; bind its `onAnswered` here so it
+  // still goes through `LazyRoute` like every other lazy route in the shell.
+  const loadLockStepScreen = useCallback(
+    () =>
+      import("./LockStepScreen").then((mod) => ({
+        default: () => <mod.default onAnswered={() => setAnswered(true)} />,
+      })),
+    [],
+  );
 
   if (status.isLoading) return <Loading />;
 
@@ -187,11 +203,7 @@ function LocalLockStepGate({ user }: { user: User }) {
     if (location.pathname !== "/app/lock-step") {
       return <Navigate to="/app/lock-step" replace />;
     }
-    return (
-      <Suspense fallback={<Loading />}>
-        <LockStepScreen onAnswered={() => setAnswered(true)} />
-      </Suspense>
-    );
+    return <LazyRoute viewName="Lock step" load={loadLockStepScreen} />;
   }
 
   // A reload after answering lands on the same URL; send it back into the app
@@ -514,15 +526,24 @@ function AppShellContent({ user }: { user: User }) {
               <Routes>
                 <Route
                   path="/chat/:sessionId?"
-                  element={withErrorBoundary("Chat", ChatView)}
+                  element={withErrorBoundary(
+                    "Chat",
+                    <LazyRoute viewName="Chat" load={loadChatView} />,
+                  )}
                 />
                 <Route
                   path="/files"
-                  element={withErrorBoundary("Files", FilesView)}
+                  element={withErrorBoundary(
+                    "Files",
+                    <LazyRoute viewName="Files" load={loadFilesView} />,
+                  )}
                 />
                 <Route
                   path="/settings"
-                  element={withErrorBoundary("Settings", SettingsView)}
+                  element={withErrorBoundary(
+                    "Settings",
+                    <LazyRoute viewName="Settings" load={loadSettingsView} />,
+                  )}
                 />
                 {/* The guided flow lives inside Ajustes as one of its two modes;
                     the old standalone URL keeps working for bookmarks. */}
@@ -531,11 +552,17 @@ function AppShellContent({ user }: { user: User }) {
                 <Route path="/lock-step" element={<Navigate to="/app" replace />} />
                 <Route
                   path="/archives"
-                  element={withErrorBoundary("Archives", ArchiveList)}
+                  element={withErrorBoundary(
+                    "Archives",
+                    <LazyRoute viewName="Archives" load={loadArchiveList} />,
+                  )}
                 />
                 <Route
                   path="/profile"
-                  element={withErrorBoundary("Profile", ProfileView)}
+                  element={withErrorBoundary(
+                    "Profile",
+                    <LazyRoute viewName="Profile" load={loadProfileView} />,
+                  )}
                 />
                 <Route index element={<AppLanding />} />
                 <Route path="*" element={<NotFound />} />
