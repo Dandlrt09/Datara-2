@@ -165,6 +165,19 @@ describe("LockStep gate (F1 / T3)", () => {
     expect(screen.queryByText("Datara")).toBeNull();
   });
 
+  it("shows the Spanish loading copy while the lock-step chunk loads (D3)", () => {
+    useMeMock.mockReturnValue(localUser());
+    statusMock.mockReturnValue(pendingStatus());
+
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+
+    // The lock-step route's own Suspense fallback: one line from the shared
+    // `LazyRoute`. The maintainer kept it in neutral Spanish (D3), so the
+    // English `Loading...` of the shell's private loaders never shows here.
+    expect(screen.getByText("Cargando la pantalla…")).toBeTruthy();
+    expect(screen.queryByText("Loading...")).toBeNull();
+  });
+
   it("releases the gate once the step is answered", async () => {
     useMeMock.mockReturnValue(localUser());
     statusMock.mockReturnValue(pendingStatus());

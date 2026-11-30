@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Config, Data, Layout, PlotlyStatic } from "plotly.js-dist-min";
+import { ErrorCard } from "./ErrorCard";
 
 /**
  * Lazy import of plotly.js-dist-min. Only loaded when a chart renders.
@@ -27,11 +28,24 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
   // meaningless (and toImage would reject) before that.
   const [ready, setReady] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // F7-advisories (T6): a rejected dynamic import used to leave a silent blank
+  // box (an empty container and a disabled export button, no message). The
+  // failure is now reported, and `attempt` re-runs the import on retry.
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const p = await getPlotly();
+      let p: PlotlyStatic;
+      try {
+        p = await getPlotly();
+      } catch {
+        // Offline, or the chunk was cut mid-navigation: the import rejects and
+        // nothing would ever be plotted.
+        if (!cancelled) setLoadError(true);
+        return;
+      }
       if (cancelled || !containerRef.current) return;
       if (rendered.current) {
         // Already rendered: use Plotly.react for updates
@@ -58,7 +72,7 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
     return () => {
       cancelled = true;
     };
-  }, [plotlyJson]);
+  }, [plotlyJson, attempt]);
 
   // Re-fit the figure when the CONTAINER's width changes without a window
   // resize: a sidebar/panel toggle, or a browser page-zoom excursion. plotly's
@@ -100,6 +114,21 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
     } finally {
       setExporting(false);
     }
+  }
+
+  if (loadError) {
+    return (
+      <ErrorCard
+        variant="warning"
+        title="No se pudo cargar el gráfico"
+        message="Revisa tu conexión e inténtalo de nuevo."
+        actionLabel="Reintentar"
+        onRetry={() => {
+          setLoadError(false);
+          setAttempt((current) => current + 1);
+        }}
+      />
+    );
   }
 
   return (
