@@ -125,10 +125,10 @@ function wireTurns(server: ReturnType<typeof makeFakeServer>) {
 }
 
 async function sendTurn(question: string) {
-  fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+  fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
     target: { value: question },
   });
-  fireEvent.click(screen.getByText("Send"));
+  fireEvent.click(screen.getByText("Enviar"));
   await waitFor(() => {
     expect(useChatStore.getState().isStreaming).toBe(false);
   });

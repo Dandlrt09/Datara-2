@@ -303,10 +303,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "mi pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Error del modelo");
@@ -337,10 +337,10 @@ describe("ChatView component", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Error de autenticación");
@@ -361,10 +361,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Modelo no disponible");
@@ -372,7 +372,7 @@ describe("ChatView component", () => {
     expect(screen.queryByText("Reintentar")).toBeNull();
     // The composer stays usable so the user can continue with an allowed model.
     expect(
-      (screen.getByPlaceholderText(/Ask a question/) as HTMLTextAreaElement).disabled,
+      (screen.getByPlaceholderText(/Escribe una pregunta/) as HTMLTextAreaElement).disabled,
     ).toBe(false);
   });
 
@@ -387,10 +387,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "mi pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Error de ejecución");
@@ -419,10 +419,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Error");
@@ -452,10 +452,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "mi pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Esta sesión no tiene datos");
@@ -724,7 +724,7 @@ describe("ChatView component", () => {
     );
 
     const textarea = screen.getByPlaceholderText(
-      /Ask a question/,
+      /Escribe una pregunta/,
     ) as HTMLTextAreaElement;
 
     // Initial entry state seeds the composer.
@@ -741,7 +741,7 @@ describe("ChatView component", () => {
     // Re-query to stay robust against node replacement, while still asserting
     // on the SAME mounted ChatView (a remount would reset the latch too).
     const afterNav = screen.getByPlaceholderText(
-      /Ask a question/,
+      /Escribe una pregunta/,
     ) as HTMLTextAreaElement;
     expect(afterNav.value).toBe("Second question?");
   });
@@ -770,18 +770,18 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    // Not streaming: Send is offered, Detener is not.
-    expect(screen.getByText("Send")).toBeTruthy();
+    // Not streaming: Enviar is offered, Detener is not.
+    expect(screen.getByText("Enviar")).toBeTruthy();
     expect(screen.queryByText("Detener")).toBeNull();
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
 
-    // Streaming: Detener replaces Send (they can never coexist).
+    // Streaming: Detener replaces Enviar (they can never coexist).
     await screen.findByText("Detener");
-    expect(screen.queryByText("Send")).toBeNull();
+    expect(screen.queryByText("Enviar")).toBeNull();
     expect(captured.signal).toBeDefined();
 
     fireEvent.click(screen.getByText("Detener"));
@@ -818,10 +818,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
     await screen.findByText("Detener");
 
     // Leave ses-1 via the sidebar link: the in-flight stream must be
@@ -846,10 +846,10 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ask a question/), {
+    fireEvent.change(screen.getByPlaceholderText(/Escribe una pregunta/), {
       target: { value: "pregunta" },
     });
-    fireEvent.click(screen.getByText("Send"));
+    fireEvent.click(screen.getByText("Enviar"));
     await screen.findByText("Detener");
 
     act(() => {
@@ -1245,7 +1245,7 @@ describe("ChatView component", () => {
 
     // Only the streaming session shows the pulsing dot.
     const dots = view.container.querySelectorAll(
-      '[title="Streaming in progress"]',
+      '[title="Respuesta en curso"]',
     );
     expect(dots.length).toBe(1);
   });

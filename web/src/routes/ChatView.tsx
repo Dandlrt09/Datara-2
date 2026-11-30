@@ -302,7 +302,9 @@ export default function ChatView() {
         setChatError({
           type: "connection_error",
           code: null,
-          message: e instanceof Error ? e.message : "unexpected error sending message",
+          message:
+            e instanceof Error ? e.message : "No se pudo enviar el mensaje",
+
         });
       } finally {
         store.setStreaming(false);
@@ -665,7 +667,7 @@ export default function ChatView() {
                           animation: "pulse 1.5s ease-in-out infinite",
                           flexShrink: 0,
                         }}
-                        title="Streaming in progress"
+                        title="Respuesta en curso"
                       />
                     )}
                   </Link>
@@ -704,7 +706,7 @@ export default function ChatView() {
                       color: "#999",
                       fontSize: "1.1em",
                     }}
-                    title="Delete"
+                    title="Eliminar"
                   >
                     ×
                   </button>
@@ -1021,8 +1023,8 @@ export default function ChatView() {
             onKeyDown={handleKeyDown}
             placeholder={
               sessionId
-                ? "Ask a question about your data..."
-                : "Create or select a chat session first"
+                ? "Escribe una pregunta sobre tus datos…"
+                : "Crea o selecciona una sesión primero"
             }
             disabled={!sessionId || store.isStreaming}
             style={{ flex: 1, padding: 8, resize: "none", minHeight: 40 }}
@@ -1044,7 +1046,7 @@ export default function ChatView() {
               disabled={!sessionId || !question.trim()}
               style={{ padding: "8px 16px" }}
             >
-              Send
+              Enviar
             </button>
           )}
         </div>
