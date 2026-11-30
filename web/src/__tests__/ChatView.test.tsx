@@ -21,6 +21,10 @@ function makeMessagesMock(
 ): UseMessagesResult {
   return {
     messages: [],
+    isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
     hasMore: false,
     isLoadingOlder: false,
     loadOlderError: null,
@@ -155,6 +159,34 @@ vi.mock("../queries/useArchives", () => ({
   useCreateArchive: () => useCreateArchiveMock(),
 }));
 
+// The crossing panel owns two queries of its own. Chat does not exercise it
+// here, so it stays in its idle shape (a session with no files → the panel
+// renders nothing) instead of reaching the network and rendering a state that
+// has nothing to do with the test at hand.
+vi.mock("../queries/useCrossings", () => ({
+  useCrossingFiles: () => ({
+    data: [],
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useCrossingProfile: () => ({
+    data: undefined,
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useCrossing: () => ({
+    data: { crossing: null },
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useProposeCrossing: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useConfirmCrossing: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteCrossing: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("../lib/sse", () => ({
   streamChat: vi.fn(),
 }));
@@ -210,6 +242,10 @@ describe("ChatView component", () => {
     useSessionsMock.mockReturnValue({
       data: [{ id: "ses-1", title: "Chat 1" }],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
     });
@@ -244,7 +280,8 @@ describe("ChatView component", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
     const alerts = screen.getAllByRole("alert");
     expect(alerts.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Retry")).toBeTruthy();
+    // The shared ErrorCard's neutral-Spanish default label (F7/T9).
+    expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
   it("shows messages error with retry (R-ErrorUI-3)", () => {
@@ -254,7 +291,7 @@ describe("ChatView component", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat/ses-1" });
     const alerts = screen.getAllByRole("alert");
     expect(alerts.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
   it("failed turn shows the typed banner with a Reintentar button", async () => {
@@ -447,7 +484,7 @@ describe("ChatView component", () => {
     expect(
       screen.getByText("El último turno quedó sin respuesta."),
     ).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
   it("suppresses Retry from persisted history while the open session is streaming elsewhere", () => {
@@ -472,7 +509,7 @@ describe("ChatView component", () => {
     expect(
       screen.queryByText("El último turno quedó sin respuesta."),
     ).toBeNull();
-    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.queryByText("Reintentar")).toBeNull();
   });
 
   it("refetches messages on the open session's cross-tab streaming true -> false transition", async () => {
@@ -511,11 +548,121 @@ describe("ChatView component", () => {
   it("empty state no longer offers the first-run wizard button", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
 
-    expect(screen.getByText("Select a chat or create a new one")).toBeTruthy();
+    expect(screen.getByText("Elige un chat o crea uno nuevo")).toBeTruthy();
     // The wizard is hidden, not deleted (F4/S5): its button is gone from here.
     expect(screen.queryByText("Start first-run wizard")).toBeNull();
     // The slot it used now reopens the guided tour (F4/D5).
     expect(screen.getByText("Ver el recorrido guiado")).toBeTruthy();
+  });
+
+  // ── F7 (S3): loading and empty states of this screen ──────────────────────
+
+  it("announces the chats list while it loads, instead of reading as empty (F7)", () => {
+    useSessionsMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando chats…");
+    expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
+  });
+
+  it("shows the offline notice instead of the empty chats state when the list is paused (T10)", () => {
+    useSessionsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
+  });
+
+  it("shows the empty chats state once the list resolves empty (F7)", () => {
+    useSessionsMock.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByText("Todavía no tienes chats")).toBeTruthy();
+  });
+
+  it("never shows the empty chats state when the sessions query failed (F7/D3)", () => {
+    useSessionsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
+      error: new Error("Failed to load sessions"),
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ChatView />, { route: "/app/chat" });
+
+    expect(screen.getByText("Failed to load sessions")).toBeTruthy();
+    expect(screen.queryByText("Todavía no tienes chats")).toBeNull();
+  });
+
+  it("announces the history while the newest message window loads (F7)", () => {
+    useMessagesMock.mockReturnValue(
+      makeMessagesMock({
+        isLoading: true,
+        isPending: true,
+        isFetching: true,
+        fetchStatus: "fetching",
+      }),
+    );
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando mensajes…");
+  });
+
+  it("shows the offline notice instead of an empty conversation when the history is paused (T10)", () => {
+    useMessagesMock.mockReturnValue(
+      makeMessagesMock({
+        isPending: true,
+        isFetching: false,
+        fetchStatus: "paused",
+      }),
+    );
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
   it("clicking the guided-tour control opens the tour", () => {

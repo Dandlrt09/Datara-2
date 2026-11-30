@@ -9,6 +9,9 @@ import {
   type ArchiveDetail,
 } from "../queries/useArchives";
 import { ErrorCard } from "../components/ErrorCard";
+import { queryUiState, type QueryUiState } from "../lib/queryState";
+import { Loading } from "../components/Loading";
+import { EmptyState } from "../components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import ArchiveSnapshot from "../components/ArchiveSnapshot";
 import { colors } from "../design/tokens";
@@ -101,13 +104,23 @@ export default function ArchiveList() {
   const order = newestFirst ? "newest" : "oldest";
   const {
     data,
-    isLoading,
     error,
     refetch,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
+    isPending: listPending,
+    isFetching: listFetching,
+    fetchStatus: listFetchStatus,
   } = useArchives({ q: debouncedSearch, order });
+  // F7 (T10): resolve the real observer state of the list and the single
+  // detail read, so a paused (offline) query never reads as empty.
+  const listState = queryUiState({
+    isPending: listPending,
+    isError: !!error,
+    isFetching: listFetching,
+    fetchStatus: listFetchStatus,
+  });
 
   // Debounce the search so each keystroke does not fire a server query. The
   // trimmed value feeds the query key and the order toggle resets to page 1.
@@ -127,7 +140,16 @@ export default function ArchiveList() {
     data: detail,
     error: detailError,
     refetch: refetchDetail,
+    isPending: detailPending,
+    isFetching: detailFetching,
+    fetchStatus: detailFetchStatus,
   } = useArchiveDetail(expandedId);
+  const detailState = queryUiState({
+    isPending: detailPending,
+    isError: !!detailError,
+    isFetching: detailFetching,
+    fetchStatus: detailFetchStatus,
+  });
 
   const hasArchives = archives.length > 0;
   const hasQuery = debouncedSearch.length > 0;
@@ -194,7 +216,7 @@ export default function ArchiveList() {
         </button>
       </div>
 
-      {error && (
+      {listState === "error" && (
         <ErrorCard
           title={listErrorTitle}
           error={error}
@@ -203,9 +225,17 @@ export default function ArchiveList() {
         />
       )}
 
-      {isLoading && !error && (
-        <p style={{ color: colors.textMuted }}>Cargando análisis…</p>
+      {listState === "paused" && (
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={refetch}
+        />
       )}
+
+      {listState === "loading" && <Loading label="Cargando análisis…" />}
 
       {deleteArchive.isError && (
         <p role="alert" style={{ color: colors.dangerText, marginBottom: 12 }}>
@@ -213,24 +243,16 @@ export default function ArchiveList() {
         </p>
       )}
 
-      {!error && !isLoading && archives.length === 0 && !hasQuery && (
-        <div
-          style={{
-            padding: 24,
-            borderRadius: 8,
-            border: `1px solid ${colors.borderLight}`,
-            textAlign: "center",
-          }}
-        >
-          <p style={{ margin: "0 0 12px", color: colors.textPrimary }}>
-            Sube un archivo y pide un análisis
+      {listState === "ready" && archives.length === 0 && !hasQuery && (
+        <EmptyState title="Sube un archivo y pide un análisis">
+          <p style={{ marginTop: 12 }}>
+            <Link to="/app/chat">Ir al chat</Link>
           </p>
-          <Link to="/app/chat">Ir al chat</Link>
-        </div>
+        </EmptyState>
       )}
 
-      {!error && !isLoading && archives.length === 0 && hasQuery && (
-        <p style={{ color: colors.textMuted }}>No se encontraron análisis</p>
+      {listState === "ready" && archives.length === 0 && hasQuery && (
+        <EmptyState title="No se encontraron análisis" />
       )}
 
       {hasArchives && (
@@ -243,6 +265,7 @@ export default function ArchiveList() {
                 archive={a}
                 expanded={isExpanded}
                 detail={isExpanded ? detail : undefined}
+                detailState={isExpanded ? detailState : "idle"}
                 detailError={isExpanded ? (detailError as Error | null) : null}
                 onToggleDetail={() => setExpandedId(isExpanded ? null : a.id)}
                 onRetryDetail={refetchDetail}
@@ -306,6 +329,7 @@ function ArchiveCard({
   archive,
   expanded,
   detail,
+  detailState,
   detailError,
   onToggleDetail,
   onRetryDetail,
@@ -315,6 +339,7 @@ function ArchiveCard({
   archive: Archive;
   expanded: boolean;
   detail?: ArchiveDetail;
+  detailState: QueryUiState;
   detailError: Error | null;
   onToggleDetail: () => void;
   onRetryDetail: () => void;
@@ -532,7 +557,7 @@ function ArchiveCard({
         <button type="button" onClick={onToggleDetail} style={detailToggleStyle}>
           {expanded ? "Ocultar detalle" : "Ver detalle"}
         </button>
-        {expanded && detailError && (
+        {expanded && detailState === "error" && (
           <ErrorCard
             title={detailErrorTitle}
             error={detailError}
@@ -540,7 +565,19 @@ function ArchiveCard({
             actionLabel="Reintentar"
           />
         )}
-        {expanded && !detailError && detail && (
+        {expanded && detailState === "paused" && (
+          <ErrorCard
+            variant="warning"
+            title="Sin conexión"
+            message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+            actionLabel="Reintentar"
+            onRetry={onRetryDetail}
+          />
+        )}
+        {expanded && detailState === "loading" && (
+          <Loading label="Cargando detalle…" />
+        )}
+        {expanded && detailState === "ready" && detail && (
           <ArchiveSnapshot name={archive.name} payload={detail.payload} />
         )}
       </div>

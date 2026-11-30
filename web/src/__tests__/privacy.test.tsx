@@ -6,7 +6,7 @@ import {
   screen,
   fireEvent,
 } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -240,5 +240,113 @@ describe("PrivacyPanel", () => {
     const pre = await screen.findByTestId("privacy-preview");
     expect(pre.textContent).toContain("clientes-2026.xlsx");
     expect(pre.textContent).toContain("dataset_1.xlsx");
+  });
+
+  it("says it is loading while the session privacy is on its way", () => {
+    // A query that never resolves keeps the panel in its pending state.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+
+    expect(screen.getByRole("status").textContent).toBe(
+      "Cargando privacidad…",
+    );
+    // A pending query is not "this session has no files" (D3).
+    expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+  });
+
+  it("says it is loading while the outgoing preview is on its way", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url.endsWith("/preview")) return new Promise(() => {});
+        return jsonResponse(sessionPrivacy);
+      }),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Privacidad de ventas.csv");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+
+    expect(screen.getByRole("status").textContent).toBe(
+      "Cargando vista previa…",
+    );
+  });
+
+  it("shows the offline notice instead of the empty state while paused (T10)", () => {
+    // The exact live-validated shape: offline, React Query PAUSES the query
+    // (pending, not fetching, not failed) and it must not read as empty.
+    onlineManager.setOnline(false);
+    try {
+      renderWithProviders(
+        <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+      );
+
+      expect(screen.getByText("Sin conexión")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+      expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("shows the shared empty state when the session has no files", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        "GET /api/sessions/ses-1/privacy": () => ({
+          ...sessionPrivacy,
+          files: [],
+        }),
+      }),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+
+    expect(
+      await screen.findByText("No hay archivos en esta sesión."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows an error card with a retry when the privacy query fails", async () => {
+    let attempts = 0;
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        "GET /api/sessions/ses-1/privacy": () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("network down");
+          return sessionPrivacy;
+        },
+      }),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("No se pudo cargar la privacidad de la sesión.")).toBeTruthy();
+    // A failed query is never an empty session.
+    expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    // The retry re-runs the query: the loaded rows appear.
+    expect(
+      await screen.findByLabelText("Privacidad de ventas.csv"),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

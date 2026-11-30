@@ -72,6 +72,10 @@ function mockList(data: Archive[] | undefined, extra: Record<string, unknown> = 
   useArchivesMock.mockReturnValue({
     data: data === undefined ? undefined : { pages: [data] },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle" as const,
+    isError: false,
     error: null,
     refetch: vi.fn(),
     hasNextPage: false,
@@ -84,10 +88,24 @@ function mockList(data: Archive[] | undefined, extra: Record<string, unknown> = 
 function mockDetail() {
   useArchiveDetailMock.mockImplementation((id: number | null) =>
     id == null
-      ? { data: undefined, error: null, refetch: vi.fn() }
+      ? {
+          data: undefined,
+          error: null,
+          isLoading: false,
+          isPending: true,
+          isFetching: false,
+          fetchStatus: "idle" as const,
+          isError: false,
+          refetch: vi.fn(),
+        }
       : {
           data: { payload: { messages: [], files: [] } },
           error: null,
+          isLoading: false,
+          isPending: false,
+          isFetching: false,
+          fetchStatus: "idle" as const,
+          isError: false,
           refetch: vi.fn(),
         },
   );
@@ -123,6 +141,10 @@ describe("ArchiveList", () => {
     useArchivesMock.mockReturnValue({
       data: undefined,
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
       error: new Error("Failed to load archives"),
       refetch: vi.fn(),
       hasNextPage: false,
@@ -135,10 +157,115 @@ describe("ArchiveList", () => {
     expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
-  it("shows the loading copy", () => {
-    mockList([], { isLoading: true });
+  it("shows the loading copy on the shared status region", () => {
+    mockList(undefined, {
+      isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+    });
     renderWithProviders(<ArchiveList />);
-    expect(screen.getByText("Cargando análisis…")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Cargando análisis…");
+  });
+
+  it("shows the offline notice instead of the empty copy when the list is paused (T10)", () => {
+    mockList(undefined, {
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+    });
+    renderWithProviders(<ArchiveList />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("Sube un archivo y pide un análisis")).toBeNull();
+    expect(screen.queryByText("No se encontraron análisis")).toBeNull();
+  });
+
+  it("shows the shared loading state while the detail is on its way", () => {
+    mockList([makeArchive({ id: 11, name: "Uno" })]);
+    useArchiveDetailMock.mockImplementation((id: number | null) =>
+      id == null
+        ? {
+            data: undefined,
+            error: null,
+            isLoading: false,
+            isPending: true,
+            isFetching: false,
+            fetchStatus: "idle" as const,
+            isError: false,
+            refetch: vi.fn(),
+          }
+        : {
+            data: undefined,
+            error: null,
+            isLoading: true,
+            isPending: true,
+            isFetching: true,
+            fetchStatus: "fetching" as const,
+            isError: false,
+            refetch: vi.fn(),
+          },
+    );
+    renderWithProviders(<ArchiveList />);
+
+    fireEvent.click(screen.getByText("Ver detalle"));
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando detalle…");
+  });
+
+  it("shows the offline notice while the detail is paused (T10)", () => {
+    mockList([makeArchive({ id: 11, name: "Uno" })]);
+    useArchiveDetailMock.mockImplementation((id: number | null) =>
+      id == null
+        ? {
+            data: undefined,
+            error: null,
+            isLoading: false,
+            isPending: true,
+            isFetching: false,
+            fetchStatus: "idle" as const,
+            isError: false,
+            refetch: vi.fn(),
+          }
+        : {
+            data: undefined,
+            error: null,
+            isLoading: false,
+            isPending: true,
+            isFetching: false,
+            fetchStatus: "paused" as const,
+            isError: false,
+            refetch: vi.fn(),
+          },
+    );
+    renderWithProviders(<ArchiveList />);
+
+    fireEvent.click(screen.getByText("Ver detalle"));
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+  });
+
+  it("never renders an empty state when the list query fails (D3)", () => {
+    useArchivesMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
+      error: new Error("Failed to load archives"),
+      refetch: vi.fn(),
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+      isFetchingNextPage: false,
+    });
+    renderWithProviders(<ArchiveList />);
+
+    expect(screen.getByText("No se pudieron cargar los análisis")).toBeTruthy();
+    expect(screen.queryByText("Sube un archivo y pide un análisis")).toBeNull();
+    expect(screen.queryByText("No se encontraron análisis")).toBeNull();
   });
 
   it("shows the empty state with a link to the chat", () => {
@@ -334,6 +461,10 @@ describe("ArchiveList", () => {
     useArchivesMock.mockReturnValue({
       data: { pages: [[makeArchive()]] },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
       hasNextPage: true,
@@ -396,6 +527,10 @@ describe("ArchiveList", () => {
     useArchivesMock.mockReturnValue({
       data: { pages: [[makeArchive()]] },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
       refetch: vi.fn(),
       hasNextPage: true,

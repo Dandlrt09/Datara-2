@@ -132,17 +132,28 @@ describe("CrossingPanel", () => {
     useCrossingFilesMock.mockReturnValue({
       data: [leftFile, rightFile],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
+      refetch: vi.fn(),
     });
     useCrossingProfileMock.mockImplementation((fileId: number | null) => ({
       data: fileId != null ? profiles[fileId] : undefined,
       isLoading: false,
       error: null,
+      refetch: vi.fn(),
     }));
     useCrossingMock.mockImplementation(() => ({
       data: { crossing: crossingState },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
+      refetch: vi.fn(),
     }));
     proposeMock.mockReset();
     confirmMock.mockReset();
@@ -153,11 +164,114 @@ describe("CrossingPanel", () => {
     useCrossingFilesMock.mockReturnValue({
       data: [leftFile],
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
+      refetch: vi.fn(),
     });
     renderWithProviders(<CrossingPanel sessionId="ses-1" />);
     expect(screen.queryByText("Cruzar archivos")).toBeNull();
     expect(screen.queryByText("Archivo izquierdo")).toBeNull();
+    // F5 keeps this a deliberate null, not a state: with the data resolved and
+    // fewer than two files there is nothing to cross, so neither a loading
+    // notice nor an error card may appear.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says it is loading while the session's files are on their way", () => {
+    useCrossingFilesMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    // A slow load must not look like "there is no crossing" (L5).
+    expect(screen.getByRole("status").textContent).toBe(
+      "Cargando archivos del cruce…",
+    );
+    expect(screen.queryByText("Cruzar archivos")).toBeNull();
+  });
+
+  it("says it is loading while the active crossing is on its way", () => {
+    useCrossingMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando cruce…");
+  });
+
+  it("shows an error card with a retry when the files query fails (D3)", () => {
+    const refetchFiles = vi.fn();
+    const refetchCrossing = vi.fn();
+    useCrossingFilesMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
+      error: new Error("No se pudo listar los archivos"),
+      refetch: refetchFiles,
+    });
+    useCrossingMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: refetchCrossing,
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo cargar el cruce",
+    );
+    // The server's message stays verbatim, never a rewritten paraphrase.
+    expect(screen.getByText("No se pudo listar los archivos")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetchFiles).toHaveBeenCalledTimes(1);
+    expect(refetchCrossing).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an error card with a retry when the crossing query fails (D3)", () => {
+    const refetchCrossing = vi.fn();
+    useCrossingMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
+      error: new Error("No se pudo leer el cruce activo"),
+      refetch: refetchCrossing,
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo cargar el cruce",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetchCrossing).toHaveBeenCalledTimes(1);
   });
 
   it("pre-selects the proposed columns and the join kind", async () => {
@@ -287,6 +401,23 @@ describe("CrossingPanel", () => {
       right_key: "amount",
       how: "inner",
     });
+  });
+
+  it("shows the offline notice instead of hiding when the files read is paused (T10)", () => {
+    useCrossingFilesMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
   it("shows an active crossing with no numbers after a load", () => {

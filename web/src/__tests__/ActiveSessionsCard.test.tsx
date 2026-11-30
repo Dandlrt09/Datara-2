@@ -57,17 +57,37 @@ function makeSession(overrides: Partial<ActiveSession> = {}): ActiveSession {
   };
 }
 
-function renderCard(sessions: ActiveSession[]) {
+function renderCard(
+  sessions: ActiveSession[],
+  state: {
+    isLoading?: boolean;
+    isError?: boolean;
+    isPaused?: boolean;
+    error?: Error | null;
+  } = {},
+) {
+  const refetch = vi.fn();
+  const pending = state.isLoading === true || state.isError === true;
   activeSessionsMock.mockReturnValue({
-    data: { sessions, new_session_at: null },
-    isLoading: false,
-    error: null,
+    data: pending ? undefined : { sessions, new_session_at: null },
+    isLoading: state.isLoading ?? false,
+    isPending: state.isLoading === true || state.isPaused === true,
+    isFetching: state.isLoading ?? false,
+    fetchStatus: state.isPaused
+      ? "paused"
+      : state.isLoading
+        ? "fetching"
+        : "idle",
+    isError: state.isError ?? false,
+    error: state.error ?? null,
+    refetch,
   });
-  return renderWithProviders(
+  const utils = renderWithProviders(
     <PreferencesProvider>
       <ActiveSessionsCard />
     </PreferencesProvider>,
   );
+  return { ...utils, refetch };
 }
 
 beforeEach(() => {
@@ -75,6 +95,10 @@ beforeEach(() => {
   settingsMock.mockReturnValue({
     data: { user_id: 1, date_format: "absolute" },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
+    isError: false,
     error: null,
   });
   closeSessionMock.mockReturnValue({
@@ -165,5 +189,40 @@ describe("ActiveSessionsCard", () => {
     renderCard([makeSession({ id: 1, is_current: true })]);
 
     expect(screen.getByText("Última actividad: hace un momento")).toBeTruthy();
+  });
+
+  it("shows the shared loading state while the sessions load", () => {
+    renderCard([], { isLoading: true });
+    expect(screen.getByRole("status").textContent).toBe("Cargando sesiones…");
+  });
+
+  it("shows an error card with retry and never the empty copy on failure", () => {
+    // D3 (F7): a failed query must not read as "there are no sessions".
+    const { refetch } = renderCard([], {
+      isError: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudieron cargar las sesiones",
+    );
+    expect(screen.queryByText("No hay sesiones activas.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the shared empty state when there are no sessions", () => {
+    renderCard([]);
+
+    expect(screen.getByText("No hay sesiones activas.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the offline notice instead of the empty copy when paused (T10)", () => {
+    renderCard([], { isPaused: true });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("No hay sesiones activas.")).toBeNull();
   });
 });

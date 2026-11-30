@@ -107,6 +107,12 @@ export function saveErrorMessage(error: unknown): string {
 export interface ProviderSetup {
   settings: UserSettings | undefined;
   isLoading: boolean;
+  /** F7 (T10): the raw settings-observer fields consumers need to resolve an
+   * honest UI state (`queryUiState`). Sourced from the single `useSettings()`
+   * call below — never a second one. */
+  isPending: boolean;
+  isFetching: boolean;
+  fetchStatus: "fetching" | "paused" | "idle";
   /** A stored provider and a stored model (see `configured.ts`). */
   isConfigured: boolean;
   /** The stored provider id ("" when none was ever saved). */
@@ -162,7 +168,15 @@ export interface ProviderSetup {
 }
 
 export function useProviderSetup(): ProviderSetup {
-  const { data: settings, isLoading, error: settingsError, refetch } = useSettings();
+  const {
+    data: settings,
+    isLoading,
+    isPending,
+    isFetching,
+    fetchStatus,
+    error: settingsError,
+    refetch,
+  } = useSettings();
   const updateSettings = useUpdateSettings();
   const {
     models,
@@ -404,6 +418,9 @@ export function useProviderSetup(): ProviderSetup {
   return {
     settings,
     isLoading,
+    isPending,
+    isFetching,
+    fetchStatus,
     isConfigured,
     storedProvider,
     settingsError: settingsError ?? null,

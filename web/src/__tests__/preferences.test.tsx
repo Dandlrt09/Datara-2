@@ -14,11 +14,13 @@ import PreferencesCard from "../components/PreferencesCard";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const { useSettingsMock, useUpdateSettingsMock, mutateMock } = vi.hoisted(() => ({
-  useSettingsMock: vi.fn(),
-  useUpdateSettingsMock: vi.fn(),
-  mutateMock: vi.fn(),
-}));
+const { useSettingsMock, useUpdateSettingsMock, mutateMock, refetchMock } =
+  vi.hoisted(() => ({
+    useSettingsMock: vi.fn(),
+    useUpdateSettingsMock: vi.fn(),
+    mutateMock: vi.fn(),
+    refetchMock: vi.fn(),
+  }));
 
 vi.mock("../queries/useSettings", () => ({
   useSettings: () => useSettingsMock(),
@@ -116,7 +118,12 @@ describe("PreferencesCard", () => {
         open_behavior: "last_session",
       },
       isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
       error: null,
+      refetch: refetchMock,
     });
     useUpdateSettingsMock.mockReturnValue({ mutate: mutateMock, isPending: false });
     // Mirror the api call resolving successfully.
@@ -188,21 +195,62 @@ describe("PreferencesCard", () => {
     expect(screen.getByRole("status").textContent).toBe("Preferencias restablecidas");
   });
 
-  it("falls back to the defaults while settings are loading", () => {
-    useSettingsMock.mockReturnValue({ data: undefined, isLoading: true, error: null });
+  it("shows the shared loading state instead of the form while settings load", () => {
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
     renderWithProviders(<PreferencesCard />);
 
-    expect((screen.getByLabelText("Formato de números") as HTMLSelectElement).value).toBe(
-      "es",
+    expect(screen.getByRole("status").textContent).toBe(
+      "Cargando preferencias…",
     );
-    expect((screen.getByLabelText("Formato de fechas") as HTMLSelectElement).value).toBe(
-      "relative",
+    expect(screen.queryByLabelText("Formato de números")).toBeNull();
+  });
+
+  it("shows an error card with retry instead of degrading to defaults", () => {
+    // D3 (F7): a failed settings read must never silently serve defaults.
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
+      error: new Error("boom"),
+      refetch: refetchMock,
+    });
+    renderWithProviders(<PreferencesCard />);
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudieron cargar las preferencias",
     );
-    expect(
-      (screen.getByLabelText("Símbolo de moneda") as HTMLSelectElement).value,
-    ).toBe("US$");
-    expect(
-      (screen.getByLabelText("Comportamiento al abrir") as HTMLSelectElement).value,
-    ).toBe("new_session");
+    expect(screen.queryByLabelText("Formato de números")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the offline notice instead of the form when settings are paused (T10)", () => {
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isPending: true,
+      isFetching: false,
+      fetchStatus: "paused",
+      isError: false,
+      error: null,
+      refetch: refetchMock,
+    });
+    renderWithProviders(<PreferencesCard />);
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByLabelText("Formato de números")).toBeNull();
   });
 });

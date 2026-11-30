@@ -40,6 +40,16 @@ export interface UseMessagesResult {
   /** Merged history oldest→newest, deduplicated by message id. */
   messages: Message[];
   error: Error | null;
+  /** F7 (S3): true while the newest window is fetched for the first time.
+   * Exposed so the view can say "I am fetching" instead of rendering an
+   * empty conversation. Background refetches leave it false. */
+  isLoading: boolean;
+  /** F7 (T10): the raw newest-window observer fields consumers need to resolve
+   * an honest UI state (`queryUiState`): a paused query is pending, not
+   * fetching, so it must not read as an empty conversation. */
+  isPending: boolean;
+  isFetching: boolean;
+  fetchStatus: "fetching" | "paused" | "idle";
   /** True while a further `before` fetch may still return messages. */
   hasMore: boolean;
   loadOlder: () => Promise<void>;
@@ -242,6 +252,12 @@ export function useMessages(sessionId: string | null): UseMessagesResult {
   return {
     messages,
     error: newestQuery.error,
+    // F7 (S3): the first-load state of the newest window, exposed so ChatView
+    // can say "I am fetching" instead of rendering an empty conversation.
+    isLoading: newestQuery.isLoading,
+    isPending: newestQuery.isPending,
+    isFetching: newestQuery.isFetching,
+    fetchStatus: newestQuery.fetchStatus,
     hasMore,
     loadOlder,
     isLoadingOlder,

@@ -9,6 +9,9 @@
  * consumer so its behavior is testable through the DOM.
  */
 import { useState } from "react";
+import { queryUiState } from "../lib/queryState";
+import { ErrorCard } from "./ErrorCard";
+import { Loading } from "./Loading";
 import { formatNumber, usePreferences } from "../lib/preferences";
 import {
   useConfirmCrossing,
@@ -48,6 +51,17 @@ const GUIDE_STEPS = [
 const GUIDE_NOTE =
   "Siempre hay un cruce activo por sesión: puedes cambiarlo o quitarlo cuando quieras.";
 
+/** The panel's frame. The state branches below render it too, so a slow read
+ * or a failed one still occupies the same strip of the chat screen instead of
+ * collapsing to nothing. */
+const PANEL_STYLE = { borderTop: "1px solid #ddd", padding: "8px 16px" };
+
+/* F7 (S3/D3): the two reads behind this panel say what they are doing. A slow
+ * load is not "no crossing", and a failed one is not "no crossing" either. */
+const LOADING_FILES = "Cargando archivos del cruce…";
+const LOADING_CROSSING = "Cargando cruce…";
+const QUERY_ERROR_TITLE = "No se pudo cargar el cruce";
+
 /** Column names of a profile payload, defensively read. */
 function columnNames(profile: { schema?: { columns?: { name: string }[] } } | undefined) {
   return (profile?.schema?.columns ?? []).map((column) => column.name);
@@ -84,9 +98,103 @@ export default function CrossingPanel({
   const remove = useDeleteCrossing(sessionId);
 
   const files = filesQuery.data ?? [];
-  // Every hook above runs unconditionally; a session with fewer than two
-  // datasets simply has nothing to cross.
-  if (!sessionId || files.length < 2) return null;
+  // One failure surface for both reads: a swallowed query error renders as an
+  // empty panel, telling the analyst "there is no crossing" when the truth is
+  // "the request failed" (D3). F7 (T10) adds the offline (paused) answer, which
+  // must not read as "there is no crossing" either.
+  const retryQueries = () => {
+    void filesQuery.refetch();
+    void crossingQuery.refetch();
+  };
+  const filesState = queryUiState({
+    isPending: filesQuery.isPending,
+    isError: filesQuery.isError,
+    isFetching: filesQuery.isFetching,
+    fetchStatus: filesQuery.fetchStatus,
+  });
+  const crossingState = queryUiState({
+    isPending: crossingQuery.isPending,
+    isError: crossingQuery.isError,
+    isFetching: crossingQuery.isFetching,
+    fetchStatus: crossingQuery.fetchStatus,
+  });
+
+  if (!sessionId) return null;
+
+  if (filesState === "error") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          title={QUERY_ERROR_TITLE}
+          error={filesQuery.error}
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (filesState === "paused") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (filesState === "loading") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <Loading label={LOADING_FILES} />
+      </div>
+    );
+  }
+
+  // A disabled files read has nothing to cross: render nothing.
+  if (filesState === "idle") return null;
+
+  // Fewer than two datasets is the deliberate F5 design, not a missing state:
+  // the panel simply has nothing to cross.
+  if (files.length < 2) return null;
+
+  if (crossingState === "error") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          title={QUERY_ERROR_TITLE}
+          error={crossingQuery.error}
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (crossingState === "paused") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={retryQueries}
+        />
+      </div>
+    );
+  }
+
+  if (crossingState === "loading") {
+    return (
+      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+        <Loading label={LOADING_CROSSING} />
+      </div>
+    );
+  }
 
   const active = crossingQuery.data?.crossing ?? null;
   const leftColumns = columnNames(leftProfile.data);
@@ -166,7 +274,7 @@ export default function CrossingPanel({
   return (
     <div
       data-testid="crossing-panel"
-      style={{ borderTop: "1px solid #ddd", padding: "8px 16px" }}
+      style={PANEL_STYLE}
     >
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button type="button" onClick={() => setOpen((value) => !value)}>

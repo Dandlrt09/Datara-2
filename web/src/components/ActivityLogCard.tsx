@@ -4,6 +4,10 @@ import {
   formatTimestamp,
   usePreferences,
 } from "../lib/preferences";
+import { queryUiState } from "../lib/queryState";
+import { Loading } from "./Loading";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
 import { colors } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -34,8 +38,10 @@ const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
  * today, so a deleted chat takes its history with it (S6) — the card says so.
  */
 export default function ActivityLogCard() {
-  const { data, isLoading } = useActivity();
+  const { data, isPending, isFetching, fetchStatus, isError, error, refetch } =
+    useActivity();
   const { dateFormat, numberFormat } = usePreferences();
+  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
 
   const month = data?.month;
   const events = data?.events ?? [];
@@ -50,68 +56,94 @@ export default function ActivityLogCard() {
     : [];
 
   return (
-    <section style={cardStyle} aria-busy={isLoading}>
+    <section style={cardStyle} aria-busy={state === "loading"}>
       <h2 style={{ margin: 0, color: colors.textPrimary }}>Bitácora</h2>
       <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
         Tu actividad de este mes. Refleja lo que existe hoy: si borras un chat,
         también desaparece de aquí.
       </p>
 
-      <dl
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-          gap: 12,
-          margin: "16px 0 0",
-        }}
-      >
-        {totals.map(([label, value]) => (
-          <div key={label}>
-            <dt style={sublabelStyle}>{label}</dt>
-            <dd
-              style={{
-                margin: 0,
-                color: colors.textPrimary,
-                fontSize: "1.25em",
-              }}
-            >
-              {formatNumber(value, numberFormat)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-
-      <h3 style={{ margin: "20px 0 0", color: colors.textPrimary }}>
-        Últimos movimientos
-      </h3>
-      {!isLoading && events.length === 0 && (
-        <p style={{ ...sublabelStyle, marginTop: 8 }}>
-          Todavía no hay actividad.
-        </p>
+      {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
+          answers. Only a resolved query may render the empty copy; a paused one
+          (browser offline) says so with a retry. */}
+      {state === "paused" && (
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={() => refetch()}
+        />
       )}
-      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {events.map((event, index) => (
-          <li
-            key={`${event.kind}-${event.at}-${index}`}
+
+      {state === "loading" && <Loading label="Cargando actividad…" />}
+
+      {state === "error" && (
+        <ErrorCard
+          title="No se pudo cargar la actividad"
+          error={error}
+          onRetry={() => refetch()}
+          actionLabel="Reintentar"
+        />
+      )}
+
+      {state === "ready" && (
+        <>
+          <dl
             style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 16,
-              marginTop: 12,
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: 12,
+              margin: "16px 0 0",
             }}
           >
-            <div>
-              <span style={{ color: colors.textPrimary, display: "block" }}>
-                {event.title}
-              </span>
-              <span style={sublabelStyle}>{KIND_LABEL[event.kind]}</span>
-            </div>
-            <span style={{ ...sublabelStyle, flexShrink: 0 }}>
-              {formatTimestamp(event.at, dateFormat)}
-            </span>
-          </li>
-        ))}
-      </ul>
+            {totals.map(([label, value]) => (
+              <div key={label}>
+                <dt style={sublabelStyle}>{label}</dt>
+                <dd
+                  style={{
+                    margin: 0,
+                    color: colors.textPrimary,
+                    fontSize: "1.25em",
+                  }}
+                >
+                  {formatNumber(value, numberFormat)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          <h3 style={{ margin: "20px 0 0", color: colors.textPrimary }}>
+            Últimos movimientos
+          </h3>
+          {events.length === 0 && (
+            <EmptyState title="Todavía no hay actividad." />
+          )}
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {events.map((event, index) => (
+              <li
+                key={`${event.kind}-${event.at}-${index}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 16,
+                  marginTop: 12,
+                }}
+              >
+                <div>
+                  <span style={{ color: colors.textPrimary, display: "block" }}>
+                    {event.title}
+                  </span>
+                  <span style={sublabelStyle}>{KIND_LABEL[event.kind]}</span>
+                </div>
+                <span style={{ ...sublabelStyle, flexShrink: 0 }}>
+                  {formatTimestamp(event.at, dateFormat)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

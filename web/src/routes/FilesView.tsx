@@ -3,7 +3,11 @@ import { useDropzone } from "react-dropzone";
 import { useSessions, useCreateSession } from "../queries/useSessions";
 import { useFiles, useFilesGlobal, useUploadFile, useDeleteFile, useProfile, useFileSheets, useRenameFile } from "../queries/useFiles";
 import type { UploadedFile } from "../queries/useFiles";
-import { QueryError } from "../components/ErrorCard";
+import { ErrorCard, QueryError } from "../components/ErrorCard";
+// F7 (S3/T10): the shared state pieces for this screen.
+import { queryUiState } from "../lib/queryState";
+import { Loading } from "../components/Loading";
+import { EmptyState } from "../components/EmptyState";
 import { SheetPicker } from "../components/SheetPicker";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfileTable } from "../components/ProfileTable";
@@ -98,6 +102,14 @@ export default function FilesView() {
 
   // D6: one active list drives error, loading, pagination and the empty state.
   const activeList = viewFilter === "session" ? sessionFiles : globalFiles;
+  // F7 (T10): resolve the active list's real observer state, so a paused
+  // (offline) query is never mistaken for an empty list.
+  const activeState = queryUiState({
+    isPending: activeList.isPending,
+    isError: !!activeList.error,
+    isFetching: activeList.isFetching,
+    fetchStatus: activeList.fetchStatus,
+  });
 
   const selectedSessionTitle =
     sessionList.find((s) => s.id === effectiveSessionId)?.title ?? null;
@@ -168,19 +180,19 @@ export default function FilesView() {
 
   return (
     <div>
-      <h1>Files</h1>
+      <h1>Archivos</h1>
 
       {/* Session picker */}
       <div style={{ marginBottom: 16 }}>
-        <label style={{ marginRight: 8 }}>Upload to session:</label>
+        <label style={{ marginRight: 8 }}>Subir a la sesión:</label>
         <select
-          aria-label="Upload to session"
+          aria-label="Subir a la sesión"
           value={effectiveSessionId ?? ""}
           onChange={(e) => setSelectedSessionId(e.target.value || null)}
           disabled={!hasSessions}
           style={{ padding: "6px 12px", minWidth: 200 }}
         >
-          {!hasSessions && <option value="">No sessions available</option>}
+          {!hasSessions && <option value="">No hay sesiones disponibles</option>}
           {sessionList.map((s) => (
             <option key={s.id} value={s.id}>
               {s.title}
@@ -245,29 +257,29 @@ export default function FilesView() {
                 marginBottom: "12px",
               }}
             >
-              {createSession.isPending ? "Creating session..." : "Create a chat session"}
+              {createSession.isPending ? "Creando chat…" : "Crear un chat"}
             </button>
             {createSession.isError && (
               <p role="alert" style={{ color: "red", marginTop: "8px" }}>
-                Failed to create session: {(createSession.error as Error)?.message || "Unknown error"}
+                No se pudo crear el chat: {(createSession.error as Error)?.message || "Error desconocido"}
               </p>
             )}
             <p style={{ fontSize: "0.9em", color: "#666", marginTop: "8px" }}>
-              Create a chat session to upload files
+              Crea un chat para subir archivos
             </p>
           </div>
         ) : isDragActive ? (
-          <p>Drop file here...</p>
+          <p>Suelta el archivo aquí…</p>
         ) : (
-          <p>Drag and drop a CSV, XLSX, JSON, or TSV file, or click to select</p>
+          <p>Arrastra y suelta un archivo CSV, XLSX, JSON o TSV, o haz clic para elegirlo</p>
         )}
       </div>
 
       {/* In-flight upload status with cancel */}
       {uploadFileMut.isPending && (
         <div role="status" style={{ marginBottom: 16 }}>
-          <span style={{ marginRight: 8 }}>Uploading file…</span>
-          <button onClick={handleCancelUpload}>Cancel</button>
+          <span style={{ marginRight: 8 }}>Subiendo el archivo…</span>
+          <button onClick={handleCancelUpload}>Cancelar</button>
         </div>
       )}
 
@@ -278,8 +290,8 @@ export default function FilesView() {
           style={{ color: uploadAborted ? "#555" : "red", marginBottom: 16 }}
         >
           {uploadAborted
-            ? "Upload cancelled"
-            : `Upload failed: ${uploadError?.message ?? "Unknown error"}`}
+            ? "Se canceló la subida."
+            : `No se pudo subir el archivo: ${uploadError?.message ?? "Error desconocido"}`}
         </p>
       )}
 
@@ -296,22 +308,43 @@ export default function FilesView() {
 
       {/* Active view file list (session or all) */}
       <QueryError error={activeList.error as Error | null} onRetry={() => activeList.refetch()}>
-        {activeList.isLoading && <p>Loading files...</p>}
-        {!activeList.isLoading && rows.length === 0 && (
+        {/* F7 (S3/T10): loading, offline and empty states on the shared pieces;
+            the empty state must only render once the query resolved. */}
+        {activeState === "paused" && (
+          <ErrorCard
+            variant="warning"
+            title="Sin conexión"
+            message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+            actionLabel="Reintentar"
+            onRetry={() => activeList.refetch()}
+          />
+        )}
+        {activeState === "loading" && <Loading label="Cargando archivos…" />}
+        {activeState === "ready" && rows.length === 0 && (
           viewFilter === "session"
-            ? effectiveSessionId !== null && <p>No hay archivos en esta sesión.</p>
-            : <p>No files uploaded yet.</p>
+            ? effectiveSessionId !== null && (
+                <EmptyState
+                  title="No hay archivos en esta sesión."
+                  message="Sube un archivo para empezar a analizarlo."
+                />
+              )
+            : (
+                <EmptyState
+                  title="Todavía no hay archivos."
+                  message="Sube un archivo para empezar a analizarlo."
+                />
+              )
         )}
         {rows.length > 0 && (
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Filename</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Format</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Rows</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Size</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Session</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Actions</th>
+                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Nombre</th>
+                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Formato</th>
+                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Filas</th>
+                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Tamaño</th>
+                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Sesión</th>
+                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -348,20 +381,20 @@ export default function FilesView() {
       {/* Delete mutation error */}
       {deleteFileMut.isError && (
         <p role="alert" style={{ color: "red", marginTop: 16 }}>
-          Delete failed: {(deleteFileMut.error as Error)?.message ?? "Unknown error"}
+          No se pudo eliminar el archivo: {(deleteFileMut.error as Error)?.message ?? "Error desconocido"}
         </p>
       )}
 
       <ConfirmDialog
         open={fileToDelete !== null}
-        title="Delete file"
+        title="Eliminar archivo"
         message={
           fileToDelete
-            ? `Delete "${fileToDelete.filename}"? This cannot be undone.`
+            ? `¿Eliminar "${fileToDelete.filename}"? Esta acción no se puede deshacer.`
             : ""
         }
-        confirmLabel="Delete file"
-        cancelLabel="Cancel"
+        confirmLabel="Eliminar archivo"
+        cancelLabel="Cancelar"
         onConfirm={handleConfirmDelete}
         onCancel={handleCancelDelete}
       />
@@ -447,7 +480,7 @@ function FileRow({
             {file.filename}
             {file.has_profile === false && (
               <span
-                title="This file has no profile and is not ready for chat"
+                title="Este archivo no tiene perfil y todavía no está listo para el chat"
                 style={{
                   marginLeft: 8,
                   padding: "2px 6px",
@@ -458,7 +491,7 @@ function FileRow({
                   border: "1px solid #ffeeba",
                 }}
               >
-                Not profiled
+                Sin perfil
               </span>
             )}
           </>
@@ -479,23 +512,23 @@ function FileRow({
             onClick={() => setShowSheets((v) => !v)}
             style={{ marginRight: 8 }}
           >
-            {showSheets ? "Hide sheets" : "Sheets"}
+            {showSheets ? "Ocultar hojas" : "Hojas"}
           </button>
         )}
         {profile && (
           <details>
-            <summary>Profile</summary>
+            <summary>Perfil</summary>
             <ProfileTable profile={profile} />
           </details>
         )}
         {showSheets && sheetsQuery.isLoading && !sheetsQuery.data && (
-          <span style={{ marginRight: 8, color: "#777" }}>Reading sheets…</span>
+          <span style={{ marginRight: 8, color: "#777" }}>Leyendo las hojas…</span>
         )}
         {showSheets && sheetsQuery.isError && !sheetsQuery.data && (
-          <span style={{ marginRight: 8, color: "red" }}>Could not read sheets</span>
+          <span style={{ marginRight: 8, color: "red" }}>No se pudieron leer las hojas</span>
         )}
         {showSheets && sheetsQuery.data && !hasMultipleSheets && (
-          <span style={{ marginRight: 8, color: "#777" }}>Only one sheet</span>
+          <span style={{ marginRight: 8, color: "#777" }}>Solo hay una hoja</span>
         )}
         {showSheets && hasMultipleSheets && sheetsQuery.data && (
           <SheetPicker
@@ -529,7 +562,7 @@ function FileRow({
           disabled={deletePending}
           style={{ marginLeft: 8, color: "red", cursor: deletePending ? "not-allowed" : "pointer" }}
         >
-          Delete
+          Eliminar
         </button>
       </td>
     </tr>

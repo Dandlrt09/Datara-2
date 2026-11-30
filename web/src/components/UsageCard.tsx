@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { useUsage } from "../queries/useUsage";
 import { formatCost, formatNumber, usePreferences } from "../lib/preferences";
+import { queryUiState } from "../lib/queryState";
+import { Loading } from "./Loading";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
 import { colors } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -57,9 +61,11 @@ function formatMonthLabel(month: string): string {
  * instead of showing a partial sum as if it were the total (S4, D3).
  */
 export default function UsageCard() {
-  const { data, isLoading } = useUsage();
+  const { data, isPending, isFetching, fetchStatus, isError, error, refetch } =
+    useUsage();
   const { numberFormat, currencySymbol } = usePreferences();
   const [selected, setSelected] = useState<string | null>(null);
+  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
 
   const months = data?.months ?? [];
   // Fall back to the newest month when nothing is chosen yet, or when a
@@ -70,20 +76,45 @@ export default function UsageCard() {
   const shown = months.find((m) => m.month === chosen) ?? null;
 
   return (
-    <section style={cardStyle} aria-busy={isLoading}>
+    <section style={cardStyle} aria-busy={state === "loading"}>
       <h2 style={{ margin: 0, color: colors.textPrimary }}>Consumo</h2>
       <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
         Tu consumo guardado, mes a mes. Mostramos solo lo que existe: si un mes
         no tiene precio conocido, lo decimos en lugar de estimarlo.
       </p>
 
-      {!isLoading && months.length === 0 && (
-        <p style={{ ...sublabelStyle, marginTop: 8 }}>
-          Todavía no hay consumo.
-        </p>
+      {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
+          answers. Only a resolved query may render the empty copy; a paused one
+          (browser offline) says so with a retry. */}
+      {state === "paused" && (
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={() => refetch()}
+        />
       )}
 
-      {shown && (
+      {state === "loading" && <Loading label="Cargando consumo…" />}
+
+      {state === "error" && (
+        <ErrorCard
+          title="No se pudo cargar el consumo"
+          error={error}
+          onRetry={() => refetch()}
+          actionLabel="Reintentar"
+        />
+      )}
+
+      {state === "ready" && months.length === 0 && (
+        <EmptyState
+          title="Todavía no hay consumo."
+          message="Cuando uses Datara, aquí verás el detalle mes a mes."
+        />
+      )}
+
+      {state === "ready" && shown && (
         <>
           <div style={{ marginTop: 16 }}>
             <label htmlFor="usage-month" style={sublabelStyle}>

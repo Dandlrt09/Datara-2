@@ -11,6 +11,10 @@ import {
 } from "../lib/privacy";
 import type { PrivacyLevel } from "../lib/privacy";
 import { FilePrivacySelect, PrivacyLevelSelect } from "./PrivacySelect";
+import { queryUiState } from "../lib/queryState";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
+import { Loading } from "./Loading";
 
 export interface PrivacyPanelProps {
   sessionId: string | null;
@@ -47,6 +51,20 @@ function PrivacyPanelContent({
   const privacy = useSessionPrivacy(sessionId);
   const updateSession = useUpdateSessionPrivacy();
   const preview = usePrivacyPreview(sessionId, showPreview);
+  // F7 (T10): resolve each read honestly; a paused (offline) query must not
+  // fall through to the empty-files copy.
+  const privacyState = queryUiState({
+    isPending: privacy.isPending,
+    isError: privacy.isError,
+    isFetching: privacy.isFetching,
+    fetchStatus: privacy.fetchStatus,
+  });
+  const previewState = queryUiState({
+    isPending: preview.isPending,
+    isError: preview.isError,
+    isFetching: preview.isFetching,
+    fetchStatus: preview.fetchStatus,
+  });
 
   // Stable callback so the focus-trap effect does not re-run every render.
   const handleEscape = useCallback(() => onClose(), [onClose]);
@@ -114,13 +132,25 @@ function PrivacyPanelContent({
         </p>
 
         <h3 style={{ margin: "0 0 8px" }}>Archivos</h3>
-        {privacy.isError && (
-          <p role="alert" style={{ color: "#c62828", margin: "0 0 8px" }}>
-            No se pudo cargar la privacidad de la sesión.
-          </p>
+        {privacyState === "error" && (
+          <ErrorCard
+            title="No se pudo cargar la privacidad de la sesión."
+            error={privacy.error}
+            onRetry={() => void privacy.refetch()}
+          />
         )}
-        {!privacy.isError && files.length === 0 && (
-          <p style={{ color: "#666" }}>No hay archivos en esta sesión.</p>
+        {privacyState === "paused" && (
+          <ErrorCard
+            variant="warning"
+            title="Sin conexión"
+            message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+            actionLabel="Reintentar"
+            onRetry={() => void privacy.refetch()}
+          />
+        )}
+        {privacyState === "loading" && <Loading label="Cargando privacidad…" />}
+        {privacyState === "ready" && files.length === 0 && (
+          <EmptyState title="No hay archivos en esta sesión." />
         )}
         {files.length > 0 && (
           <ul style={{ listStyle: "none", padding: 0, margin: "0 0 20px" }}>
@@ -164,13 +194,26 @@ function PrivacyPanelContent({
 
         {showPreview && (
           <div style={{ marginTop: 12 }}>
-            {preview.isLoading && <p>Cargando…</p>}
-            {preview.isError && (
-              <p role="alert" style={{ color: "#c62828" }}>
-                No se pudo cargar la vista previa.
-              </p>
+            {previewState === "loading" && (
+              <Loading label="Cargando vista previa…" />
             )}
-            {preview.data && (
+            {previewState === "error" && (
+              <ErrorCard
+                title="No se pudo cargar la vista previa."
+                error={preview.error}
+                onRetry={() => void preview.refetch()}
+              />
+            )}
+            {previewState === "paused" && (
+              <ErrorCard
+                variant="warning"
+                title="Sin conexión"
+                message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+                actionLabel="Reintentar"
+                onRetry={() => void preview.refetch()}
+              />
+            )}
+            {previewState === "ready" && preview.data && (
               <pre
                 data-testid="privacy-preview"
                 style={{

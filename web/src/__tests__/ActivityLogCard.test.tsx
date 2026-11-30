@@ -3,7 +3,7 @@
  * user sees: the month totals, the mixed feed, the empty state and the
  * "computed from what exists today" notice (S6). */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { PreferencesProvider } from "../lib/preferences";
 import ActivityLogCard from "../components/ActivityLogCard";
@@ -30,13 +30,36 @@ const FULL: Activity = {
   month: { chats: 3, analyses: 7, files: 2, rows: 1500, archives: 1 },
 };
 
-function renderCard(data: Activity | undefined, isLoading = false) {
-  activityMock.mockReturnValue({ data, isLoading, error: null });
-  return renderWithProviders(
+function renderCard(
+  data: Activity | undefined,
+  state: {
+    isLoading?: boolean;
+    isError?: boolean;
+    isPaused?: boolean;
+    error?: Error | null;
+  } = {},
+) {
+  const refetch = vi.fn();
+  activityMock.mockReturnValue({
+    data,
+    isLoading: state.isLoading ?? false,
+    isPending: state.isLoading === true || state.isPaused === true,
+    isFetching: state.isLoading ?? false,
+    fetchStatus: state.isPaused
+      ? "paused"
+      : state.isLoading
+        ? "fetching"
+        : "idle",
+    isError: state.isError ?? false,
+    error: state.error ?? null,
+    refetch,
+  });
+  const utils = renderWithProviders(
     <PreferencesProvider>
       <ActivityLogCard />
     </PreferencesProvider>,
   );
+  return { ...utils, refetch };
 }
 
 beforeEach(() => {
@@ -44,6 +67,10 @@ beforeEach(() => {
   settingsMock.mockReturnValue({
     data: { user_id: 1, date_format: "absolute", number_format: "es" },
     isLoading: false,
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle",
+    isError: false,
     error: null,
   });
 });
@@ -79,5 +106,33 @@ describe("ActivityLogCard", () => {
   it("warns that it reflects only what exists today", () => {
     renderCard(FULL);
     expect(screen.getByText(/refleja lo que existe hoy/i)).toBeTruthy();
+  });
+
+  it("shows the shared loading state while the activity loads", () => {
+    renderCard(undefined, { isLoading: true });
+    expect(screen.getByRole("status").textContent).toBe("Cargando actividad…");
+  });
+
+  it("shows an error card with retry and never the empty copy on failure", () => {
+    // D3 (F7): a failed query must not read as "there is no activity".
+    const { refetch } = renderCard(undefined, {
+      isError: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo cargar la actividad",
+    );
+    expect(screen.queryByText("Todavía no hay actividad.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the offline notice instead of the empty copy when paused (T10)", () => {
+    renderCard(undefined, { isPaused: true });
+
+    expect(screen.getByText("Sin conexión")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+    expect(screen.queryByText("Todavía no hay actividad.")).toBeNull();
   });
 });
