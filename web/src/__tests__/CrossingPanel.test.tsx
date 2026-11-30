@@ -249,12 +249,24 @@ describe("CrossingPanel", () => {
     expect(screen.getByText("No se pudo listar los archivos")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    // The retry re-runs only the read that failed (R4-2).
     expect(refetchFiles).toHaveBeenCalledTimes(1);
-    expect(refetchCrossing).toHaveBeenCalledTimes(1);
+    expect(refetchCrossing).not.toHaveBeenCalled();
   });
 
-  it("shows an error card with a retry when the crossing query fails (D3)", () => {
+  it("keeps the panel usable with an inline warning when only the crossing read fails (R4-1)", () => {
+    const refetchFiles = vi.fn();
     const refetchCrossing = vi.fn();
+    useCrossingFilesMock.mockReturnValue({
+      data: [leftFile, rightFile],
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: refetchFiles,
+    });
     useCrossingMock.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -267,11 +279,20 @@ describe("CrossingPanel", () => {
     });
     renderWithProviders(<CrossingPanel sessionId="ses-1" />);
 
-    expect(screen.getByRole("alert").textContent).toContain(
-      "No se pudo cargar el cruce",
-    );
+    // The failure is reported, with the server's message verbatim...
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("No se pudo cargar el cruce");
+    expect(alert.textContent).toContain("No se pudo leer el cruce activo");
+    // ...but the crossing entry point survives it (the baseline behaviour):
+    // the analyst can still pick files and propose a crossing.
+    openPanel();
+    expect(screen.getByLabelText("Archivo izquierdo")).toBeTruthy();
+    expect(screen.getByLabelText("Archivo derecho")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    // Only the failed crossing read is re-run (R4-2).
     expect(refetchCrossing).toHaveBeenCalledTimes(1);
+    expect(refetchFiles).not.toHaveBeenCalled();
   });
 
   it("pre-selects the proposed columns and the join kind", async () => {

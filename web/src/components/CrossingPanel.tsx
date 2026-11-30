@@ -102,9 +102,16 @@ export default function CrossingPanel({
   // empty panel, telling the analyst "there is no crossing" when the truth is
   // "the request failed" (D3). F7 (T10) adds the offline (paused) answer, which
   // must not read as "there is no crossing" either.
-  const retryQueries = () => {
-    void filesQuery.refetch();
-    void crossingQuery.refetch();
+  //
+  // A retry re-runs only the read that failed (R4-2 / R3-suggestion-1 /
+  // R2-crossing-retry-both): re-running a healthy read doubles the retry
+  // traffic for nothing. An offline pause stalls both reads, so its retry
+  // re-runs both.
+  const retryFiles = () => void filesQuery.refetch();
+  const retryCrossing = () => void crossingQuery.refetch();
+  const retryBoth = () => {
+    retryFiles();
+    retryCrossing();
   };
   const filesState = queryUiState({
     isPending: filesQuery.isPending,
@@ -127,7 +134,7 @@ export default function CrossingPanel({
         <ErrorCard
           title={QUERY_ERROR_TITLE}
           error={filesQuery.error}
-          onRetry={retryQueries}
+          onRetry={retryFiles}
         />
       </div>
     );
@@ -141,7 +148,7 @@ export default function CrossingPanel({
           title="Sin conexión"
           message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
           actionLabel="Reintentar"
-          onRetry={retryQueries}
+          onRetry={retryBoth}
         />
       </div>
     );
@@ -162,17 +169,24 @@ export default function CrossingPanel({
   // the panel simply has nothing to cross.
   if (files.length < 2) return null;
 
-  if (crossingState === "error") {
-    return (
-      <div data-testid="crossing-panel" style={PANEL_STYLE}>
-        <ErrorCard
-          title={QUERY_ERROR_TITLE}
-          error={crossingQuery.error}
-          onRetry={retryQueries}
-        />
-      </div>
-    );
-  }
+  // R4-1: a crossing-only failure must not take the whole panel down. The
+  // files read is healthy, so the picker still works and the analyst can keep
+  // proposing a crossing; only the active crossing is unknown, which is
+  // exactly the state the baseline left them in (active = null).
+  const crossingWarning = crossingState === "error" && (
+    <ErrorCard
+      variant="warning"
+      title={QUERY_ERROR_TITLE}
+      error={crossingQuery.error}
+      actionLabel="Reintentar"
+      onRetry={retryCrossing}
+    >
+      <p style={{ margin: "0 0 12px", color: "#555" }}>
+        Puedes seguir eligiendo archivos y proponer un cruce. El cruce activo se
+        leerá cuando reintentes.
+      </p>
+    </ErrorCard>
+  );
 
   if (crossingState === "paused") {
     return (
@@ -182,7 +196,7 @@ export default function CrossingPanel({
           title="Sin conexión"
           message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
           actionLabel="Reintentar"
-          onRetry={retryQueries}
+          onRetry={retryBoth}
         />
       </div>
     );
@@ -287,6 +301,8 @@ export default function CrossingPanel({
           ¿Cómo funciona?
         </button>
       </div>
+
+      {crossingWarning}
 
       {guideOpen && (
         <div
