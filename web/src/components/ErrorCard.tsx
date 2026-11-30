@@ -35,7 +35,7 @@ export interface ErrorCardProps {
   onRetry?: () => void;
   /** Visual family; defaults to the original danger treatment. */
   variant?: ErrorCardVariant;
-  /** Label for the retry button; defaults to the original "Retry". */
+  /** Label for the retry button; defaults to "Reintentar". */
   actionLabel?: string;
   /** Optional content rendered between the message and the retry action. */
   children?: ReactNode;
@@ -47,7 +47,7 @@ export function ErrorCard({
   error,
   onRetry,
   variant = "error",
-  actionLabel = "Retry",
+  actionLabel = "Reintentar",
   children,
 }: ErrorCardProps) {
   const displayMessage =
@@ -92,7 +92,7 @@ export function QueryError<T>({
 }): JSX.Element {
   if (error) {
     const title =
-      error instanceof Error ? "Something went wrong" : "An error occurred";
+      error instanceof Error ? "Algo salió mal" : "Ocurrió un error";
     return <ErrorCard title={title} error={error} onRetry={onRetry} />;
   }
   return <>{children}</>;
@@ -132,7 +132,7 @@ export class RouteErrorBoundary extends Component<
     if (this.state.error) {
       return (
         <ErrorCard
-          title={`${this.props.viewName} Error`}
+          title={`Error en ${this.props.viewName}`}
           error={this.state.error}
           onRetry={this.handleRetry}
         />

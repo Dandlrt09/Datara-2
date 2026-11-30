@@ -9,6 +9,8 @@ import {
   type ArchiveDetail,
 } from "../queries/useArchives";
 import { ErrorCard } from "../components/ErrorCard";
+import { Loading } from "../components/Loading";
+import { EmptyState } from "../components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import ArchiveSnapshot from "../components/ArchiveSnapshot";
 import { colors } from "../design/tokens";
@@ -125,6 +127,7 @@ export default function ArchiveList() {
   // until a card is expanded, which kills the previous per-row N+1.
   const {
     data: detail,
+    isLoading: detailLoading,
     error: detailError,
     refetch: refetchDetail,
   } = useArchiveDetail(expandedId);
@@ -203,9 +206,7 @@ export default function ArchiveList() {
         />
       )}
 
-      {isLoading && !error && (
-        <p style={{ color: colors.textMuted }}>Cargando análisis…</p>
-      )}
+      {isLoading && !error && <Loading label="Cargando análisis…" />}
 
       {deleteArchive.isError && (
         <p role="alert" style={{ color: colors.dangerText, marginBottom: 12 }}>
@@ -214,23 +215,15 @@ export default function ArchiveList() {
       )}
 
       {!error && !isLoading && archives.length === 0 && !hasQuery && (
-        <div
-          style={{
-            padding: 24,
-            borderRadius: 8,
-            border: `1px solid ${colors.borderLight}`,
-            textAlign: "center",
-          }}
-        >
-          <p style={{ margin: "0 0 12px", color: colors.textPrimary }}>
-            Sube un archivo y pide un análisis
+        <EmptyState title="Sube un archivo y pide un análisis">
+          <p style={{ marginTop: 12 }}>
+            <Link to="/app/chat">Ir al chat</Link>
           </p>
-          <Link to="/app/chat">Ir al chat</Link>
-        </div>
+        </EmptyState>
       )}
 
       {!error && !isLoading && archives.length === 0 && hasQuery && (
-        <p style={{ color: colors.textMuted }}>No se encontraron análisis</p>
+        <EmptyState title="No se encontraron análisis" />
       )}
 
       {hasArchives && (
@@ -243,6 +236,7 @@ export default function ArchiveList() {
                 archive={a}
                 expanded={isExpanded}
                 detail={isExpanded ? detail : undefined}
+                detailLoading={isExpanded ? detailLoading : false}
                 detailError={isExpanded ? (detailError as Error | null) : null}
                 onToggleDetail={() => setExpandedId(isExpanded ? null : a.id)}
                 onRetryDetail={refetchDetail}
@@ -306,6 +300,7 @@ function ArchiveCard({
   archive,
   expanded,
   detail,
+  detailLoading,
   detailError,
   onToggleDetail,
   onRetryDetail,
@@ -315,6 +310,7 @@ function ArchiveCard({
   archive: Archive;
   expanded: boolean;
   detail?: ArchiveDetail;
+  detailLoading: boolean;
   detailError: Error | null;
   onToggleDetail: () => void;
   onRetryDetail: () => void;
@@ -540,7 +536,10 @@ function ArchiveCard({
             actionLabel="Reintentar"
           />
         )}
-        {expanded && !detailError && detail && (
+        {expanded && !detailError && detailLoading && (
+          <Loading label="Cargando detalle…" />
+        )}
+        {expanded && !detailError && !detailLoading && detail && (
           <ArchiveSnapshot name={archive.name} payload={detail.payload} />
         )}
       </div>

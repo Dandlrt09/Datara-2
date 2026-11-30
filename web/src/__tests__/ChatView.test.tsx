@@ -156,6 +156,34 @@ vi.mock("../queries/useArchives", () => ({
   useCreateArchive: () => useCreateArchiveMock(),
 }));
 
+// The crossing panel owns two queries of its own. Chat does not exercise it
+// here, so it stays in its idle shape (a session with no files → the panel
+// renders nothing) instead of reaching the network and rendering a state that
+// has nothing to do with the test at hand.
+vi.mock("../queries/useCrossings", () => ({
+  useCrossingFiles: () => ({
+    data: [],
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useCrossingProfile: () => ({
+    data: undefined,
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useCrossing: () => ({
+    data: { crossing: null },
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useProposeCrossing: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useConfirmCrossing: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteCrossing: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
 vi.mock("../lib/sse", () => ({
   streamChat: vi.fn(),
 }));
@@ -245,7 +273,8 @@ describe("ChatView component", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
     const alerts = screen.getAllByRole("alert");
     expect(alerts.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Retry")).toBeTruthy();
+    // The shared ErrorCard's neutral-Spanish default label (F7/T9).
+    expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
   it("shows messages error with retry (R-ErrorUI-3)", () => {
@@ -255,7 +284,7 @@ describe("ChatView component", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat/ses-1" });
     const alerts = screen.getAllByRole("alert");
     expect(alerts.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
   it("failed turn shows the typed banner with a Reintentar button", async () => {
@@ -448,7 +477,7 @@ describe("ChatView component", () => {
     expect(
       screen.getByText("El último turno quedó sin respuesta."),
     ).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
   it("suppresses Retry from persisted history while the open session is streaming elsewhere", () => {
@@ -473,7 +502,7 @@ describe("ChatView component", () => {
     expect(
       screen.queryByText("El último turno quedó sin respuesta."),
     ).toBeNull();
-    expect(screen.queryByText("Retry")).toBeNull();
+    expect(screen.queryByText("Reintentar")).toBeNull();
   });
 
   it("refetches messages on the open session's cross-tab streaming true -> false transition", async () => {

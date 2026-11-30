@@ -233,7 +233,7 @@ describe("FilesView", () => {
     renderWithProviders(<FilesView />);
 
     expect(screen.getByText("Session files failed")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
@@ -440,11 +440,11 @@ describe("FilesView", () => {
 
     renderWithProviders(<FilesView />);
     // The sheet list is lazy: nothing fetched/shown until the row is opened.
-    expect(screen.queryByText(/This workbook has/)).toBeNull();
+    expect(screen.queryByText(/Este libro tiene/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Hojas" }));
 
-    expect(screen.getByText("This workbook has 2 sheets")).toBeTruthy();
+    expect(screen.getByText("Este libro tiene 2 hojas")).toBeTruthy();
   });
 
   it("does not show the sheet warning for a single-sheet xlsx row", () => {
@@ -470,7 +470,7 @@ describe("FilesView", () => {
     renderWithProviders(<FilesView />);
     fireEvent.click(screen.getByRole("button", { name: "Hojas" }));
 
-    expect(screen.queryByText(/This workbook has/)).toBeNull();
+    expect(screen.queryByText(/Este libro tiene/)).toBeNull();
   });
 
   it("clicking Delete opens the confirmation dialog and sends no request", () => {

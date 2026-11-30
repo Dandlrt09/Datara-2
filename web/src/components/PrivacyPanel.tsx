@@ -11,6 +11,9 @@ import {
 } from "../lib/privacy";
 import type { PrivacyLevel } from "../lib/privacy";
 import { FilePrivacySelect, PrivacyLevelSelect } from "./PrivacySelect";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
+import { Loading } from "./Loading";
 
 export interface PrivacyPanelProps {
   sessionId: string | null;
@@ -115,12 +118,15 @@ function PrivacyPanelContent({
 
         <h3 style={{ margin: "0 0 8px" }}>Archivos</h3>
         {privacy.isError && (
-          <p role="alert" style={{ color: "#c62828", margin: "0 0 8px" }}>
-            No se pudo cargar la privacidad de la sesión.
-          </p>
+          <ErrorCard
+            title="No se pudo cargar la privacidad de la sesión."
+            error={privacy.error}
+            onRetry={() => void privacy.refetch()}
+          />
         )}
-        {!privacy.isError && files.length === 0 && (
-          <p style={{ color: "#666" }}>No hay archivos en esta sesión.</p>
+        {privacy.isLoading && <Loading label="Cargando privacidad…" />}
+        {!privacy.isError && !privacy.isLoading && files.length === 0 && (
+          <EmptyState title="No hay archivos en esta sesión." />
         )}
         {files.length > 0 && (
           <ul style={{ listStyle: "none", padding: 0, margin: "0 0 20px" }}>
@@ -164,11 +170,13 @@ function PrivacyPanelContent({
 
         {showPreview && (
           <div style={{ marginTop: 12 }}>
-            {preview.isLoading && <p>Cargando…</p>}
+            {preview.isLoading && <Loading label="Cargando vista previa…" />}
             {preview.isError && (
-              <p role="alert" style={{ color: "#c62828" }}>
-                No se pudo cargar la vista previa.
-              </p>
+              <ErrorCard
+                title="No se pudo cargar la vista previa."
+                error={preview.error}
+                onRetry={() => void preview.refetch()}
+              />
             )}
             {preview.data && (
               <pre

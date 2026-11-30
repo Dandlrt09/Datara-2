@@ -12,6 +12,8 @@ import {
   ChangePasswordDialog,
   PASSWORD_CHANGED_NOTICE,
 } from "../components/ChangePasswordDialog";
+import { Loading } from "../components/Loading";
+import { ErrorCard } from "../components/ErrorCard";
 import PreferencesCard from "../components/PreferencesCard";
 import ActiveSessionsCard from "../components/ActiveSessionsCard";
 import ActivityLogCard from "../components/ActivityLogCard";
@@ -279,7 +281,7 @@ function ChangePasswordRow({ onChange }: { onChange: () => void }) {
  */
 export default function ProfileView() {
   const navigate = useNavigate();
-  const { data: user, isLoading } = useMe();
+  const { data: user, isLoading, isError, error, refetch } = useMe();
   const config = useAppConfig();
   const logout = useLogout();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -316,8 +318,21 @@ export default function ProfileView() {
     });
   };
 
+  // F7 (S3/D3): a screen that is still fetching says so, and a screen whose
+  // query failed shows an error with a retry — never a blank page that reads
+  // like "there is nothing here".
   if (isLoading) {
-    return <p style={{ color: colors.textMuted }}>Cargando perfil…</p>;
+    return <Loading label="Cargando perfil…" />;
+  }
+  if (isError) {
+    return (
+      <ErrorCard
+        title="No se pudo cargar el perfil"
+        error={error}
+        onRetry={() => refetch()}
+        actionLabel="Reintentar"
+      />
+    );
   }
   if (!user) return null;
 

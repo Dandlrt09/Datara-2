@@ -4,12 +4,14 @@ import { renderWithProviders } from "./test-utils";
 import ProfileView from "../routes/ProfileView";
 import { NAME_UPDATED_NOTICE } from "../components/NameDialog";
 
-const { useMeMock, logoutMock, navigateMock, updateNameState } = vi.hoisted(() => ({
-  useMeMock: vi.fn(),
-  logoutMock: vi.fn(),
-  navigateMock: vi.fn(),
-  updateNameState: { mutate: vi.fn(), pending: false },
-}));
+const { useMeMock, logoutMock, navigateMock, updateNameState, meRefetch } =
+  vi.hoisted(() => ({
+    useMeMock: vi.fn(),
+    logoutMock: vi.fn(),
+    navigateMock: vi.fn(),
+    updateNameState: { mutate: vi.fn(), pending: false },
+    meRefetch: vi.fn(),
+  }));
 
 vi.mock("../queries/useAuth", () => ({
   useMe: () => useMeMock(),
@@ -38,8 +40,33 @@ vi.mock("../queries/useActivity", () => ({
       month: { chats: 0, analyses: 0, files: 0, rows: 0, archives: 0 },
     },
     isLoading: false,
+    isError: false,
     error: null,
+    refetch: vi.fn(),
   }),
+}));
+
+// The cards below ProfileView talk to their own queries; keep them resolved so
+// this suite isolates the profile states (F7 / T6).
+vi.mock("../queries/useUsage", () => ({
+  useUsage: () => ({
+    data: { months: [] },
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+
+vi.mock("../queries/useSettings", () => ({
+  useSettings: () => ({
+    data: { user_id: 1 },
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useUpdateSettings: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -56,7 +83,9 @@ describe("ProfileView", () => {
     useMeMock.mockReturnValue({
       data: { id: 1, email: "dan@datara.ai", name: null },
       isLoading: false,
+      isError: false,
       error: null,
+      refetch: meRefetch,
     });
   });
 
@@ -165,15 +194,46 @@ describe("ProfileView", () => {
     expect(screen.getByRole("dialog", { name: "Eliminar cuenta" })).toBeTruthy();
   });
 
-  it("shows a loading state while the user is unknown", () => {
-    useMeMock.mockReturnValue({ data: undefined, isLoading: true, error: null });
+  it("shows the shared loading state while the user is unknown", () => {
+    useMeMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
     renderWithProviders(<ProfileView />);
 
-    expect(screen.getByText("Cargando perfil…")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Cargando perfil…");
+  });
+
+  it("shows an error card with retry instead of a blank screen on failure", () => {
+    // D3 (F7): a failed profile query must never render as nothing to show.
+    useMeMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new Error("boom"),
+      refetch: meRefetch,
+    });
+    renderWithProviders(<ProfileView />);
+
+    expect(screen.queryByRole("heading", { name: "Perfil" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo cargar el perfil",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(meRefetch).toHaveBeenCalledTimes(1);
   });
 
   it("renders nothing instead of crashing when there is no user", () => {
-    useMeMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    useMeMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
     renderWithProviders(<ProfileView />);
 
     expect(screen.queryByRole("heading", { name: "Perfil" })).toBeNull();

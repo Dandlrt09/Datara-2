@@ -5,6 +5,9 @@ import {
 } from "../queries/useAuth";
 import { describeUserAgent } from "../lib/userAgent";
 import { formatTimestamp, usePreferences } from "../lib/preferences";
+import { Loading } from "./Loading";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
 import { colors, typography } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -65,7 +68,7 @@ const secondaryButtonStyle = {
  * refreshes itself: every close mutation invalidates `["auth", "sessions"]`.
  */
 export default function ActiveSessionsCard() {
-  const { data, isLoading } = useActiveSessions();
+  const { data, isLoading, isError, error, refetch } = useActiveSessions();
   const close = useCloseSession();
   const closeOthers = useCloseOtherSessions();
   const { dateFormat } = usePreferences();
@@ -81,7 +84,27 @@ export default function ActiveSessionsCard() {
         Navegadores con la sesión abierta. Cierra los que no reconozcas.
       </p>
 
-      {sessions.map((session) => {
+      {/* F7 (S3/D3): loading, error and empty are three different answers. A
+          failed query shows the error with a retry, never the empty copy. */}
+      {isLoading && <Loading label="Cargando sesiones…" />}
+
+      {isError && (
+        <ErrorCard
+          title="No se pudieron cargar las sesiones"
+          error={error}
+          onRetry={() => refetch()}
+          actionLabel="Reintentar"
+        />
+      )}
+
+      {!isLoading && !isError && sessions.length === 0 && (
+        <EmptyState
+          title="No hay sesiones activas."
+          message="Aquí verás los navegadores donde hayas iniciado sesión."
+        />
+      )}
+
+      {!isLoading && !isError && sessions.map((session) => {
         const label = describeUserAgent(session.user_agent);
         return (
           <div key={session.id} style={rowStyle}>
@@ -112,6 +135,7 @@ export default function ActiveSessionsCard() {
         );
       })}
 
+      {!isLoading && !isError && (
       <div
         style={{
           display: "flex",
@@ -144,6 +168,7 @@ export default function ActiveSessionsCard() {
           Cerrar todas las demás
         </button>
       </div>
+      )}
     </section>
   );
 }

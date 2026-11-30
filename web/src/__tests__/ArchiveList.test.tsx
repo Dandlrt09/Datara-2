@@ -84,10 +84,11 @@ function mockList(data: Archive[] | undefined, extra: Record<string, unknown> = 
 function mockDetail() {
   useArchiveDetailMock.mockImplementation((id: number | null) =>
     id == null
-      ? { data: undefined, error: null, refetch: vi.fn() }
+      ? { data: undefined, error: null, isLoading: false, refetch: vi.fn() }
       : {
           data: { payload: { messages: [], files: [] } },
           error: null,
+          isLoading: false,
           refetch: vi.fn(),
         },
   );
@@ -135,10 +136,41 @@ describe("ArchiveList", () => {
     expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
-  it("shows the loading copy", () => {
+  it("shows the loading copy on the shared status region", () => {
     mockList([], { isLoading: true });
     renderWithProviders(<ArchiveList />);
-    expect(screen.getByText("Cargando análisis…")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Cargando análisis…");
+  });
+
+  it("shows the shared loading state while the detail is on its way", () => {
+    mockList([makeArchive({ id: 11, name: "Uno" })]);
+    useArchiveDetailMock.mockImplementation((id: number | null) =>
+      id == null
+        ? { data: undefined, error: null, isLoading: false, refetch: vi.fn() }
+        : { data: undefined, error: null, isLoading: true, refetch: vi.fn() },
+    );
+    renderWithProviders(<ArchiveList />);
+
+    fireEvent.click(screen.getByText("Ver detalle"));
+
+    expect(screen.getByRole("status").textContent).toBe("Cargando detalle…");
+  });
+
+  it("never renders an empty state when the list query fails (D3)", () => {
+    useArchivesMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error("Failed to load archives"),
+      refetch: vi.fn(),
+      hasNextPage: false,
+      fetchNextPage: vi.fn(),
+      isFetchingNextPage: false,
+    });
+    renderWithProviders(<ArchiveList />);
+
+    expect(screen.getByText("No se pudieron cargar los análisis")).toBeTruthy();
+    expect(screen.queryByText("Sube un archivo y pide un análisis")).toBeNull();
+    expect(screen.queryByText("No se encontraron análisis")).toBeNull();
   });
 
   it("shows the empty state with a link to the chat", () => {

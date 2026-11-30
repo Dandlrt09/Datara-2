@@ -338,7 +338,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     const { unmount } = renderWithProviders(<SettingsView />, {
       route: "/app/settings?variante=b",
     });
-    expect(screen.getByText("Cargando ajustes...")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Cargando ajustes...");
     unmount();
 
     useSettingsMock.mockReturnValue({
@@ -348,7 +348,21 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
       refetch: vi.fn(),
     });
     renderWithProviders(<SettingsView />, { route: "/app/settings?variante=b" });
-    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText("Algo salió mal")).toBeTruthy();
+  });
+
+  it("shows the error card instead of the provider form when the settings query fails (D3)", () => {
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      error: new Error("boom"),
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByLabelText("Proveedor")).toBeNull();
+    expect(screen.queryByLabelText("URL base")).toBeNull();
   });
 });
 

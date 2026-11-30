@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useUsage } from "../queries/useUsage";
 import { formatCost, formatNumber, usePreferences } from "../lib/preferences";
+import { Loading } from "./Loading";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
 import { colors } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -57,7 +60,7 @@ function formatMonthLabel(month: string): string {
  * instead of showing a partial sum as if it were the total (S4, D3).
  */
 export default function UsageCard() {
-  const { data, isLoading } = useUsage();
+  const { data, isLoading, isError, error, refetch } = useUsage();
   const { numberFormat, currencySymbol } = usePreferences();
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -77,13 +80,27 @@ export default function UsageCard() {
         no tiene precio conocido, lo decimos en lugar de estimarlo.
       </p>
 
-      {!isLoading && months.length === 0 && (
-        <p style={{ ...sublabelStyle, marginTop: 8 }}>
-          Todavía no hay consumo.
-        </p>
+      {/* F7 (S3/D3): loading, error and empty are three different answers. A
+          failed query shows the error with a retry, never the empty copy. */}
+      {isLoading && <Loading label="Cargando consumo…" />}
+
+      {isError && (
+        <ErrorCard
+          title="No se pudo cargar el consumo"
+          error={error}
+          onRetry={() => refetch()}
+          actionLabel="Reintentar"
+        />
       )}
 
-      {shown && (
+      {!isLoading && !isError && months.length === 0 && (
+        <EmptyState
+          title="Todavía no hay consumo."
+          message="Cuando uses Datara, aquí verás el detalle mes a mes."
+        />
+      )}
+
+      {!isLoading && !isError && shown && (
         <>
           <div style={{ marginTop: 16 }}>
             <label htmlFor="usage-month" style={sublabelStyle}>

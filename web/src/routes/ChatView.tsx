@@ -863,9 +863,9 @@ export default function ChatView() {
             </span>
             <button
               onClick={handleRetryTurn}
-              title="Re-run the failed turn (does not duplicate the question)"
+              title="Vuelve a lanzar el turno fallido (no duplica la pregunta)"
             >
-              Retry
+              Reintentar
             </button>
           </div>
         )}

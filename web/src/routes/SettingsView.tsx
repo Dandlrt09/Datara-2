@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { QueryError } from "../components/ErrorCard";
+import { Loading } from "../components/Loading";
 import GuidedFlow from "./settings/GuidedFlow";
 import ProviderGuide from "./settings/ProviderGuide";
 import {
@@ -79,7 +80,7 @@ export default function SettingsView() {
     }
   }, [initialMode, setup.isLoading, setup.isConfigured]);
 
-  if (setup.isLoading) return <p>Cargando ajustes...</p>;
+  if (setup.isLoading) return <Loading label="Cargando ajustes..." />;
 
   // The derived value is only the fallback for the first render with settings,
   // so a configured app never flashes the guided flow.

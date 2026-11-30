@@ -49,13 +49,14 @@ export function SheetPicker({
   };
 
   const message = selectSheet.isError
-    ? ((selectSheet.error as Error)?.message ?? "Failed to switch sheet.")
-    : "Datara analyzed the first sheet. Choose which sheet to analyze.";
+    ? ((selectSheet.error as Error)?.message ??
+      "No se pudo cambiar la hoja. Prueba de nuevo.")
+    : "Datara analizó la primera hoja. Elige qué hoja analizar.";
 
   return (
     <ErrorCard
       variant="warning"
-      title={`This workbook has ${sheets.length} sheets`}
+      title={`Este libro tiene ${sheets.length} hojas`}
       message={message}
     >
       <div
@@ -67,7 +68,7 @@ export function SheetPicker({
         }}
       >
         <label htmlFor={`sheet-picker-${fileId}`} style={{ color: "#555" }}>
-          Sheet:
+          Hoja:
         </label>
         <select
           id={`sheet-picker-${fileId}`}
@@ -83,7 +84,7 @@ export function SheetPicker({
           ))}
         </select>
         <button onClick={handleApply} disabled={pending || !selected}>
-          {pending ? "Applying…" : "Analyze this sheet"}
+          {pending ? "Aplicando…" : "Analizar esta hoja"}
         </button>
       </div>
     </ErrorCard>

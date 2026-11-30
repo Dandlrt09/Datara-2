@@ -40,12 +40,16 @@ describe("SheetPicker", () => {
       />
     );
 
-    expect(screen.getByText("This workbook has 2 sheets")).toBeTruthy();
+    expect(screen.getByText("Este libro tiene 2 hojas")).toBeTruthy();
+    // The default message tells the analyst what to do next, in tuteo.
+    expect(
+      screen.getByText("Datara analizó la primera hoja. Elige qué hoja analizar.")
+    ).toBeTruthy();
 
     fireEvent.change(screen.getByRole("combobox"), {
       target: { value: "Meta" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Analyze this sheet" }));
+    fireEvent.click(screen.getByRole("button", { name: "Analizar esta hoja" }));
 
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith({ fileId: 1, sheetName: "Meta" })
@@ -66,7 +70,7 @@ describe("SheetPicker", () => {
 
     const button = screen.getByRole("button") as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByText("Applying…")).toBeTruthy();
+    expect(screen.getByText("Aplicando…")).toBeTruthy();
   });
 
   it("surfaces the switch error in the warning card", () => {

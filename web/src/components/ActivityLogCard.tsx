@@ -4,6 +4,9 @@ import {
   formatTimestamp,
   usePreferences,
 } from "../lib/preferences";
+import { Loading } from "./Loading";
+import { EmptyState } from "./EmptyState";
+import { ErrorCard } from "./ErrorCard";
 import { colors } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -34,7 +37,7 @@ const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
  * today, so a deleted chat takes its history with it (S6) — the card says so.
  */
 export default function ActivityLogCard() {
-  const { data, isLoading } = useActivity();
+  const { data, isLoading, isError, error, refetch } = useActivity();
   const { dateFormat, numberFormat } = usePreferences();
 
   const month = data?.month;
@@ -57,61 +60,76 @@ export default function ActivityLogCard() {
         también desaparece de aquí.
       </p>
 
-      <dl
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-          gap: 12,
-          margin: "16px 0 0",
-        }}
-      >
-        {totals.map(([label, value]) => (
-          <div key={label}>
-            <dt style={sublabelStyle}>{label}</dt>
-            <dd
-              style={{
-                margin: 0,
-                color: colors.textPrimary,
-                fontSize: "1.25em",
-              }}
-            >
-              {formatNumber(value, numberFormat)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {/* F7 (S3/D3): loading, error and empty are three different answers. A
+          failed query shows the error with a retry, never the empty copy. */}
+      {isLoading && <Loading label="Cargando actividad…" />}
 
-      <h3 style={{ margin: "20px 0 0", color: colors.textPrimary }}>
-        Últimos movimientos
-      </h3>
-      {!isLoading && events.length === 0 && (
-        <p style={{ ...sublabelStyle, marginTop: 8 }}>
-          Todavía no hay actividad.
-        </p>
+      {isError && (
+        <ErrorCard
+          title="No se pudo cargar la actividad"
+          error={error}
+          onRetry={() => refetch()}
+          actionLabel="Reintentar"
+        />
       )}
-      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {events.map((event, index) => (
-          <li
-            key={`${event.kind}-${event.at}-${index}`}
+
+      {!isLoading && !isError && (
+        <>
+          <dl
             style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 16,
-              marginTop: 12,
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: 12,
+              margin: "16px 0 0",
             }}
           >
-            <div>
-              <span style={{ color: colors.textPrimary, display: "block" }}>
-                {event.title}
-              </span>
-              <span style={sublabelStyle}>{KIND_LABEL[event.kind]}</span>
-            </div>
-            <span style={{ ...sublabelStyle, flexShrink: 0 }}>
-              {formatTimestamp(event.at, dateFormat)}
-            </span>
-          </li>
-        ))}
-      </ul>
+            {totals.map(([label, value]) => (
+              <div key={label}>
+                <dt style={sublabelStyle}>{label}</dt>
+                <dd
+                  style={{
+                    margin: 0,
+                    color: colors.textPrimary,
+                    fontSize: "1.25em",
+                  }}
+                >
+                  {formatNumber(value, numberFormat)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+
+          <h3 style={{ margin: "20px 0 0", color: colors.textPrimary }}>
+            Últimos movimientos
+          </h3>
+          {events.length === 0 && (
+            <EmptyState title="Todavía no hay actividad." />
+          )}
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {events.map((event, index) => (
+              <li
+                key={`${event.kind}-${event.at}-${index}`}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 16,
+                  marginTop: 12,
+                }}
+              >
+                <div>
+                  <span style={{ color: colors.textPrimary, display: "block" }}>
+                    {event.title}
+                  </span>
+                  <span style={sublabelStyle}>{KIND_LABEL[event.kind]}</span>
+                </div>
+                <span style={{ ...sublabelStyle, flexShrink: 0 }}>
+                  {formatTimestamp(event.at, dateFormat)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }

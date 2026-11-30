@@ -9,6 +9,8 @@ import {
   type OpenBehavior,
   type Preferences,
 } from "../lib/preferences";
+import { Loading } from "./Loading";
+import { ErrorCard } from "./ErrorCard";
 import { colors, typography } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (S7 of
@@ -69,7 +71,7 @@ const secondaryButtonStyle = {
  * reversible and the controls already show the new value.
  */
 export default function PreferencesCard() {
-  const { data: settings, isLoading } = useSettings();
+  const { data: settings, isLoading, isError, error, refetch } = useSettings();
   const update = useUpdateSettings();
   const current = effectivePreferences(settings);
 
@@ -118,6 +120,21 @@ export default function PreferencesCard() {
         reglas.
       </p>
 
+      {/* F7 (S3/D3): while loading or on failure the form is not shown. A
+          failed settings read must never silently serve the defaults. */}
+      {isLoading && <Loading label="Cargando preferencias…" />}
+
+      {isError && (
+        <ErrorCard
+          title="No se pudieron cargar las preferencias"
+          error={error}
+          onRetry={() => refetch()}
+          actionLabel="Reintentar"
+        />
+      )}
+
+      {!isLoading && !isError && (
+        <>
       <div style={fieldRowStyle}>
         <label htmlFor="pref-number-format">
           <span style={labelStyle}>Formato de números</span>
@@ -240,6 +257,8 @@ export default function PreferencesCard() {
           Guardar preferencias
         </button>
       </div>
+        </>
+      )}
     </section>
   );
 }

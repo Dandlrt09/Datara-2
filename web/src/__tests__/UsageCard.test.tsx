@@ -45,13 +45,24 @@ const TWO_MONTHS: Usage = {
   ],
 };
 
-function renderCard(data: Usage | undefined, isLoading = false) {
-  usageMock.mockReturnValue({ data, isLoading, error: null });
-  return renderWithProviders(
+function renderCard(
+  data: Usage | undefined,
+  state: { isLoading?: boolean; isError?: boolean; error?: Error | null } = {},
+) {
+  const refetch = vi.fn();
+  usageMock.mockReturnValue({
+    data,
+    isLoading: state.isLoading ?? false,
+    isError: state.isError ?? false,
+    error: state.error ?? null,
+    refetch,
+  });
+  const utils = renderWithProviders(
     <PreferencesProvider>
       <UsageCard />
     </PreferencesProvider>,
   );
+  return { ...utils, refetch };
 }
 
 /** The month selector (one per card). */
@@ -154,5 +165,32 @@ describe("UsageCard", () => {
     expect(
       block.getByText("Análisis guardados").nextSibling?.textContent,
     ).toBe("1");
+  });
+
+  it("shows the shared loading state while the months load", () => {
+    renderCard(undefined, { isLoading: true });
+    expect(screen.getByRole("status").textContent).toBe("Cargando consumo…");
+  });
+
+  it("shows an error card with retry and never the empty copy on failure", () => {
+    // D3 (F7): a failed query must not read as "you have no data".
+    const { refetch } = renderCard(undefined, {
+      isError: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo cargar el consumo",
+    );
+    expect(screen.queryByText("Todavía no hay consumo.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the shared empty state when the month list is genuinely empty", () => {
+    renderCard({ months: [] });
+
+    expect(screen.getByText("Todavía no hay consumo.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

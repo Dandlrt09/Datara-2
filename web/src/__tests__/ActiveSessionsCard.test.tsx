@@ -57,17 +57,25 @@ function makeSession(overrides: Partial<ActiveSession> = {}): ActiveSession {
   };
 }
 
-function renderCard(sessions: ActiveSession[]) {
+function renderCard(
+  sessions: ActiveSession[],
+  state: { isLoading?: boolean; isError?: boolean; error?: Error | null } = {},
+) {
+  const refetch = vi.fn();
+  const pending = state.isLoading === true || state.isError === true;
   activeSessionsMock.mockReturnValue({
-    data: { sessions, new_session_at: null },
-    isLoading: false,
-    error: null,
+    data: pending ? undefined : { sessions, new_session_at: null },
+    isLoading: state.isLoading ?? false,
+    isError: state.isError ?? false,
+    error: state.error ?? null,
+    refetch,
   });
-  return renderWithProviders(
+  const utils = renderWithProviders(
     <PreferencesProvider>
       <ActiveSessionsCard />
     </PreferencesProvider>,
   );
+  return { ...utils, refetch };
 }
 
 beforeEach(() => {
@@ -165,5 +173,32 @@ describe("ActiveSessionsCard", () => {
     renderCard([makeSession({ id: 1, is_current: true })]);
 
     expect(screen.getByText("Última actividad: hace un momento")).toBeTruthy();
+  });
+
+  it("shows the shared loading state while the sessions load", () => {
+    renderCard([], { isLoading: true });
+    expect(screen.getByRole("status").textContent).toBe("Cargando sesiones…");
+  });
+
+  it("shows an error card with retry and never the empty copy on failure", () => {
+    // D3 (F7): a failed query must not read as "there are no sessions".
+    const { refetch } = renderCard([], {
+      isError: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudieron cargar las sesiones",
+    );
+    expect(screen.queryByText("No hay sesiones activas.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the shared empty state when there are no sessions", () => {
+    renderCard([]);
+
+    expect(screen.getByText("No hay sesiones activas.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

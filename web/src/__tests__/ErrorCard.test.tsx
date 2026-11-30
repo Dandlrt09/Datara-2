@@ -35,7 +35,7 @@ describe("ErrorCard", () => {
   });
 
   it("renders the danger treatment by default (existing consumers keep today's colors)", () => {
-    render(<ErrorCard title="Something went wrong" message="boom" />);
+    render(<ErrorCard title="Algo salió mal" message="boom" />);
     const card = screen.getByRole("alert");
     expect(card.style.borderColor).toBe(rgb(colors.danger));
     expect(card.style.backgroundColor).toBe(rgb(colors.dangerSurface));
@@ -55,16 +55,16 @@ describe("ErrorCard", () => {
     },
   );
 
-  it("labels the retry button 'Retry' by default", () => {
+  it("labels the retry button 'Reintentar' by default", () => {
     render(<ErrorCard title="T" onRetry={() => {}} />);
-    expect(screen.getByRole("button").textContent).toBe("Retry");
+    expect(screen.getByRole("button").textContent).toBe("Reintentar");
   });
 
   it("honors an explicit actionLabel override", () => {
     render(
-      <ErrorCard title="T" actionLabel="Reintentar" onRetry={() => {}} />,
+      <ErrorCard title="T" actionLabel="Volver a intentar" onRetry={() => {}} />,
     );
-    expect(screen.getByRole("button").textContent).toBe("Reintentar");
+    expect(screen.getByRole("button").textContent).toBe("Volver a intentar");
   });
 
   it("renders no button when onRetry is absent", () => {
@@ -97,14 +97,23 @@ describe("QueryError (existing consumer)", () => {
       </QueryError>,
     );
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText("Algo salió mal")).toBeTruthy();
     expect(screen.getByText("load failed")).toBeTruthy();
-    expect(screen.getByText("Retry")).toBeTruthy();
+    expect(screen.getByText("Reintentar")).toBeTruthy();
     expect(screen.queryByText("content")).toBeNull();
     // Byte-identical to the pre-change card: default danger tokens.
     const card = screen.getByRole("alert");
     expect(card.style.borderColor).toBe(rgb(colors.danger));
     expect(card.style.backgroundColor).toBe(rgb(colors.dangerSurface));
+  });
+
+  it("titles a non-Error failure with its own neutral-Spanish copy", () => {
+    render(
+      <QueryError error="boom" onRetry={() => {}}>
+        <div>content</div>
+      </QueryError>,
+    );
+    expect(screen.getByText("Ocurrió un error")).toBeTruthy();
   });
 
   it("renders children when there is no error", () => {
@@ -141,14 +150,14 @@ describe("RouteErrorBoundary (existing consumer)", () => {
       </RouteErrorBoundary>,
     );
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.getByText("Files Error")).toBeTruthy();
+    expect(screen.getByText("Error en Files")).toBeTruthy();
     expect(screen.getByText("route boom")).toBeTruthy();
     const card = screen.getByRole("alert");
     expect(card.style.borderColor).toBe(rgb(colors.danger));
     expect(card.style.backgroundColor).toBe(rgb(colors.dangerSurface));
   });
 
-  it("recovers and renders children again after Retry", () => {
+  it("recovers and renders children again after the retry", () => {
     const { rerender } = render(
       <RouteErrorBoundary viewName="Files">
         <Boom />
@@ -163,7 +172,7 @@ describe("RouteErrorBoundary (existing consumer)", () => {
       </RouteErrorBoundary>,
     );
     expect(screen.queryByText("healthy")).toBeNull();
-    fireEvent.click(screen.getByText("Retry"));
+    fireEvent.click(screen.getByText("Reintentar"));
     expect(screen.getByText("healthy")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
