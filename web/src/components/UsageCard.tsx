@@ -5,6 +5,7 @@ import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
+import { StaleDataNotice } from "./StaleDataNotice";
 import { colors } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -65,7 +66,16 @@ export default function UsageCard() {
     useUsage();
   const { numberFormat, currencySymbol } = usePreferences();
   const [selected, setSelected] = useState<string | null>(null);
-  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
+  const state = queryUiState({
+    isPending,
+    isError,
+    isFetching,
+    fetchStatus,
+    hasData: data !== undefined,
+  });
+  // T7 (D2): a failed revalidation keeps the old result on screen with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const showsData = state === "ready" || state === "stale";
 
   const months = data?.months ?? [];
   // Fall back to the newest month when nothing is chosen yet, or when a
@@ -86,6 +96,8 @@ export default function UsageCard() {
       {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
           answers. Only a resolved query may render the empty copy; a paused one
           (browser offline) says so with a retry. */}
+      {state === "stale" && <StaleDataNotice onRetry={() => refetch()} />}
+
       {state === "paused" && (
         <ErrorCard
           variant="warning"
@@ -107,14 +119,14 @@ export default function UsageCard() {
         />
       )}
 
-      {state === "ready" && months.length === 0 && (
+      {showsData && months.length === 0 && (
         <EmptyState
           title="Todavía no hay consumo."
           message="Cuando uses Datara, aquí verás el detalle mes a mes."
         />
       )}
 
-      {state === "ready" && shown && (
+      {showsData && shown && (
         <>
           <div style={{ marginTop: 16 }}>
             <label htmlFor="usage-month" style={sublabelStyle}>

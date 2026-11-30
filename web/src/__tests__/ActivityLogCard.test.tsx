@@ -95,6 +95,20 @@ describe("ActivityLogCard", () => {
     expect(screen.getByText("Chat creado")).toBeTruthy();
   });
 
+  it("keeps the log with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
+    const { refetch } = renderCard(FULL, {
+      isError: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(screen.getByText("Chats iniciados")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
   it("shows an empty state when there is no activity", () => {
     renderCard({
       events: [],

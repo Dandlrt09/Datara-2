@@ -17,6 +17,20 @@ describe("queryUiState", () => {
     expect(queryUiState(input({ isError: true }))).toBe("error");
   });
 
+  it("resolves a failed revalidation over cached data as stale (T7)", () => {
+    // The screen already resolved once and still holds that result: the failed
+    // revalidation must not throw it away, it must mark it as old.
+    expect(queryUiState(input({ isError: true, hasData: true }))).toBe("stale");
+  });
+
+  it("keeps a failed first read as error, with no data to keep", () => {
+    expect(queryUiState(input({ isError: true, hasData: false }))).toBe(
+      "error",
+    );
+    // Opt-in: a caller that does not report its data keeps the old answer.
+    expect(queryUiState(input({ isError: true }))).toBe("error");
+  });
+
   it("resolves a paused fetch as paused (the offline case)", () => {
     // The exact live-validated shape: pending, not fetching, not error.
     expect(

@@ -203,6 +203,31 @@ describe("UsageCard", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the months with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
+    // D2 (option a): a failed revalidation must not throw away what is already
+    // on screen. Only a failed FIRST read is an error card.
+    const { refetch } = renderCard(TWO_MONTHS, {
+      isError: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(selector()).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks an empty result as not up to date instead of calling it 'no data' (T7)", () => {
+    // D11 names this case explicitly: a screen that already resolved EMPTY and
+    // then fails must not read as "there is nothing here".
+    renderCard({ months: [] }, { isError: true, error: new Error("boom") });
+
+    expect(screen.getByText("Todavía no hay consumo.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+  });
+
   it("shows the shared empty state when the month list is genuinely empty", () => {
     renderCard({ months: [] });
 

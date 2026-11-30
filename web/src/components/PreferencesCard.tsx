@@ -12,6 +12,7 @@ import {
 import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { ErrorCard } from "./ErrorCard";
+import { StaleDataNotice } from "./StaleDataNotice";
 import { colors, typography } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (S7 of
@@ -76,7 +77,16 @@ export default function PreferencesCard() {
     useSettings();
   const update = useUpdateSettings();
   const current = effectivePreferences(settings);
-  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
+  const state = queryUiState({
+    isPending,
+    isError,
+    isFetching,
+    fetchStatus,
+    hasData: settings !== undefined,
+  });
+  // T7 (D2): a failed revalidation keeps the cached settings on screen with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const showsData = state === "ready" || state === "stale";
 
   const [draft, setDraft] = useState<Preferences>(current);
   const [notice, setNotice] = useState<"saved" | "reset" | null>(null);
@@ -123,9 +133,12 @@ export default function PreferencesCard() {
         reglas.
       </p>
 
-      {/* F7 (S3/D3/T10): while loading, offline or on failure the form is not
-          shown. A failed settings read must never silently serve the
-          defaults. */}
+      {/* F7 (S3/D3/T10): while loading or offline the form is not shown; on a
+          failure only a first read gets the error card. T7 (D2): a failed
+          revalidation keeps the cached settings with the marker instead, so a
+          failed settings read never silently serves the defaults. */}
+      {state === "stale" && <StaleDataNotice onRetry={() => refetch()} />}
+
       {state === "paused" && (
         <ErrorCard
           variant="warning"
@@ -147,130 +160,130 @@ export default function PreferencesCard() {
         />
       )}
 
-      {state === "ready" && (
+      {showsData && (
         <>
-      <div style={fieldRowStyle}>
-        <label htmlFor="pref-number-format">
-          <span style={labelStyle}>Formato de números</span>
-          <span style={sublabelStyle}>Cómo se muestran los separadores.</span>
-        </label>
-        <select
-          id="pref-number-format"
-          aria-label="Formato de números"
-          value={draft.numberFormat}
-          onChange={(e) =>
-            setDraft((d) => ({ ...d, numberFormat: e.target.value as NumberFormat }))
-          }
-          style={selectStyle}
-        >
-          <option value="es">Español (1.234,56)</option>
-          <option value="intl">Internacional (1,234.56)</option>
-        </select>
-      </div>
+          <div style={fieldRowStyle}>
+            <label htmlFor="pref-number-format">
+              <span style={labelStyle}>Formato de números</span>
+              <span style={sublabelStyle}>Cómo se muestran los separadores.</span>
+            </label>
+            <select
+              id="pref-number-format"
+              aria-label="Formato de números"
+              value={draft.numberFormat}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, numberFormat: e.target.value as NumberFormat }))
+              }
+              style={selectStyle}
+            >
+              <option value="es">Español (1.234,56)</option>
+              <option value="intl">Internacional (1,234.56)</option>
+            </select>
+          </div>
 
-      <div style={fieldRowStyle}>
-        <label htmlFor="pref-date-format">
-          <span style={labelStyle}>Formato de fechas</span>
-          <span style={sublabelStyle}>Cómo se muestran las fechas de la app.</span>
-        </label>
-        <select
-          id="pref-date-format"
-          aria-label="Formato de fechas"
-          value={draft.dateFormat}
-          onChange={(e) =>
-            setDraft((d) => ({ ...d, dateFormat: e.target.value as DateFormat }))
-          }
-          style={selectStyle}
-        >
-          <option value="relative">Relativa (hace 2 días)</option>
-          <option value="absolute">Absoluta (05/01/2024)</option>
-        </select>
-      </div>
+          <div style={fieldRowStyle}>
+            <label htmlFor="pref-date-format">
+              <span style={labelStyle}>Formato de fechas</span>
+              <span style={sublabelStyle}>Cómo se muestran las fechas de la app.</span>
+            </label>
+            <select
+              id="pref-date-format"
+              aria-label="Formato de fechas"
+              value={draft.dateFormat}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, dateFormat: e.target.value as DateFormat }))
+              }
+              style={selectStyle}
+            >
+              <option value="relative">Relativa (hace 2 días)</option>
+              <option value="absolute">Absoluta (05/01/2024)</option>
+            </select>
+          </div>
 
-      <div style={fieldRowStyle}>
-        <label htmlFor="pref-currency">
-          <span style={labelStyle}>Símbolo de moneda</span>
-          <span style={sublabelStyle}>
-            Solo el símbolo de los costos de Datara, sin conversión.
-          </span>
-        </label>
-        <select
-          id="pref-currency"
-          aria-label="Símbolo de moneda"
-          value={draft.currencySymbol}
-          onChange={(e) =>
-            setDraft((d) => ({
-              ...d,
-              currencySymbol: e.target.value as CurrencySymbol,
-            }))
-          }
-          style={selectStyle}
-        >
-          <option value="US$">US$</option>
-          <option value="$">$</option>
-          <option value="USD">USD</option>
-          <option value="none">Sin símbolo</option>
-        </select>
-      </div>
+          <div style={fieldRowStyle}>
+            <label htmlFor="pref-currency">
+              <span style={labelStyle}>Símbolo de moneda</span>
+              <span style={sublabelStyle}>
+                Solo el símbolo de los costos de Datara, sin conversión.
+              </span>
+            </label>
+            <select
+              id="pref-currency"
+              aria-label="Símbolo de moneda"
+              value={draft.currencySymbol}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  currencySymbol: e.target.value as CurrencySymbol,
+                }))
+              }
+              style={selectStyle}
+            >
+              <option value="US$">US$</option>
+              <option value="$">$</option>
+              <option value="USD">USD</option>
+              <option value="none">Sin símbolo</option>
+            </select>
+          </div>
 
-      <div style={fieldRowStyle}>
-        <label htmlFor="pref-open-behavior">
-          <span style={labelStyle}>Comportamiento al abrir</span>
-          <span style={sublabelStyle}>Qué conversación se abre al entrar.</span>
-        </label>
-        <select
-          id="pref-open-behavior"
-          aria-label="Comportamiento al abrir"
-          value={draft.openBehavior}
-          onChange={(e) =>
-            setDraft((d) => ({
-              ...d,
-              openBehavior: e.target.value as OpenBehavior,
-            }))
-          }
-          style={selectStyle}
-        >
-          <option value="new_session">Nueva conversación</option>
-          <option value="last_session">Última conversación</option>
-        </select>
-      </div>
+          <div style={fieldRowStyle}>
+            <label htmlFor="pref-open-behavior">
+              <span style={labelStyle}>Comportamiento al abrir</span>
+              <span style={sublabelStyle}>Qué conversación se abre al entrar.</span>
+            </label>
+            <select
+              id="pref-open-behavior"
+              aria-label="Comportamiento al abrir"
+              value={draft.openBehavior}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  openBehavior: e.target.value as OpenBehavior,
+                }))
+              }
+              style={selectStyle}
+            >
+              <option value="new_session">Nueva conversación</option>
+              <option value="last_session">Última conversación</option>
+            </select>
+          </div>
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          gap: 12,
-          marginTop: 20,
-        }}
-      >
-        {notice && (
-          <span
-            role="status"
-            style={{ color: colors.textMuted, fontSize: typography.fontSize.sm }}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              gap: 12,
+              marginTop: 20,
+            }}
           >
-            {notice === "reset"
-              ? "Preferencias restablecidas"
-              : "Preferencias guardadas"}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={handleReset}
-          disabled={update.isPending}
-          style={secondaryButtonStyle}
-        >
-          Restablecer valores por defecto
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={update.isPending}
-          style={secondaryButtonStyle}
-        >
-          Guardar preferencias
-        </button>
-      </div>
+            {notice && (
+              <span
+                role="status"
+                style={{ color: colors.textMuted, fontSize: typography.fontSize.sm }}
+              >
+                {notice === "reset"
+                  ? "Preferencias restablecidas"
+                  : "Preferencias guardadas"}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={update.isPending}
+              style={secondaryButtonStyle}
+            >
+              Restablecer valores por defecto
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={update.isPending}
+              style={secondaryButtonStyle}
+            >
+              Guardar preferencias
+            </button>
+          </div>
         </>
       )}
     </section>
