@@ -46,6 +46,25 @@ describe("EmptyState", () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
+  it("does not submit a surrounding form when the action is clicked", () => {
+    const onAction = vi.fn();
+    const onSubmit = vi.fn();
+    render(
+      <form onSubmit={onSubmit}>
+        <EmptyState
+          title="Todavía no hay archivos"
+          actionLabel="Subir archivo"
+          onAction={onAction}
+        />
+      </form>,
+    );
+    const button = screen.getByRole("button", { name: "Subir archivo" });
+    expect(button.getAttribute("type")).toBe("button");
+    fireEvent.click(button);
+    expect(onAction).toHaveBeenCalledTimes(1);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("renders no button when no action is given", () => {
     render(<EmptyState title="Todavía no hay archivos" />);
     expect(screen.queryByRole("button")).toBeNull();
