@@ -28,6 +28,7 @@ import {
   SaveStatusLine,
 } from "./settings/parts";
 import { useProviderSetup, type ProviderSetup } from "./settings/useProviderSetup";
+import UpdateNotice from "../components/UpdateNotice";
 
 type Mode = "guiado" | "avanzado";
 
@@ -151,6 +152,11 @@ export default function SettingsView() {
         <AdvancedView setup={setup} />
       )}
       </QueryError>
+
+      {/* F8/S2: the update notice sits next to the running version it compares
+          against. It renders nothing when there is no update or the read
+          failed. */}
+      <UpdateNotice />
 
       {/* F8/S3: the running version, readable so the update notice's claim can
           be checked by hand. Nothing is rendered when the config could not be

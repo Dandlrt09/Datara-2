@@ -29,6 +29,7 @@ from server.api.routers import (
     export,
     files,
     privacy,
+    releases,
     sessions,
     settings,
     usage,
@@ -246,6 +247,7 @@ app.include_router(sessions.router)
 app.include_router(settings.router)
 app.include_router(files.router)
 app.include_router(privacy.router)
+app.include_router(releases.router)
 app.include_router(crossings.router)
 app.include_router(chat.router)
 app.include_router(archive.router)

@@ -11,12 +11,14 @@ const {
   fetchModelsMock,
   useFetchModelsMock,
   useAppConfigMock,
+  useLatestReleaseMock,
 } = vi.hoisted(() => ({
   useSettingsMock: vi.fn(),
   mutateAsyncMock: vi.fn(),
   fetchModelsMock: vi.fn(),
   useFetchModelsMock: vi.fn(),
   useAppConfigMock: vi.fn(),
+  useLatestReleaseMock: vi.fn(),
 }));
 
 vi.mock("../queries/useSettings", () => ({
@@ -35,6 +37,12 @@ vi.mock("../queries/useAppConfig", async () => ({
     "../queries/useAppConfig"
   )),
   useAppConfig: () => useAppConfigMock(),
+}));
+
+// F8/S2: the settings screen hosts the update banner. Only the hook is
+// replaced, so the real banner component renders and its wiring is covered.
+vi.mock("../queries/useLatestRelease", () => ({
+  useLatestRelease: () => useLatestReleaseMock(),
 }));
 
 const emptySettings = {
@@ -77,6 +85,9 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
     data: { mode: "local", version: "0.1.0" },
     isError: false,
   });
+  // No update due by default: every existing test keeps its original screen.
+  useLatestReleaseMock.mockReset();
+  useLatestReleaseMock.mockReturnValue({ data: undefined, isError: false });
   fetchModelsMock.mockResolvedValue({ models: [], error: null });
   useFetchModelsMock.mockReturnValue({
     models: [],
@@ -537,5 +548,34 @@ describe("SettingsView — la versión en ejecución (F8/S3)", () => {
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
     expect(screen.queryByText(/Versión/)).toBeNull();
+  });
+});
+
+describe("SettingsView — el aviso de actualización (F8/S2)", () => {
+  it("shows the update notice when a newer release is published", () => {
+    setupMocks();
+    useLatestReleaseMock.mockReturnValue({
+      data: {
+        latest_version: "0.2.0",
+        release_url:
+          "https://github.com/Dandlrt09/Datara-2/releases/tag/v0.2.0",
+        sha256: null,
+        update_available: true,
+      },
+      isError: false,
+    });
+
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    expect(screen.getByText(/Hay una versión nueva/)).toBeTruthy();
+  });
+
+  it("shows no update notice when the read failed", () => {
+    setupMocks();
+    useLatestReleaseMock.mockReturnValue({ data: undefined, isError: true });
+
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    expect(screen.queryByText(/Hay una versión nueva/)).toBeNull();
   });
 });
