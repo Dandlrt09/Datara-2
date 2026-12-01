@@ -8,6 +8,7 @@ import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
+import { StaleDataNotice } from "./StaleDataNotice";
 import { colors } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -41,7 +42,16 @@ export default function ActivityLogCard() {
   const { data, isPending, isFetching, fetchStatus, isError, error, refetch } =
     useActivity();
   const { dateFormat, numberFormat } = usePreferences();
-  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
+  const state = queryUiState({
+    isPending,
+    isError,
+    isFetching,
+    fetchStatus,
+    hasData: data !== undefined,
+  });
+  // T7 (D2): a failed revalidation keeps the old result on screen with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const showsData = state === "ready" || state === "stale";
 
   const month = data?.month;
   const events = data?.events ?? [];
@@ -66,6 +76,8 @@ export default function ActivityLogCard() {
       {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
           answers. Only a resolved query may render the empty copy; a paused one
           (browser offline) says so with a retry. */}
+      {state === "stale" && <StaleDataNotice onRetry={() => refetch()} />}
+
       {state === "paused" && (
         <ErrorCard
           variant="warning"
@@ -87,7 +99,7 @@ export default function ActivityLogCard() {
         />
       )}
 
-      {state === "ready" && (
+      {showsData && (
         <>
           <dl
             style={{

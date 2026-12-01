@@ -157,6 +157,67 @@ describe("ArchiveList", () => {
     expect(screen.getByText("Reintentar")).toBeTruthy();
   });
 
+  it("keeps the cached rows with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
+    const refetch = vi.fn();
+    mockList([makeArchive({ id: 1, name: "Margen por región" })], {
+      isError: true,
+      error: new Error("Failed to load archives"),
+      refetch,
+    });
+    renderWithProviders(<ArchiveList />);
+
+    // Cached rows stay on screen with the marker, and no error card is shown.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Margen por región" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the cached snapshot with the 'sin actualizar' marker when a detail revalidation fails (T7)", () => {
+    const refetchDetail = vi.fn();
+    mockList([makeArchive({ id: 11, name: "Uno" })]);
+    useArchiveDetailMock.mockImplementation((id: number | null) =>
+      id == null
+        ? {
+            data: undefined,
+            error: null,
+            isLoading: false,
+            isPending: true,
+            isFetching: false,
+            fetchStatus: "idle" as const,
+            isError: false,
+            refetch: vi.fn(),
+          }
+        : {
+            data: { payload: { messages: [], files: [] } },
+            error: new Error("boom"),
+            isLoading: false,
+            isPending: false,
+            isFetching: false,
+            fetchStatus: "idle" as const,
+            isError: true,
+            refetch: refetchDetail,
+          },
+    );
+    renderWithProviders(<ArchiveList />);
+
+    fireEvent.click(screen.getByText("Ver detalle"));
+
+    // The cached snapshot stays with the marker; no error card replaces it.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Uno" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetchDetail).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the loading copy on the shared status region", () => {
     mockList(undefined, {
       isLoading: true,

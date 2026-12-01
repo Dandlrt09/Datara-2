@@ -9,6 +9,7 @@ import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
+import { StaleDataNotice } from "./StaleDataNotice";
 import { colors, typography } from "../design/tokens";
 
 // Same current light inline style as the rest of ProfileView (the Dark Cockpit
@@ -74,7 +75,16 @@ export default function ActiveSessionsCard() {
   const close = useCloseSession();
   const closeOthers = useCloseOtherSessions();
   const { dateFormat } = usePreferences();
-  const state = queryUiState({ isPending, isError, isFetching, fetchStatus });
+  const state = queryUiState({
+    isPending,
+    isError,
+    isFetching,
+    fetchStatus,
+    hasData: data !== undefined,
+  });
+  // T7 (D2): a failed revalidation keeps the old result on screen with the
+  // "sin actualizar" marker; only a failed FIRST read is an error card.
+  const showsData = state === "ready" || state === "stale";
 
   const sessions = data?.sessions ?? [];
   const otherSessions = sessions.filter((session) => !session.is_current);
@@ -90,6 +100,8 @@ export default function ActiveSessionsCard() {
       {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
           answers. Only a resolved query may render the empty copy; a paused one
           (browser offline) says so with a retry. */}
+      {state === "stale" && <StaleDataNotice onRetry={() => refetch()} />}
+
       {state === "paused" && (
         <ErrorCard
           variant="warning"
@@ -111,14 +123,14 @@ export default function ActiveSessionsCard() {
         />
       )}
 
-      {state === "ready" && sessions.length === 0 && (
+      {showsData && sessions.length === 0 && (
         <EmptyState
           title="No hay sesiones activas."
           message="Aquí verás los navegadores donde hayas iniciado sesión."
         />
       )}
 
-      {state === "ready" && sessions.map((session) => {
+      {showsData && sessions.map((session) => {
         const label = describeUserAgent(session.user_agent);
         return (
           <div key={session.id} style={rowStyle}>
@@ -149,7 +161,7 @@ export default function ActiveSessionsCard() {
         );
       })}
 
-      {state === "ready" && (
+      {showsData && (
       <div
         style={{
           display: "flex",

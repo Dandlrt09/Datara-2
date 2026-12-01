@@ -49,7 +49,11 @@ export function EmptyState({
       {children}
       {actionLabel && onAction && (
         <p style={{ margin: `${spacing.xl}px 0 0` }}>
-          <button onClick={onAction} style={{ padding: "6px 16px" }}>
+          <button
+            type="button"
+            onClick={onAction}
+            style={{ padding: "6px 16px" }}
+          >
             {actionLabel}
           </button>
         </p>

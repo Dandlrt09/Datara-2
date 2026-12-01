@@ -1,20 +1,26 @@
-import { lazy, Suspense, useRef, type ReactNode } from "react";
+import { Suspense, useCallback, useRef, type ReactNode } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useDataFolder } from "./queries/useDataFolder";
 import { emailFlowsEnabled, useAppConfig } from "./queries/useAppConfig";
 import { BootSplash } from "./components/BootSplash";
+import { LazyRoute } from "./components/LazyRoute";
 
-const DataFolderScreen = lazy(() => import("./routes/DataFolderScreen"));
-const FirstRunScreen = lazy(() => import("./routes/FirstRunScreen"));
-const LoginScreen = lazy(() => import("./routes/LoginScreen"));
-const RegisterScreen = lazy(() => import("./routes/RegisterScreen"));
-const CheckEmailScreen = lazy(() => import("./routes/CheckEmailScreen"));
-const VerifyEmailScreen = lazy(() => import("./routes/VerifyEmailScreen"));
-const ForgotPasswordScreen = lazy(() => import("./routes/ForgotPasswordScreen"));
-const ResetPasswordScreen = lazy(() => import("./routes/ResetPasswordScreen"));
-const AppShell = lazy(() => import("./routes/AppShell"));
-const TermsScreen = lazy(() => import("./routes/TermsScreen"));
+// F7-advisories (T6): module-level loaders, so `LazyRoute` gets a stable `load`
+// reference across re-renders (a new function per render would rebuild the lazy
+// component and remount the screen). Before this, every route below was a bare
+// `lazy()`, so a chunk that could not be fetched (offline, or a cut
+// mid-navigation) rejected the import and tore the whole tree down: a blank
+// page with no message.
+const loadFirstRunScreen = () => import("./routes/FirstRunScreen");
+const loadLoginScreen = () => import("./routes/LoginScreen");
+const loadRegisterScreen = () => import("./routes/RegisterScreen");
+const loadCheckEmailScreen = () => import("./routes/CheckEmailScreen");
+const loadVerifyEmailScreen = () => import("./routes/VerifyEmailScreen");
+const loadForgotPasswordScreen = () => import("./routes/ForgotPasswordScreen");
+const loadResetPasswordScreen = () => import("./routes/ResetPasswordScreen");
+const loadAppShell = () => import("./routes/AppShell");
+const loadTermsScreen = () => import("./routes/TermsScreen");
 
 function Loading() {
   return <div>Loading...</div>;
@@ -63,6 +69,27 @@ function DataFolderGate({ children }: { children: ReactNode }) {
 
   if (data && !data.decided) sawUndecided.current = true;
 
+  // The picker takes the props its screen needs, so the loader closes over
+  // them. It is memoized because `LazyRoute` rebuilds its lazy component when
+  // `load` changes, which would remount the screen and lose the picked path.
+  const folderPath = data?.path ?? "";
+  const defaultFolderPath = data?.default_path ?? "";
+  const loadDataFolderScreen = useCallback(
+    () =>
+      import("./routes/DataFolderScreen").then((mod) => ({
+        default: () => (
+          <mod.default
+            currentPath={folderPath}
+            defaultPath={defaultFolderPath}
+            onContinue={() => {
+              void queryClient.invalidateQueries({ queryKey: ["data-folder"] });
+            }}
+          />
+        ),
+      })),
+    [folderPath, defaultFolderPath, queryClient],
+  );
+
   // Evaluated first (D1/S1): once this boot saw the folder undecided, only an
   // explicitly undecided read releases the app. A decided refetch and an
   // erroring or undefined refetch all keep the notice, so a failed probe
@@ -74,15 +101,7 @@ function DataFolderGate({ children }: { children: ReactNode }) {
   if (data?.decided) return <>{children}</>;
   if (!data) return <Loading />;
 
-  return (
-    <DataFolderScreen
-      currentPath={data.path}
-      defaultPath={data.default_path}
-      onContinue={() => {
-        void queryClient.invalidateQueries({ queryKey: ["data-folder"] });
-      }}
-    />
-  );
+  return <LazyRoute viewName="Data folder" load={loadDataFolderScreen} />;
 }
 
 /**
@@ -129,13 +148,19 @@ export default function App() {
             {/* Local-mode identity (F1 / T2c): outside `HostedOnly` (it would
                 bounce to /login) and outside /app (AppShell's guard would too),
                 but inside the F3b data-folder gate, which runs first. */}
-            <Route path="/first-run" element={<FirstRunScreen />} />
-            <Route path="/login" element={<LoginScreen />} />
+            <Route
+              path="/first-run"
+              element={<LazyRoute viewName="First run" load={loadFirstRunScreen} />}
+            />
+            <Route
+              path="/login"
+              element={<LazyRoute viewName="Login" load={loadLoginScreen} />}
+            />
             <Route
               path="/register"
               element={
                 <HostedOnly>
-                  <RegisterScreen />
+                  <LazyRoute viewName="Register" load={loadRegisterScreen} />
                 </HostedOnly>
               }
             />
@@ -146,7 +171,10 @@ export default function App() {
               path="/check-email"
               element={
                 <HostedOnly>
-                  <CheckEmailScreen />
+                  <LazyRoute
+                    viewName="Check email"
+                    load={loadCheckEmailScreen}
+                  />
                 </HostedOnly>
               }
             />
@@ -154,7 +182,10 @@ export default function App() {
               path="/verify-email"
               element={
                 <HostedOnly>
-                  <VerifyEmailScreen />
+                  <LazyRoute
+                    viewName="Verify email"
+                    load={loadVerifyEmailScreen}
+                  />
                 </HostedOnly>
               }
             />
@@ -162,7 +193,10 @@ export default function App() {
               path="/forgot-password"
               element={
                 <HostedOnly>
-                  <ForgotPasswordScreen />
+                  <LazyRoute
+                    viewName="Forgot password"
+                    load={loadForgotPasswordScreen}
+                  />
                 </HostedOnly>
               }
             />
@@ -170,12 +204,21 @@ export default function App() {
               path="/reset-password"
               element={
                 <HostedOnly>
-                  <ResetPasswordScreen />
+                  <LazyRoute
+                    viewName="Reset password"
+                    load={loadResetPasswordScreen}
+                  />
                 </HostedOnly>
               }
             />
-            <Route path="/terminos" element={<TermsScreen />} />
-            <Route path="/app/*" element={<AppShell />} />
+            <Route
+              path="/terminos"
+              element={<LazyRoute viewName="Terms" load={loadTermsScreen} />}
+            />
+            <Route
+              path="/app/*"
+              element={<LazyRoute viewName="App shell" load={loadAppShell} />}
+            />
             <Route path="*" element={<UnauthenticatedLanding />} />
           </Routes>
         </DataFolderGate>

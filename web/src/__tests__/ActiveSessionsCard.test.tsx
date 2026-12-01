@@ -63,11 +63,14 @@ function renderCard(
     isLoading?: boolean;
     isError?: boolean;
     isPaused?: boolean;
+    /** T7: keep the cached payload while the read reports a failure. */
+    stale?: boolean;
     error?: Error | null;
   } = {},
 ) {
   const refetch = vi.fn();
-  const pending = state.isLoading === true || state.isError === true;
+  const pending =
+    state.isLoading === true || (state.isError === true && state.stale !== true);
   activeSessionsMock.mockReturnValue({
     data: pending ? undefined : { sessions, new_session_at: null },
     isLoading: state.isLoading ?? false,
@@ -207,6 +210,21 @@ describe("ActiveSessionsCard", () => {
       "No se pudieron cargar las sesiones",
     );
     expect(screen.queryByText("No hay sesiones activas.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the sessions with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
+    const { refetch } = renderCard([makeSession({ id: 1, is_current: true })], {
+      isError: true,
+      stale: true,
+      error: new Error("boom"),
+    });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+    expect(screen.getByText("Esta sesión")).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });

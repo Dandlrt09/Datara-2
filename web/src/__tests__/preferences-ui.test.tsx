@@ -9,11 +9,12 @@
  * silently change what the app already showed.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { PreferencesProvider } from "../lib/preferences";
 import DataFrameTable from "../components/DataFrameTable";
 import ChatMessage from "../components/ChatMessage";
+import PreferencesCard from "../components/PreferencesCard";
 import ArchiveList from "../routes/ArchiveList";
 import type { Archive } from "../queries/useArchives";
 
@@ -207,5 +208,41 @@ describe("ArchiveList timestamp honors date_format", () => {
       </PreferencesProvider>,
     );
     expect(screen.getByText("hace 5 días")).toBeTruthy();
+  });
+});
+
+describe("PreferencesCard keeps cached settings on a failed revalidation (T7)", () => {
+  it("keeps the form on screen with the 'sin actualizar' marker instead of the error card", () => {
+    const refetch = vi.fn();
+    settingsMock.mockReturnValue({
+      data: {
+        user_id: 1,
+        number_format: "es",
+        date_format: "relative",
+        currency_symbol: "US$",
+        open_behavior: "new_session",
+      },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: true,
+      error: new Error("boom"),
+      refetch,
+    });
+
+    renderWithProviders(
+      <PreferencesProvider>
+        <PreferencesCard />
+      </PreferencesProvider>,
+    );
+
+    // The cached settings stay editable; only a failed FIRST read is an error card.
+    expect(screen.getByLabelText("Formato de números")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,7 +6,12 @@ import {
   screen,
   fireEvent,
 } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  focusManager,
+  onlineManager,
+} from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderWithProviders } from "./test-utils";
 import {
@@ -317,6 +322,36 @@ describe("PrivacyPanel", () => {
       await screen.findByText("No hay archivos en esta sesión."),
     ).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("hides the cached rows when a revalidation fails (R3-suggestion-2)", async () => {
+    // The exact pre-existing shape: the first read succeeded, so the file rows
+    // are cached; the next revalidation fails. The error card must not render
+    // next to rows that may be stale.
+    let fail = false;
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        "GET /api/sessions/ses-1/privacy": () => {
+          if (fail) throw new Error("network down");
+          return sessionPrivacy;
+        },
+      }),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Privacidad de ventas.csv");
+
+    fail = true;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByLabelText("Privacidad de ventas.csv")).toBeNull();
   });
 
   it("shows an error card with a retry when the privacy query fails", async () => {
