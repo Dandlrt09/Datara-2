@@ -150,10 +150,12 @@ certutil -hashfile datara-X.Y.Z-windows-x64.zip SHA256
 The printed digest must equal the line for the zip in `SHA256SUMS.txt`. On Linux or
 macOS the same check is `sha256sum -c SHA256SUMS.txt`.
 
-The binary is **unsigned** until the SignPath Foundation accepts the project
-(F8/T6), so SmartScreen still warns on first run: choose *More information → Run
-anyway*. Publishing the SHA-256 above is the honest interim guarantee — you can prove
-the file you downloaded is the file the workflow built.
+The binary is **unsigned** today: SignPath Foundation acceptance is still pending
+(F8/T6), so SmartScreen warns on first run — choose *More information → Run
+anyway*. Publishing the SHA-256 above is the honest interim guarantee: you can prove
+the file you downloaded is the file the workflow built. The full policy — what is
+published, how it is built, how to verify it, and the signing route once SignPath
+accepts the project — is [docs/signing-policy.md](signing-policy.md).
 
 ## Command-line modes
 
@@ -225,8 +227,11 @@ result of each point, plus the answers to point 9.
   no-child-processes limit are enforced by a Job Object
   (`server/services/sandbox_win_job.py`), which is also what makes a sandbox
   child unable to outlive the application.
-- **Unsigned binary.** Windows SmartScreen will warn on first run until the build
-  is code-signed. Publishing with a published SHA-256 and the
-  "More information → Run anyway" instruction is the honest interim path.
-- **No updater.** Until there are users, updating means downloading the new
-  build; the recommended shape is an in-app notice that reads GitHub Releases.
+- **Unsigned binary.** Windows SmartScreen warns on first run until the build is
+  code-signed; SignPath Foundation acceptance is still pending (F8/T6). The
+  published SHA-256 and the "More information → Run anyway" instruction are the
+  interim path — see [docs/signing-policy.md](signing-policy.md).
+- **No auto-updater.** The application only *checks* GitHub Releases and shows an
+  in-app notice with the new version, a link and the digest; it never downloads,
+  installs or runs anything by itself, so updating means downloading the new
+  build by hand.

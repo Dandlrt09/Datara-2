@@ -47,6 +47,20 @@ uv run datara          # API on a free loopback port + its own window
 Frozen builds, where the application writes its data, and the acceptance test a
 release has to pass are documented in [docs/desktop-build.md](docs/desktop-build.md).
 
+## Releases
+
+Windows builds are published on the
+[Releases page](https://github.com/Dandlrt09/Datara-2/releases). Each release
+ships the zip plus a `SHA256SUMS.txt` digest, so you can verify the download
+with its SHA-256 before running it. The exact commands, why Windows SmartScreen
+warns today, and the signing route the project is working towards are in the
+[signing policy](docs/signing-policy.md).
+
+The application also checks GitHub Releases for a newer version and shows an
+in-app notice with the new version, a link and, when it can read it, the digest.
+That check is an outbound call to `api.github.com` from your machine; the
+application never downloads, installs or runs anything by itself.
+
 ## License
 
 Datara is open source under the [MIT License](LICENSE).
