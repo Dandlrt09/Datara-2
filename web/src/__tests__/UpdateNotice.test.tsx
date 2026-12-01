@@ -89,4 +89,26 @@ describe("UpdateNotice", () => {
     expect(screen.getByRole("status")).toBeTruthy();
     expect(screen.queryByText(/SHA-256/)).toBeNull();
   });
+
+  it("renders no link when the release URL is not https", () => {
+    renderNotice({
+      latest_version: "0.2.0",
+      release_url: "http://github.com/Dandlrt09/Datara-2/releases/tag/v0.2.0",
+      sha256: null,
+      update_available: true,
+    });
+
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("renders no link for a javascript URL", () => {
+    renderNotice({
+      latest_version: "0.2.0",
+      release_url: "javascript:alert(1)",
+      sha256: null,
+      update_available: true,
+    });
+
+    expect(screen.queryByRole("link")).toBeNull();
+  });
 });
