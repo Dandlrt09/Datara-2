@@ -49,14 +49,12 @@ release has to pass are documented in [docs/desktop-build.md](docs/desktop-build
 
 ## License
 
-Datara is source-available under the [Functional Source License 1.1, MIT Future
-License](LICENSE) (FSL-1.1-MIT).
+Datara is open source under the [MIT License](LICENSE).
 
-You may use, copy, modify, and redistribute Datara for any purpose except a
-Competing Use: offering it to others as a commercial product or service that
-substitutes for Datara, or that offers the same or substantially similar
-functionality. Internal use, non-commercial education and research, and
-professional services for a licensee are explicitly permitted.
+You may use, copy, modify, and redistribute it, including commercially, as long
+as the copyright notice and this permission notice stay with the software. It is
+provided without warranty of any kind.
 
-Every version becomes available under the MIT license on the second anniversary
-of the date it was made available. See [LICENSE](LICENSE) for the full terms.
+Until 1 December 2026 the source was distributed under the Functional Source
+License 1.1, MIT Future License (FSL-1.1-MIT); those versions remain available in
+the history under that license. This version, and every one after it, is MIT.
