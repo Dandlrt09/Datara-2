@@ -104,14 +104,24 @@ jobs:
           [System.IO.File]::WriteAllText("SHA256SUMS.txt", "$hash  $zip`n")
           "zip=$zip" >> $env:GITHUB_OUTPUT
 
+      # The published release page has to carry the verification instructions and
+      # the signing status (F8/T5, a SignPath Foundation requirement), so the notes
+      # come from docs/release-notes.md. gh documents prepending custom notes to
+      # generated ones only for `--notes`; combining `--notes-file` with
+      # `--generate-notes` is undocumented, and this workflow cannot be exercised
+      # without pushing a tag, so the deterministic file is used instead of the
+      # generated changelog.
       - name: Publish the GitHub Release
         if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # docs/release-notes.md is a template: the published page has to show the
+          # real number, so X.Y.Z is substituted before the release is created.
+          (Get-Content docs/release-notes.md -Raw) -replace 'X\.Y\.Z', "${{ steps.release.outputs.version }}" | Set-Content -Encoding utf8NoBOM release-notes.md
           gh release create "${{ steps.release.outputs.tag }}" `
             "${{ steps.package.outputs.zip }}" `
             "SHA256SUMS.txt" `
             --title "${{ steps.release.outputs.tag }}" `
-            --generate-notes
+            --notes-file release-notes.md
