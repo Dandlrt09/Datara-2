@@ -9,4 +9,4 @@ cross-checks the three, so a text cannot be edited without a version bump.
 was ticked.
 """
 
-TERMS_VERSION = "1.0"
+TERMS_VERSION = "1.1"

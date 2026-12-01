@@ -1,7 +1,7 @@
 # Datara Terms of Use
 
-Version: 1.0
-Last updated: 30 October 2026
+Version: 1.1
+Last updated: 1 December 2026
 
 ## 1. Who we are and what these Terms govern
 
@@ -19,7 +19,7 @@ When a person or organization makes an instance of Datara available to other peo
 
 ## 3. Software license
 
-The Datara source code is distributed under the Functional Source License 1.1, with a future MIT license (FSL-1.1-MIT). Its full text is in the LICENSE file of the repository, and it is the document that governs the use, modification and distribution of the code.
+The Datara source code is distributed under the MIT License. Its full text is in the LICENSE file of the repository, and it is the document that governs the use, modification and distribution of the code.
 
 These Terms do not modify or restrict the rights the license grants over the code. If, regarding the code, the two documents contradicted each other, the license prevails.
 

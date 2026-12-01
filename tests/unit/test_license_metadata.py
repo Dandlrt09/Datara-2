@@ -14,6 +14,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+TERMS_DIR = ROOT / "web" / "src" / "content" / "terms"
 
 LICENSE_ID = "MIT"
 
@@ -55,3 +56,14 @@ def test_readme_links_the_license_it_ships_under():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
     assert "[MIT License](LICENSE)" in readme
+
+
+def test_terms_of_use_state_the_license_the_repository_ships():
+    """The terms are the text a person accepts, so they cannot announce a license
+    the repository no longer ships. This is the guard that would have caught the
+    relicensing leaving §3 behind."""
+    for name in ("terms.es.md", "terms.en.md"):
+        text = (TERMS_DIR / name).read_text(encoding="utf-8")
+
+        assert "Functional Source License" not in text, name
+        assert "MIT" in text, name
