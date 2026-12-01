@@ -1040,15 +1040,15 @@ Transversal:
   de usuario del sidebar y el resto quedó igual, a propósito.
 
 ═══════════════════════════════════════════════════════
-FASE 2 — DATOS DEL MUNDO REAL  [OBJETIVO #3 COMPLETO]
+FASE 2 — DATOS DEL MUNDO REAL  [OBJETIVO #3 PARCIAL]
 ═══════════════════════════════════════════════════════
 De "CSV limpio de prueba" a "el archivo feo del trabajo".
 
-✗ MULTI-DATASET: cruce y análisis de varios archivos a la vez
-  (merge/join guiado por el LLM con contexto de todos los perfiles)
+✓ MULTI-DATASET: cruce y análisis de varios archivos a la vez
+  (merge/join guiado por el LLM con contexto de todos los perfiles) — F5, PR #47, `main` @ `7d9283b`
 ✗ Encodings raros (latin-1, sep=";", separadores de miles)
 ✗ Fechas mixtas en una misma columna
-✗ Excel multi-hoja (elegir/combinar hojas)
+✓ Excel multi-hoja (elegir/combinar hojas) — F3 de Files, `5fa1024` (25/09)
 ✗ Archivos grandes: streaming/muestreo con aviso claro
 ✗ Perfilado avanzado: outliers, duplicados exactos y difusos
 
@@ -1120,12 +1120,31 @@ PREGUNTAS ABIERTAS DE LA VISIÓN — ESTADO
 ═══════════════════════════════════════════════════════
 CRITERIO DE "OBJETIVOS CUMPLIDOS" (checklist final)
 ═══════════════════════════════════════════════════════
-[ ] 1. Un analista resuelve su día de preguntas sin fricción
-[ ] 2. Toda respuesta es trazable, computada y con rigor (n, %)
+[x] 1. Un analista resuelve su día de preguntas sin fricción
+[x] 2. Toda respuesta es trazable, computada y con rigor (n, %)
 [ ] 3. Come los archivos feos reales y cruza varios a la vez
 [ ] 4. Retoma trabajo, itera encadenado y entrega un reporte
 [ ] 5. Corre 100% local con proveedor a elección (privacidad)
 [ ] 6. Open-core + hosted viven y la local alimenta a la hosted
+
+─────────────────────────────────────────────
+ESTADO DE LOS 6 OBJETIVOS (auditoría 01/12/2026 — T5 de release-launch)
+─────────────────────────────────────────────
+Los objetivos **#1 y #2 están CUMPLIDOS**; **#3 a #6 siguen PARCIALES**. Lo que
+falta de cada uno es, en sí, el backlog de updates a futuro (el detalle vive en su Fase):
+
+- ✓ **#1** Un analista resuelve su día sin fricción — Fases 0 y 1 completas; secciones Chat/Files/Settings/Perfil cerradas.
+- ✓ **#2** Trazable, computado, con rigor (n, %) — sandbox real como diferenciador; rigor mov1+mov2, bench 11/11.
+- ◐ **#3** Archivos feos + cruce (Fase 2) — falta: encodings raros, fechas mixtas, archivos grandes (muestreo), perfilado avanzado (outliers/duplicados).
+- ◐ **#4** Retomar, iterar, reportar (Fase 3) — falta: reportes PDF/HTML, export+anotaciones, errores que enseñan, atajos, historial con búsqueda/etiquetas.
+- ◐ **#5** 100% local + privacidad (Fase 4) — falta: probar Ollama/LM Studio en vivo, adaptadores nativos, sandbox Docker, multiplataforma del sandbox, auditoría de privacidad.
+- ◐ **#6** Open-core + hosted (Fase 5) — falta: completar F8 (T8/T6/T7) y todo el hosted (Supabase, open-core gratis, equipos B2B).
+
+Transversales aún ✗: multi-cuenta en pestañas, errores claros con el server apagado,
+triage de ~749 archivos en `server/uploads/`, explicaciones más al grano.
+La deuda abierta vive en `odd/tasks/debt-inventory.md` (D1-D23; las obras grandes son
+D20 robustez, D21 observabilidad de archivos y D22 pulido de Files).
+El repintado **T7b** (cosmético) sigue **ÚLTIMO** por decisión del maintainer.
 
 ─────────────────────────────────────────────
 REGISTRO DE HITOS (contexto global de la construcción)
