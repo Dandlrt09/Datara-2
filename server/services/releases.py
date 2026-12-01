@@ -123,15 +123,37 @@ def latest_release(
     *,
     transport: httpx.BaseTransport | None = None,
     now: float | None = None,
-    running_version: str | None = None,
+    running_version: str,
 ) -> ReleaseInfo | None:
     """Return the latest published release, or ``None`` when there is no answer.
 
     ``transport`` and ``now`` are test seams: production calls this with no
-    arguments, and the router does the same. ``running_version`` is what the
-    notice compares against; the digest is read only when the release is newer,
-    so a non-update costs a single request. Without it the digest is not read.
+    arguments, and the router does the same.
+
+    ``running_version`` is required and keyword-only on purpose: it is what the
+    notice compares against, and the digest is read only when the release is
+    newer. A default would let a future caller forget the keyword and silently
+    get ``sha256=None`` with no error and no log, which is exactly the contract
+    this parameter exists to carry.
+
+    The cache lock is held across the network fetch on purpose, and the trade is
+    bounded rather than hidden: a miss does up to two sequential GETs (the
+    release, then ``SHA256SUMS.txt``), each capped by ``REQUEST_TIMEOUT_SECONDS``,
+    so a concurrent reader waits at most ~10 s for the first fetcher instead of
+    performing its own. Holding the lock is what keeps a burst of screen visits
+    to a single upstream request against GitHub's 60-per-hour unauthenticated
+    limit, and it is why no reader can see a timestamp from one read next to the
+    info from another. The alternative -- fetch *outside* the lock and merge the
+    waiters onto the in-flight result (a future/condition handed to each waiter)
+    -- would shorten that stall but needs a second synchronization primitive and
+    its own edge cases (a fetcher that times out or is cancelled must still wake
+    everyone waiting on it). For a settings screen that touches this at most once
+    per ``CACHE_TTL_SECONDS``, the simpler lock is worth the bounded stall, so
+    the behaviour stays.
     """
+    # NOTE: `_fetch` runs while `_cache_lock` is held, so the up-to-two GETs it
+    # performs (bounded by REQUEST_TIMEOUT_SECONDS each) serialise concurrent
+    # callers. See the docstring for why this trade is kept.
     global _cache
 
     current = time.monotonic() if now is None else now
@@ -144,7 +166,7 @@ def latest_release(
 
 
 def _fetch(
-    transport: httpx.BaseTransport | None, running_version: str | None
+    transport: httpx.BaseTransport | None, running_version: str
 ) -> ReleaseInfo | None:
     try:
         with httpx.Client(
@@ -166,7 +188,7 @@ def _fetch(
             # The digest is a second GET, so it is read only when the notice
             # could actually appear: a non-update costs one request, not two.
             sha256 = None
-            if running_version is not None and is_newer(version, running_version):
+            if is_newer(version, running_version):
                 sha256 = _read_digest(client, payload)
             return ReleaseInfo(
                 version=version,

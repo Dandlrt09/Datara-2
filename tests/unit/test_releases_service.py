@@ -120,7 +120,11 @@ class TestLatestRelease:
             seen["ua"] = request.headers.get("user-agent")
             return httpx.Response(200, json=_release_payload(with_sums=False))
 
-        latest_release(transport=httpx.MockTransport(handler), now=0.0)
+        latest_release(
+            transport=httpx.MockTransport(handler),
+            now=0.0,
+            running_version="0.1.0",
+        )
 
         assert seen["ua"]
 
@@ -128,10 +132,24 @@ class TestLatestRelease:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json=_release_payload(tag="v1.10.2", with_sums=False))
 
-        info = latest_release(transport=httpx.MockTransport(handler), now=0.0)
+        info = latest_release(
+            transport=httpx.MockTransport(handler),
+            now=0.0,
+            running_version="0.1.0",
+        )
 
         assert info is not None
         assert info.version == "1.10.2"
+
+    def test_running_version_is_a_required_keyword(self):
+        # The digest is read only when the release is newer, so the caller has
+        # to say which version is running. Omitting it must be a TypeError, not
+        # a silent sha256=None with no error and no log.
+        with pytest.raises(TypeError):
+            latest_release(  # type: ignore[call-arg]
+                transport=httpx.MockTransport(lambda request: httpx.Response(200)),
+                now=0.0,
+            )
 
 
 class TestFailSoft:
@@ -139,37 +157,79 @@ class TestFailSoft:
         def handler(request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectTimeout("boom")
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_connection_error_returns_none(self):
         def handler(request: httpx.Request) -> httpx.Response:
             raise httpx.ConnectError("no route")
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_404_returns_none(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(404, json={"message": "Not Found"})
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_garbage_body_returns_none(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, text="<html>not json</html>")
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_missing_tag_returns_none(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"html_url": "https://example.test"})
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_missing_html_url_returns_none(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"tag_name": "v0.2.0"})
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
 
 class TestDigestIsOptional:
@@ -177,7 +237,11 @@ class TestDigestIsOptional:
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json=_release_payload(with_sums=False))
 
-        info = latest_release(transport=httpx.MockTransport(handler), now=0.0)
+        info = latest_release(
+            transport=httpx.MockTransport(handler),
+            now=0.0,
+            running_version="0.1.0",
+        )
 
         assert info is not None
         assert info.version == "0.2.0"
@@ -226,9 +290,13 @@ class TestCache:
             return httpx.Response(200, json=_release_payload(with_sums=False))
 
         transport = httpx.MockTransport(handler)
-        first = latest_release(transport=transport, now=0.0)
+        first = latest_release(
+            transport=transport, now=0.0, running_version="0.1.0"
+        )
         second = latest_release(
-            transport=transport, now=releases.CACHE_TTL_SECONDS - 1.0
+            transport=transport,
+            now=releases.CACHE_TTL_SECONDS - 1.0,
+            running_version="0.1.0",
         )
 
         assert first == second
@@ -242,8 +310,12 @@ class TestCache:
             return httpx.Response(200, json=_release_payload(with_sums=False))
 
         transport = httpx.MockTransport(handler)
-        latest_release(transport=transport, now=0.0)
-        latest_release(transport=transport, now=releases.CACHE_TTL_SECONDS + 1.0)
+        latest_release(transport=transport, now=0.0, running_version="0.1.0")
+        latest_release(
+            transport=transport,
+            now=releases.CACHE_TTL_SECONDS + 1.0,
+            running_version="0.1.0",
+        )
 
         assert calls["n"] == 2
 
@@ -257,8 +329,14 @@ class TestCache:
             return httpx.Response(404)
 
         transport = httpx.MockTransport(handler)
-        assert latest_release(transport=transport, now=0.0) is None
-        assert latest_release(transport=transport, now=1.0) is None
+        assert (
+            latest_release(transport=transport, now=0.0, running_version="0.1.0")
+            is None
+        )
+        assert (
+            latest_release(transport=transport, now=1.0, running_version="0.1.0")
+            is None
+        )
         assert calls["n"] == 1
 
 
@@ -288,7 +366,9 @@ class TestCacheConcurrency:
 
         def read() -> None:
             start.wait()
-            info = latest_release(transport=transport, now=0.0)
+            info = latest_release(
+                transport=transport, now=0.0, running_version="0.1.0"
+            )
             with results_lock:
                 results.append(info)
 
@@ -359,7 +439,14 @@ class TestReleaseUrlIsHttps:
                 },
             )
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_a_javascript_url_is_dropped(self):
         def handler(request: httpx.Request) -> httpx.Response:
@@ -372,13 +459,24 @@ class TestReleaseUrlIsHttps:
                 },
             )
 
-        assert latest_release(transport=httpx.MockTransport(handler), now=0.0) is None
+        assert (
+            latest_release(
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+                running_version="0.1.0",
+            )
+            is None
+        )
 
     def test_an_https_url_is_kept(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json=_release_payload(with_sums=False))
 
-        info = latest_release(transport=httpx.MockTransport(handler), now=0.0)
+        info = latest_release(
+            transport=httpx.MockTransport(handler),
+            now=0.0,
+            running_version="0.1.0",
+        )
 
         assert info is not None
         assert info.release_url.startswith("https://")
@@ -426,9 +524,16 @@ class TestDigestIsReadOnlyWhenNewer:
 
 class TestClientStaleTimeOutlastsTheServerTtl:
     def test_client_stale_time_is_strictly_longer_than_the_server_ttl(self):
-        source = (REPO_ROOT / "web/src/queries/useLatestRelease.ts").read_text(
-            encoding="utf-8"
-        )
+        client_source = REPO_ROOT / "web/src/queries/useLatestRelease.ts"
+        if not client_source.is_file():
+            # The Python suite must not require the web tree: a checkout without
+            # it is a valid environment (no Node, backend-only), and erroring
+            # here would look like a real failure instead of a skipped check.
+            pytest.skip(
+                "web/src/queries/useLatestRelease.ts is absent: this checkout "
+                "has no web tree, so the client staleTime constant cannot be read"
+            )
+        source = client_source.read_text(encoding="utf-8")
         match = re.search(
             r"LATEST_RELEASE_STALE_TIME_MS\s*=\s*([0-9*\s]+);", source
         )

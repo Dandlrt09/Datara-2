@@ -80,3 +80,22 @@ def test_missing_template_fails_loudly_and_writes_nothing(tmp_path):
     assert result.returncode != 0
     assert "absent.md" in result.stderr
     assert not output.exists()
+
+
+def test_a_template_without_a_placeholder_fails_loudly(tmp_path):
+    """A renamed or mangled template must not publish as unrendered notes.
+
+    Exiting 0 here would let the workflow publish a page that still says
+    ``X.Y.Z`` (or, worse, whatever replaced it) with nothing on the page or in
+    the logs to say the substitution never happened.
+    """
+    template = tmp_path / "mangled.md"
+    template.write_text("release notes with no version marker\n", encoding="utf-8")
+    output = tmp_path / "rendered.md"
+
+    result = run_render(str(template), _VERSION, str(output))
+
+    assert result.returncode != 0
+    assert template.name in result.stderr
+    assert "X.Y.Z" in result.stderr
+    assert not output.exists()
