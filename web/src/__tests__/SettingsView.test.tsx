@@ -5,14 +5,19 @@ import { renderWithProviders } from "./test-utils";
 import { COPY } from "../routes/setup/copy";
 import { RECOMMENDED_MODELS } from "../routes/settings/recommended";
 
-const { useSettingsMock, mutateAsyncMock, fetchModelsMock, useFetchModelsMock } = vi.hoisted(
-  () => ({
-    useSettingsMock: vi.fn(),
-    mutateAsyncMock: vi.fn(),
-    fetchModelsMock: vi.fn(),
-    useFetchModelsMock: vi.fn(),
-  })
-);
+const {
+  useSettingsMock,
+  mutateAsyncMock,
+  fetchModelsMock,
+  useFetchModelsMock,
+  useAppConfigMock,
+} = vi.hoisted(() => ({
+  useSettingsMock: vi.fn(),
+  mutateAsyncMock: vi.fn(),
+  fetchModelsMock: vi.fn(),
+  useFetchModelsMock: vi.fn(),
+  useAppConfigMock: vi.fn(),
+}));
 
 vi.mock("../queries/useSettings", () => ({
   useSettings: () => useSettingsMock(),
@@ -21,6 +26,15 @@ vi.mock("../queries/useSettings", () => ({
 
 vi.mock("../routes/setup/useFetchModels", () => ({
   useFetchModels: () => useFetchModelsMock(),
+}));
+
+// F8/S3: the settings screen also reports which version is running. Only the
+// hook is replaced; the rest of the module stays real, as in AppLocalMode.test.
+vi.mock("../queries/useAppConfig", async () => ({
+  ...(await vi.importActual<typeof import("../queries/useAppConfig")>(
+    "../queries/useAppConfig"
+  )),
+  useAppConfig: () => useAppConfigMock(),
 }));
 
 const emptySettings = {
@@ -58,6 +72,11 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
       default_model: data.default_model ?? null,
     })
   );
+  useAppConfigMock.mockReset();
+  useAppConfigMock.mockReturnValue({
+    data: { mode: "local", version: "0.1.0" },
+    isError: false,
+  });
   fetchModelsMock.mockResolvedValue({ models: [], error: null });
   useFetchModelsMock.mockReturnValue({
     models: [],
@@ -496,5 +515,27 @@ describe("SettingsView — los dos modos (la forma elegida)", () => {
     // deleted arrangement.
     expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
     expect(screen.queryByText("Configurar paso a paso")).toBeNull();
+  });
+});
+
+describe("SettingsView — la versión en ejecución (F8/S3)", () => {
+  it("shows which version is running", async () => {
+    // The update notice compares the running version against the published one,
+    // so the user has to be able to read which version they are running.
+    setupMocks();
+
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    expect(await screen.findByText("Versión 0.1.0")).toBeTruthy();
+  });
+
+  it("claims no version when the config could not be read", () => {
+    // Fails soft: an unreadable app-config must not invent a number.
+    setupMocks();
+    useAppConfigMock.mockReturnValue({ data: undefined, isError: true });
+
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    expect(screen.queryByText(/Versión/)).toBeNull();
   });
 });

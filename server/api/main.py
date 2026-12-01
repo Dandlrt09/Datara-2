@@ -38,6 +38,7 @@ from server.api.upload_guard import install_upload_guard
 from server.db_path import resolve_db_path
 from server.logging_setup import configure_logging
 from server.migrate import apply_migrations
+from server.version import APP_VERSION
 from server.resources import resource_path
 from server.services.sandbox_local import sweep_orphan_sandbox_dirs
 from server.services.session_cleanup import (
@@ -213,7 +214,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Datara",
-    version="0.1.0",
+    version=APP_VERSION,
     lifespan=lifespan,
 )
 
