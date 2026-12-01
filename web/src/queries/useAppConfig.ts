@@ -7,6 +7,9 @@ export type AppMode = "local" | "hosted";
 
 export interface AppConfig {
   mode: AppMode;
+  /** F8/S3: the running version, compared against the latest published release
+   * to decide whether the update notice appears. */
+  version: string;
 }
 
 /** The deployment mode. Read before login (the endpoint is unauthenticated),

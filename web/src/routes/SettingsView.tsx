@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
 import { queryUiState } from "../lib/queryState";
+import { useAppConfig } from "../queries/useAppConfig";
 import { Loading } from "../components/Loading";
 import GuidedFlow from "./settings/GuidedFlow";
 import ProviderGuide from "./settings/ProviderGuide";
@@ -65,6 +66,9 @@ function AdvancedView({ setup }: { setup: ProviderSetup }) {
 
 export default function SettingsView() {
   const setup = useProviderSetup();
+  // F8/S3: which version is running. Read from the config the app already
+  // fetches, and shown regardless of the mode or of a settings failure.
+  const config = useAppConfig();
   // F7 (T10): resolve the settings observer's real state. A paused (offline)
   // query is pending but not fetching, so `!isLoading && !isError` alone would
   // let the provider form render blind.
@@ -147,6 +151,15 @@ export default function SettingsView() {
         <AdvancedView setup={setup} />
       )}
       </QueryError>
+
+      {/* F8/S3: the running version, readable so the update notice's claim can
+          be checked by hand. Nothing is rendered when the config could not be
+          read: an unknown version is not a version. */}
+      {config.data?.version ? (
+        <p style={{ marginTop: 16, fontSize: "0.85em", color: "#666" }}>
+          {`Versión ${config.data.version}`}
+        </p>
+      ) : null}
     </div>
   );
 }

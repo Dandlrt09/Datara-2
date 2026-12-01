@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from server.api.routers.app_config import router as app_config_router
 from server.app_mode import get_mode
+from server.version import APP_VERSION
 
 
 @pytest.fixture
@@ -51,9 +52,20 @@ class TestAppConfigEndpoint:
         response = client.get("/api/app-config")
 
         assert response.status_code == 200
-        assert response.json() == {"mode": "local"}
+        # The exact shape is pinned on purpose: this response is a contract the
+        # frontend reads before login, so a new field is a deliberate edit here.
+        assert response.json() == {"mode": "local", "version": APP_VERSION}
 
     def test_default_is_hosted(self, client, monkeypatch):
         monkeypatch.delenv("DATARA_MODE", raising=False)
 
-        assert client.get("/api/app-config").json() == {"mode": "hosted"}
+        assert client.get("/api/app-config").json() == {
+            "mode": "hosted",
+            "version": APP_VERSION,
+        }
+
+    def test_reports_the_running_version(self, client, monkeypatch):
+        """F8/S3: the frontend compares this against the latest published release."""
+        monkeypatch.setenv("DATARA_MODE", "local")
+
+        assert client.get("/api/app-config").json()["version"] == APP_VERSION
