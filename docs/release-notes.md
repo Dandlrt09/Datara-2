@@ -1,6 +1,5 @@
 Datara for Windows, built and published by GitHub Actions from
 [Dandlrt09/Datara-2](https://github.com/Dandlrt09/Datara-2). The release tag is `vX.Y.Z`.
-(The workflow substitutes the real version for `X.Y.Z` before publishing.)
 
 ## Downloads
 

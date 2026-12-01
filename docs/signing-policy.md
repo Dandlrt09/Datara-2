@@ -97,7 +97,7 @@ instructions (see [docs/release-notes.md](release-notes.md)).
 | Published releases with visibly active development | Pending — the first release is cut from the `Release` workflow. |
 | Automated, verifiable builds | Met — GitHub Actions builds from this repository. |
 | Two-factor authentication on the GitHub and SignPath accounts | Required by SignPath; enforced at acceptance. |
-| Signing policy on the home and download/release pages | Met — this page, linked from the README and the release notes. |
+| Signing policy on the home and download/release pages | Present — this page, linked from the README and the release notes. SignPath judges it at acceptance. |
 | Manual approval for every signed release | Intended — see the signing route above. |
 | Acceptance | Pending and discretionary. |
 

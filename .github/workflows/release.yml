@@ -95,7 +95,11 @@ jobs:
         shell: pwsh
         run: |
           $zip = "datara-${{ steps.release.outputs.version }}-windows-x64.zip"
-          Compress-Archive -Path dist/datara -DestinationPath $zip -Force
+          # The wildcard stores the build's *contents* at the archive root, so
+          # extracting into an empty folder leaves datara.exe next to _internal/,
+          # which is what the documentation tells the user to expect. Without it,
+          # Compress-Archive stores dist/datara itself as the archive root.
+          Compress-Archive -Path dist/datara/* -DestinationPath $zip -Force
           # SHA256SUMS.txt is written in the GNU coreutils format
           # (`<lowercase hex>  <filename>`), which `sha256sum -c SHA256SUMS.txt`
           # verifies as-is. certutil does not read this file; on Windows the user
