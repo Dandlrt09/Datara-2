@@ -105,6 +105,53 @@ file:
 DATARA_BUILD_CONSOLE=1 uv run pyinstaller datara.spec --noconfirm
 ```
 
+## Releasing
+
+A release is a tag whose name matches the version in `server/version.py`, the single
+authority for the application version. To cut one:
+
+1. Set `APP_VERSION` in `server/version.py` to `X.Y.Z`, and update the two copies
+   packaging metadata cannot read at runtime — `pyproject.toml` and
+   `web/package.json`. `tests/unit/test_version.py` fails if the three drift apart,
+   and the preflight below refuses a tag that does not match the authority.
+2. Commit and merge to `main`, then push the tag:
+
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+The `Release` workflow (`.github/workflows/release.yml`) runs on `windows-latest`:
+it builds the frontend, syncs the Python environment, re-checks the tag against
+`server/version.py` (`scripts/check_release_version.py` exits non-zero on a missing
+`v`, a different number, a suffix and an empty argument), freezes the onedir build,
+and publishes a GitHub Release for the tag containing:
+
+- `datara-X.Y.Z-windows-x64.zip` — the `dist/datara/` folder, zipped;
+- `SHA256SUMS.txt` — the SHA-256 of the zip, in the GNU coreutils format
+  (`<hex>  <filename>`) that `sha256sum -c SHA256SUMS.txt` verifies.
+
+The same workflow can be run by hand (`workflow_dispatch`): it builds the artifact
+from the version currently in `server/version.py` and skips the publish step, which
+only runs for a real tag.
+
+### Verifying a download on Windows
+
+`certutil` does not read `SHA256SUMS.txt`; it computes the digest, which you compare
+against the one published in the release:
+
+```powershell
+certutil -hashfile datara-X.Y.Z-windows-x64.zip SHA256
+```
+
+The printed digest must equal the line for the zip in `SHA256SUMS.txt`. On Linux or
+macOS the same check is `sha256sum -c SHA256SUMS.txt`.
+
+The binary is **unsigned** until the SignPath Foundation accepts the project
+(F8/T6), so SmartScreen still warns on first run: choose *More information → Run
+anyway*. Publishing the SHA-256 above is the honest interim guarantee — you can prove
+the file you downloaded is the file the workflow built.
+
 ## Command-line modes
 
 The same executable wears three hats. The second one exists so that a frozen
