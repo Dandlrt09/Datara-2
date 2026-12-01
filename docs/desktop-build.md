@@ -127,7 +127,10 @@ it builds the frontend, syncs the Python environment, re-checks the tag against
 `v`, a different number, a suffix and an empty argument), freezes the onedir build,
 and publishes a GitHub Release for the tag containing:
 
-- `datara-X.Y.Z-windows-x64.zip` — the `dist/datara/` folder, zipped;
+- `datara-X.Y.Z-windows-x64.zip` — the contents of the `dist/datara/` onedir build. The
+  `datara/` folder itself is not inside the archive, so extract it into an empty folder;
+  `Compress-Archive` also writes backslash separators, so extract it with Windows' own
+  extractor (the digest check below is unaffected);
 - `SHA256SUMS.txt` — the SHA-256 of the zip, in the GNU coreutils format
   (`<hex>  <filename>`) that `sha256sum -c SHA256SUMS.txt` verifies.
 

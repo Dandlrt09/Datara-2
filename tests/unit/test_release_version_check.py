@@ -83,3 +83,14 @@ def test_rejects_a_missing_argument():
 
     assert result.returncode != 0
     assert EXPECTED_TAG in result.stderr
+
+
+def test_exit_codes_match_the_documented_contract():
+    """1 (a release tag naming another version) is not 2 (not a release tag at
+    all): the workflow has to be able to tell which mistake it saw."""
+    assert run_check(EXPECTED_TAG).returncode == 0
+    # Mismatch-proof however APP_VERSION changes, unlike a fixed "v9.9.9".
+    assert run_check("v999.999.999").returncode == 1
+    assert run_check(f"{EXPECTED_TAG}-rc1").returncode == 2
+    assert run_check("not-a-version").returncode == 2
+    assert run_check().returncode == 2

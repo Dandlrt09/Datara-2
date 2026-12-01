@@ -23,6 +23,11 @@ jobs:
   windows:
     name: Windows distributable
     runs-on: windows-latest
+    env:
+      # Pin the interpreter the artifact is built with: `requires-python` is open
+      # (>=3.12), so without this the bundled Python drifts between releases.
+      # uv provisions the requested version itself when the runner lacks it.
+      UV_PYTHON: "3.14"
     steps:
       - name: Check out
         uses: actions/checkout@v4
