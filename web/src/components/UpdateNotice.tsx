@@ -30,6 +30,14 @@ const linkStyle = {
 } as const;
 
 /**
+ * Only an `https` URL may become a link. The backend already drops anything
+ * else, but the banner refuses it too: a second line of defence costs nothing.
+ */
+function isHttpsUrl(url: string): boolean {
+  return url.startsWith("https://");
+}
+
+/**
  * F8/S2: the in-app update notice.
  *
  * It reads the latest published GitHub Release and, only when it is newer than
@@ -41,7 +49,12 @@ const linkStyle = {
 export default function UpdateNotice() {
   const { data } = useLatestRelease();
 
-  if (!data?.update_available || !data.latest_version || !data.release_url) {
+  if (
+    !data?.update_available ||
+    !data.latest_version ||
+    !data.release_url ||
+    !isHttpsUrl(data.release_url)
+  ) {
     return null;
   }
 
