@@ -13,7 +13,9 @@ tested (``tests/unit/test_render_release_notes.py``). Usage:
 
 Every ``X.Y.Z`` in the template is replaced with ``<version>``. A missing or
 unreadable template exits ``2`` and writes nothing, so a broken run cannot publish
-a half-rendered page.
+a half-rendered page. A template that carries no ``X.Y.Z`` placeholder exits ``2``
+as well: renaming or mangling the template must fail the step instead of
+publishing unrendered notes and leaving the workflow green.
 """
 
 from __future__ import annotations
@@ -44,6 +46,14 @@ def main(argv: list[str]) -> int:
     except OSError as exc:
         print(
             f"render_release_notes: cannot read template {template_path}: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    if PLACEHOLDER not in text:
+        print(
+            f"render_release_notes: template {template_path} has no "
+            f"{PLACEHOLDER!r} placeholder; refusing to write unrendered notes",
             file=sys.stderr,
         )
         return 2

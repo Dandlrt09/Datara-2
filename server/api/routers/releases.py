@@ -34,7 +34,7 @@ def read_latest_release() -> LatestRelease:
     with a bounded timeout, so FastAPI runs it in its threadpool instead of
     stalling the event loop.
     """
-    info = latest_release()
+    info = latest_release(running_version=APP_VERSION)
     if info is None:
         return LatestRelease(
             latest_version=None,

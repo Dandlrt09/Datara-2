@@ -12,8 +12,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import yaml
-
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
 NOTES = ROOT / "docs" / "release-notes.md"
@@ -21,30 +19,26 @@ NOTES = ROOT / "docs" / "release-notes.md"
 #: Stands in for whatever version the workflow substitutes into the notes.
 _VERSION = "9.9.9"
 
-_PACKAGING_STEP = "Package the onedir output"
-
-
-def _packaging_run() -> str:
-    """The run body of the packaging step, found by name rather than by position."""
-    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    steps = workflow["jobs"]["windows"]["steps"]
-    named = [step for step in steps if step.get("name") == _PACKAGING_STEP]
-
-    assert len(named) == 1, f"expected one {_PACKAGING_STEP!r} step, found {len(named)}"
-    return named[0]["run"]
-
 
 def _compress_path() -> str:
-    """The path the packaging step zips.
+    """The path the release workflow zips.
 
-    Anchored to that step instead of scanning the whole file: a `Compress-Archive`
-    added anywhere else — even above the real one — must not be able to satisfy
-    this test, which is how it could pass while asserting nothing.
+    The workflow is read as text, not through a YAML parser: PyYAML is not a
+    declared dependency of this project (it only arrives transitively, via
+    ``uvicorn[standard]``), so importing it here would make the whole module
+    fail the day that transitive dependency moves.
+
+    Scanning the *whole* file for the single ``Compress-Archive`` is what keeps
+    the assertion honest: a second archive added anywhere else — even above the
+    real one, in another step, or in a comment — would make the count fail
+    instead of quietly satisfying this test while asserting nothing.
     """
-    matches = re.findall(r"Compress-Archive -Path (\S+)", _packaging_run())
+    matches = re.findall(
+        r"Compress-Archive -Path (\S+)", WORKFLOW.read_text(encoding="utf-8")
+    )
 
     assert len(matches) == 1, (
-        "expected exactly one Compress-Archive in the packaging step, "
+        "expected exactly one Compress-Archive in the release workflow, "
         f"found {len(matches)}"
     )
     return matches[0]

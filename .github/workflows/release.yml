@@ -141,10 +141,21 @@ jobs:
           uv run python scripts/render_release_notes.py docs/release-notes.md "$env:VERSION" "$env:NOTES"
           # Idempotent: a re-run for a tag whose release already exists refreshes
           # its assets and notes instead of failing, so a partial run can finish.
+          # A native command's non-zero exit code does not fail a pwsh step by
+          # itself, so the refresh checks each call: without that, a failed
+          # upload followed by a successful edit would leave fresh assets with
+          # stale notes -- or a failed edit would leave stale notes alone -- on a
+          # workflow that still reports success.
           gh release view "$env:TAG" *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload "$env:TAG" "$env:ZIP" "SHA256SUMS.txt" --clobber
+            if ($LASTEXITCODE -ne 0) {
+              throw "gh release upload exited $LASTEXITCODE"
+            }
             gh release edit "$env:TAG" --notes-file "$env:NOTES"
+            if ($LASTEXITCODE -ne 0) {
+              throw "gh release edit exited $LASTEXITCODE"
+            }
           } else {
             gh release create "$env:TAG" `
               "$env:ZIP" `

@@ -42,7 +42,7 @@ def _clear_cache():
 
 class TestLatestReleaseEndpoint:
     def test_no_release_means_no_notice(self, client, monkeypatch):
-        monkeypatch.setattr(releases_router, "latest_release", lambda: None)
+        monkeypatch.setattr(releases_router, "latest_release", lambda **_: None)
 
         response = client.get("/api/releases/latest")
 
@@ -56,7 +56,7 @@ class TestLatestReleaseEndpoint:
 
     def test_a_newer_release_is_announced(self, client, monkeypatch):
         info = ReleaseInfo(version="0.2.0", release_url=RELEASE_URL, sha256=DIGEST)
-        monkeypatch.setattr(releases_router, "latest_release", lambda: info)
+        monkeypatch.setattr(releases_router, "latest_release", lambda **_: info)
 
         response = client.get("/api/releases/latest")
 
@@ -70,19 +70,19 @@ class TestLatestReleaseEndpoint:
 
     def test_the_running_version_is_never_an_update(self, client, monkeypatch):
         info = ReleaseInfo(version=APP_VERSION, release_url=RELEASE_URL, sha256=None)
-        monkeypatch.setattr(releases_router, "latest_release", lambda: info)
+        monkeypatch.setattr(releases_router, "latest_release", lambda **_: info)
 
         assert client.get("/api/releases/latest").json()["update_available"] is False
 
     def test_an_older_release_is_not_an_update(self, client, monkeypatch):
         info = ReleaseInfo(version="0.0.1", release_url=RELEASE_URL, sha256=None)
-        monkeypatch.setattr(releases_router, "latest_release", lambda: info)
+        monkeypatch.setattr(releases_router, "latest_release", lambda **_: info)
 
         assert client.get("/api/releases/latest").json()["update_available"] is False
 
     def test_a_release_without_a_digest_still_answers(self, client, monkeypatch):
         info = ReleaseInfo(version="0.2.0", release_url=RELEASE_URL, sha256=None)
-        monkeypatch.setattr(releases_router, "latest_release", lambda: info)
+        monkeypatch.setattr(releases_router, "latest_release", lambda **_: info)
 
         body = client.get("/api/releases/latest").json()
 
@@ -122,3 +122,34 @@ class TestLatestReleaseEndpoint:
             "sha256": None,
             "update_available": True,
         }
+
+    def test_a_non_https_release_url_never_reaches_the_client(
+        self, client, monkeypatch
+    ):
+        """The service drops a non-https ``html_url``; the endpoint then answers
+        "no notice" instead of forwarding a link the banner would refuse."""
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json={
+                    "tag_name": "v9.9.9",
+                    "html_url": "http://github.com/example/releases/tag/v9.9.9",
+                    "assets": [],
+                },
+            )
+
+        monkeypatch.setattr(
+            releases_router,
+            "latest_release",
+            partial(
+                releases.latest_release,
+                transport=httpx.MockTransport(handler),
+                now=0.0,
+            ),
+        )
+
+        body = client.get("/api/releases/latest").json()
+
+        assert body["release_url"] is None
+        assert body["update_available"] is False
