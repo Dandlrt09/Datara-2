@@ -30,13 +30,13 @@ jobs:
       UV_PYTHON: "3.14"
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # Nothing in the repository pins Node: web/package.json declares no
       # `engines` field and there is no .nvmrc. Vite 6 requires
       # ^18 || ^20 || >=22, so the current LTS is pinned here deliberately.
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "20"
           cache: npm
@@ -49,7 +49,7 @@ jobs:
           npm run build
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
 
       - name: Sync the Python environment
         run: uv sync --all-extras
@@ -57,8 +57,14 @@ jobs:
       - name: Verify the tag against server.version
         id: release
         shell: pwsh
+        # The tag reaches the script through the environment, never through
+        # `${{ ... }}` spliced into the script text, so a tag name carrying shell
+        # metacharacters cannot become code the runner executes.
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "" }
+          $tag = if ($env:REF_TYPE -eq "tag") { $env:REF_NAME } else { "" }
           if (-not $tag) {
             # Dry run: derive the tag from the authority so a manual run can
             # exercise the whole build without pushing anything.
@@ -93,8 +99,10 @@ jobs:
       - name: Package the onedir output
         id: package
         shell: pwsh
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
         run: |
-          $zip = "datara-${{ steps.release.outputs.version }}-windows-x64.zip"
+          $zip = "datara-$env:VERSION-windows-x64.zip"
           # The wildcard stores the build's *contents* at the archive root, so
           # extracting into an empty folder leaves datara.exe next to _internal/,
           # which is what the documentation tells the user to expect. Without it,
@@ -118,14 +126,29 @@ jobs:
       - name: Publish the GitHub Release
         if: github.ref_type == 'tag'
         shell: pwsh
+        # Every value the script needs arrives through the environment, so no
+        # expression is spliced into the script text.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          ZIP: ${{ steps.package.outputs.zip }}
+          NOTES: ${{ runner.temp }}/release-notes.md
         run: |
           # docs/release-notes.md is a template: the published page has to show the
-          # real number, so X.Y.Z is substituted before the release is created.
-          (Get-Content docs/release-notes.md -Raw) -replace 'X\.Y\.Z', "${{ steps.release.outputs.version }}" | Set-Content -Encoding utf8NoBOM release-notes.md
-          gh release create "${{ steps.release.outputs.tag }}" `
-            "${{ steps.package.outputs.zip }}" `
-            "SHA256SUMS.txt" `
-            --title "${{ steps.release.outputs.tag }}" `
-            --notes-file release-notes.md
+          # real number, so it is rendered into $env:RUNNER_TEMP, never the
+          # repository root (where it would share its basename with the template).
+          uv run python scripts/render_release_notes.py docs/release-notes.md "$env:VERSION" "$env:NOTES"
+          # Idempotent: a re-run for a tag whose release already exists refreshes
+          # its assets and notes instead of failing, so a partial run can finish.
+          gh release view "$env:TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:TAG" "$env:ZIP" "SHA256SUMS.txt" --clobber
+            gh release edit "$env:TAG" --notes-file "$env:NOTES"
+          } else {
+            gh release create "$env:TAG" `
+              "$env:ZIP" `
+              "SHA256SUMS.txt" `
+              --title "$env:TAG" `
+              --notes-file "$env:NOTES"
+          }
