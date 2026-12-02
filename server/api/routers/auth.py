@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from core.errors import DuplicateError
 from server.api.deps import current_user, get_store
+from server.api.routers.files import remove_user_uploads
 from server.app_mode import get_mode
 from server.api.rate_limit import PersistentAttemptLimiter
 from server.services.auth_service import (
@@ -156,6 +157,17 @@ class LocalRescueKeyResponse(BaseModel):
     """
 
     rescue_key: str
+
+
+class LocalResetRequest(BaseModel):
+    """Body of ``POST /api/auth/local-profile/reset`` (S2/S3).
+
+    ``confirmation`` is the deliberate typed word from the warning (S2): the
+    route refuses anything but ``ELIMINAR``, so a stray or accidental call
+    cannot wipe the profile. It mirrors ``DeleteAccountRequest.confirmation``.
+    """
+
+    confirmation: str
 
 
 class VerifyEmailRequest(BaseModel):
@@ -1062,6 +1074,62 @@ async def rescue_local_profile(
     )
     response.headers["Set-Cookie"] = cookie
     return LocalRescueKeyResponse(rescue_key=new_rescue_key)
+
+
+@router.post("/local-profile/reset", status_code=204)
+async def reset_local_profile(
+    body: LocalResetRequest,
+    response: Response,
+    store: SqliteStore = Depends(get_store),
+):
+    """Delete the local account and its data, reopening first-run (S2, S3, S5).
+
+    The way out of the dead end (L1/L2): a locked profile whose password and
+    rescue key are both lost has no session to prove, so this route is
+    unauthenticated exactly like ``open`` and ``rescue``. The deliberate typed
+    confirmation is the safeguard (S2): anything but ``ELIMINAR`` answers 422
+    and leaves every row untouched. No backup is taken (S3) -- the warning is
+    the safeguard.
+
+    On success the local user row is deleted. Sessions, conversations,
+    messages, files and every other child row cascade through the ``users``
+    foreign key, and the upload bytes are removed best-effort, the same split
+    the deferred purge uses. Hosted (email) accounts are never touched (S3):
+    the delete is scoped to ``kind = 'local'``. The session cookie is cleared
+    and no local profile remains, so the next boot is first-run again.
+
+    This is NOT the email ``/account/delete``: that schedules a grace period
+    for a hosted account, while this is the immediate start-over of the single
+    local profile. Outside local mode the mode gate answers 403 before any
+    lookup.
+    """
+    if get_mode() != "local":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Local profile is only available in local mode",
+        )
+
+    if body.confirmation != "ELIMINAR":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Type ELIMINAR to confirm",
+        )
+
+    local = await store.get_local_user()
+    if local is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Local profile not found",
+        )
+
+    if await store.delete_local_user(local["id"]):
+        # The row (and its DB children) are gone first; the bytes are removed
+        # best-effort afterwards, exactly like ``purge_due_deletions`` does.
+        remove_user_uploads(local["id"])
+
+    response.headers["Set-Cookie"] = build_expire_cookie_header(secure=_cookie_secure())
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return None
 
 
 @router.post(

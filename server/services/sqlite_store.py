@@ -413,6 +413,24 @@ class SqliteStore:
         await self.conn.commit()
         return cursor.rowcount > 0
 
+    async def delete_local_user(self, user_id: int) -> bool:
+        """Delete the local profile row so first-run can create a new one (S3).
+
+        The immediate, deliberate counterpart of ``purge_due_user``: the
+        start-over action deletes NOW, so there is no grace deadline to check.
+        Scoped to ``kind = 'local'`` so a hosted account can never be removed
+        through this path (S3). Every child table cascades through the
+        ``users`` foreign key, exactly like the deferred purge; the caller
+        removes the upload bytes separately and best-effort. Returns True if
+        the local profile row was deleted.
+        """
+        cursor = await self.conn.execute(
+            "DELETE FROM users WHERE id = ? AND kind = 'local'",
+            (user_id,),
+        )
+        await self.conn.commit()
+        return cursor.rowcount > 0
+
     async def delete_all_auth_sessions(self, user_id: int) -> int:
         """Delete every auth session of a user (D3). Returns rows deleted."""
         cursor = await self.conn.execute(

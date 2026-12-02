@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { ApiError } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 import {
   LOCAL_PASSWORD_MIN_LENGTH,
   useLocalProfile,
@@ -9,6 +10,7 @@ import {
   useLocalProfileStatus,
   useMe,
 } from "../queries/useAuth";
+import { COPY } from "./setup/copy";
 
 /** The display-name limit the server enforces (D5); kept here so the
  * over-limit rejection reads as a sentence and not as a server string. */
@@ -73,6 +75,41 @@ function rescueErrorMessage(error: unknown): string {
   return "No se pudo usar la clave de rescate. Vuelve a intentarlo.";
 }
 
+/** Turn a failed start-over into the line the analyst reads (S2/S3). The
+ * confirmation button is disabled unless the word is exact, so a 422 here
+ * means the screen and the server disagree; the 404 is "there is nothing to
+ * start over". */
+function resetErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) {
+      return "Datara no está en modo local. Abre la app en modo local y vuelve a intentarlo.";
+    }
+    if (error.status === 422) return "Escribe ELIMINAR para confirmar.";
+    if (error.status === 404) {
+      return "Todavía no hay un perfil local en esta instalación.";
+    }
+  }
+  return "No se pudo eliminar la cuenta. Vuelve a intentarlo.";
+}
+
+/**
+ * Delete the local account and its data so first-run can create a new profile
+ * (S2/S3/S5). Wired to ``POST /api/auth/local-profile/reset``: the server
+ * removes the profile row and every child row, so clearing the cache drops the
+ * now-dead ``me`` entry and makes the local-profile probe answer "no profile"
+ * again.
+ */
+function useResetLocalProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { confirmation: string }) =>
+      api.post<undefined>("/api/auth/local-profile/reset", data),
+    onSuccess: () => {
+      qc.clear();
+    },
+  });
+}
+
 function Loading() {
   return <div>Loading...</div>;
 }
@@ -93,6 +130,7 @@ export default function FirstRunScreen() {
   const profile = useLocalProfile();
   const open = useLocalProfileOpen();
   const rescue = useLocalProfileRescue();
+  const reset = useResetLocalProfile();
   const [name, setName] = useState("");
   // The locked branch (T4/D4): the password form, its rescue path, and the new
   // key the rescue reveals once. The key lives only in this state, never in a
@@ -102,6 +140,12 @@ export default function FirstRunScreen() {
   const [rescueKeyInput, setRescueKeyInput] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newRescueKey, setNewRescueKey] = useState<string | null>(null);
+  // The start-over flow (S1/S2): the warning panel and the typed word. Nothing
+  // is removed until the word matches, and a deliberate start-over is latched
+  // so the D3 redirect cannot snatch the analyst back to /login (S5).
+  const [showReset, setShowReset] = useState(false);
+  const [resetConfirm, setResetConfirm] = useState("");
+  const [startedOver, setStartedOver] = useState(false);
   // The auto-open must fire once per mount, even if the mutation re-renders
   // the screen or StrictMode double-invokes the effect.
   const autoOpened = useRef(false);
@@ -137,8 +181,19 @@ export default function FirstRunScreen() {
     if (me.isLoading || me.data) return;
     if (!status.isSuccess || !status.data) return;
     if (status.data.exists || !status.data.hosted_accounts) return;
+    // A start-over in progress wins (S5): the analyst just deleted the local
+    // profile on purpose, so the creation form must stay reachable even though
+    // the database still holds email accounts.
+    if (startedOver) return;
     navigate("/login", { replace: true });
-  }, [me.isLoading, me.data, status.isSuccess, status.data, navigate]);
+  }, [
+    me.isLoading,
+    me.data,
+    status.isSuccess,
+    status.data,
+    startedOver,
+    navigate,
+  ]);
 
   // The one-time rescue key (T4/D4) outranks every other state: the rescue
   // already opened a session, but the key must be readable before we leave.
@@ -293,9 +348,89 @@ export default function FirstRunScreen() {
         )}
 
         <p style={{ color: "#888", fontSize: "0.9em", marginTop: 20 }}>
-          Si olvidas la contraseña y pierdes la clave de rescate, la única salida
-          es empezar de cero.
+          {COPY.FIRST_RUN.DEAD_END}
         </p>
+
+        {/* The real way out (S1): the copy above now names this button instead
+            of promising "empezar de cero" with no way to do it. It stays on
+            the locked branch, and it never removes anything by itself (S2). */}
+        {!showReset && (
+          <button
+            type="button"
+            onClick={() => setShowReset(true)}
+            style={{ marginTop: 12, background: "none", border: "none", padding: 0, color: "#0066cc", cursor: "pointer" }}
+          >
+            {COPY.FIRST_RUN.START_OVER_BUTTON}
+          </button>
+        )}
+
+        {showReset && (
+          <section
+            role="alertdialog"
+            aria-labelledby="local-reset-title"
+            style={{ marginTop: 16, borderTop: "1px solid #e0e0e0", paddingTop: 16 }}
+          >
+            <h2 id="local-reset-title">{COPY.FIRST_RUN.RESET_TITLE}</h2>
+            <p role="alert" style={{ color: "#b26a00" }}>
+              {COPY.FIRST_RUN.RESET_WARNING}
+            </p>
+            <div style={{ marginTop: 12, marginBottom: 16 }}>
+              <label
+                htmlFor="local-reset-confirm"
+                style={{ display: "block", marginBottom: 4 }}
+              >
+                {COPY.FIRST_RUN.RESET_CONFIRM_LABEL}
+              </label>
+              <input
+                id="local-reset-confirm"
+                value={resetConfirm}
+                onChange={(event) => setResetConfirm(event.target.value)}
+                placeholder={COPY.FIRST_RUN.RESET_CONFIRM_PLACEHOLDER}
+                style={{ width: "100%", padding: 8 }}
+              />
+            </div>
+            {reset.error != null && (
+              <p role="alert" style={{ color: "red" }}>
+                {resetErrorMessage(reset.error)}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setShowReset(false);
+                setResetConfirm("");
+              }}
+              style={{ padding: 10, marginRight: 8 }}
+            >
+              {COPY.FIRST_RUN.RESET_CANCEL}
+            </button>
+            <button
+              type="button"
+              disabled={
+                resetConfirm !== COPY.FIRST_RUN.RESET_CONFIRM_WORD ||
+                reset.isPending
+              }
+              onClick={() =>
+                reset.mutate(
+                  { confirmation: resetConfirm },
+                  {
+                    onSuccess: () => {
+                      setShowReset(false);
+                      setResetConfirm("");
+                      // Keep the creation form reachable on the way back (S5).
+                      setStartedOver(true);
+                    },
+                  },
+                )
+              }
+              style={{ padding: 10 }}
+            >
+              {reset.isPending
+                ? COPY.FIRST_RUN.RESET_PENDING
+                : COPY.FIRST_RUN.RESET_CONFIRM}
+            </button>
+          </section>
+        )}
       </div>
     );
   }
@@ -328,8 +463,10 @@ export default function FirstRunScreen() {
   }
 
   // While the redirect to /login is in flight, never flash the name form: this
-  // install offers the email login, not a new local profile (D3).
-  if (status.data?.hosted_accounts) return <Loading />;
+  // install offers the email login, not a new local profile (D3). A deliberate
+  // start-over is the exception (S5): the analyst asked for a new profile, so
+  // the creation form must stay reachable even when email accounts exist.
+  if (status.data?.hosted_accounts && !startedOver) return <Loading />;
 
   return (
     <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
