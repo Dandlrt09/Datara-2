@@ -905,3 +905,44 @@ class TestReselectSheet:
         # The profile JSON is byte-identical to before the failed switch.
         assert after_profile["schema_json"] == before_profile["schema_json"]
         assert json.loads(after_profile["schema_json"]) == {"columns": [{"name": "a"}]}
+
+
+class TestDeleteLocalUser:
+    """``delete_local_user`` is the immediate start-over delete (S3).
+
+    It is the deliberate counterpart of the grace-period purge: the local row
+    is deleted now, its children cascade, and a hosted account can never be
+    reached through this path.
+    """
+
+    async def test_deletes_the_local_row_and_cascades(self, store):
+        local = await store.create_local_user("Ana")
+        await store.conn.execute(
+            "INSERT INTO chat_sessions (id, user_id, title) VALUES (?, ?, ?)",
+            ("chat-1", local["id"], "Hola"),
+        )
+        await store.conn.execute(
+            "INSERT INTO messages (user_id, chat_session, role, content_text) "
+            "VALUES (?, ?, ?, ?)",
+            (local["id"], "chat-1", "user", "hola"),
+        )
+        await store.conn.commit()
+
+        assert await store.delete_local_user(local["id"]) is True
+        assert await store.get_local_user() is None
+        rows = await store.conn.execute_fetchall(
+            "SELECT (SELECT COUNT(*) FROM chat_sessions) AS chats, "
+            "(SELECT COUNT(*) FROM messages) AS messages"
+        )
+        assert rows[0]["chats"] == 0
+        assert rows[0]["messages"] == 0
+
+    async def test_never_deletes_a_hosted_account(self, store):
+        hosted = await store.create_user("ana@example.com", "hash")
+
+        assert await store.delete_local_user(hosted["id"]) is False
+        assert await store.get_user_by_id(hosted["id"]) is not None
+        assert await store.has_hosted_accounts() is True
+
+    async def test_missing_user_is_a_noop(self, store):
+        assert await store.delete_local_user(999) is False

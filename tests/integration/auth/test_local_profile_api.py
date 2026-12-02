@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import server.api.routers.files as files_router
 from core.errors import DuplicateError
 from server.api.routers.auth import router as auth_router
 from server.services.auth_service import MAX_DISPLAY_NAME_LENGTH
@@ -443,3 +444,193 @@ class TestLocalProfileStatus:
         assert resp.json()["detail"] == (
             "Local profile is only available in local mode"
         )
+
+
+class TestLocalProfileReset:
+    """``POST /api/auth/local-profile/reset`` (S2, S3, S5).
+
+    The deliberate way out of the dead end (L1/L2): the local profile and every
+    row that belongs to it are removed immediately, hosted (email) accounts are
+    untouched, and the database is left with no local profile so first-run can
+    create a new one. The typed word is the safeguard: a rejected or invalid
+    call changes nothing.
+    """
+
+    def _create(self, client, monkeypatch, name="Ana"):
+        monkeypatch.setenv("DATARA_MODE", "local")
+        resp = client.post("/api/auth/local-profile", json={"name": name})
+        assert resp.status_code == 201
+        return resp
+
+    def _seed_owned_data(self, store, user_id):
+        """Give the local profile a conversation and a message to cascade."""
+
+        async def _seed():
+            await store.conn.execute(
+                "INSERT INTO chat_sessions (id, user_id, title) VALUES (?, ?, ?)",
+                ("chat-1", user_id, "Hola"),
+            )
+            await store.conn.execute(
+                "INSERT INTO messages (user_id, chat_session, role, content_text) "
+                "VALUES (?, ?, ?, ?)",
+                (user_id, "chat-1", "user", "hola"),
+            )
+            await store.conn.commit()
+
+        asyncio.run(_seed())
+
+    def _child_counts(self, store):
+        async def _counts():
+            out = {}
+            for table in ("chat_sessions", "messages", "auth_sessions"):
+                rows = await store.conn.execute_fetchall(
+                    f"SELECT COUNT(*) AS n FROM {table}"
+                )
+                out[table] = rows[0]["n"]
+            return out
+
+        return asyncio.run(_counts())
+
+    def test_hosted_mode_refuses_and_changes_nothing(
+        self, client, store, monkeypatch
+    ):
+        created = self._create(client, monkeypatch)
+        local_id = created.json()["id"]
+        monkeypatch.setenv("DATARA_MODE", "hosted")
+
+        resp = client.post(
+            "/api/auth/local-profile/reset", json={"confirmation": "ELIMINAR"}
+        )
+
+        assert resp.status_code == 403
+        assert resp.json()["detail"] == (
+            "Local profile is only available in local mode"
+        )
+        assert asyncio.run(store.get_local_user())["id"] == local_id
+        assert _user_count(store) == 1
+
+    def test_wrong_confirmation_is_422_and_changes_nothing(
+        self, client, store, monkeypatch
+    ):
+        created = self._create(client, monkeypatch)
+        local_id = created.json()["id"]
+        cookie = created.headers["set-cookie"]
+        self._seed_owned_data(store, local_id)
+        before = self._child_counts(store)
+
+        resp = client.post(
+            "/api/auth/local-profile/reset", json={"confirmation": "eliminar"}
+        )
+
+        assert resp.status_code == 422
+        assert resp.json()["detail"] == "Type ELIMINAR to confirm"
+        assert _user_count(store) == 1
+        assert self._child_counts(store) == before
+        # The rejected call wrote no cookie and kept the caller's session alive.
+        assert resp.headers.get("set-cookie") is None
+        assert (
+            client.get("/api/auth/me", headers={"Cookie": cookie}).status_code
+            == 200
+        )
+
+    def test_missing_confirmation_is_rejected_and_changes_nothing(
+        self, client, store, monkeypatch
+    ):
+        created = self._create(client, monkeypatch)
+        local_id = created.json()["id"]
+
+        resp = client.post("/api/auth/local-profile/reset", json={})
+
+        assert resp.status_code == 422
+        assert _user_count(store) == 1
+        assert asyncio.run(store.get_local_user())["id"] == local_id
+
+    def test_no_local_profile_is_404(self, client, store, monkeypatch):
+        monkeypatch.setenv("DATARA_MODE", "local")
+        _register_hosted(client, monkeypatch)
+
+        resp = client.post(
+            "/api/auth/local-profile/reset", json={"confirmation": "ELIMINAR"}
+        )
+
+        assert resp.status_code == 404
+        assert resp.json()["detail"] == "Local profile not found"
+        # The hosted account that keeps a local profile from existing survives.
+        assert asyncio.run(store.has_hosted_accounts()) is True
+
+    def test_reset_deletes_the_profile_and_its_data(
+        self, client, store, monkeypatch
+    ):
+        created = self._create(client, monkeypatch)
+        local_id = created.json()["id"]
+        cookie = created.headers["set-cookie"]
+        self._seed_owned_data(store, local_id)
+
+        resp = client.post(
+            "/api/auth/local-profile/reset", json={"confirmation": "ELIMINAR"}
+        )
+
+        assert resp.status_code == 204
+        assert asyncio.run(store.get_local_user()) is None
+        assert asyncio.run(store.get_user_by_id(local_id)) is None
+        assert _user_count(store) == 0
+        # Every child row cascades with the profile (S3).
+        assert self._child_counts(store) == {
+            "chat_sessions": 0,
+            "messages": 0,
+            "auth_sessions": 0,
+        }
+
+        # The session cookie is cleared and the old session is dead (S5).
+        set_cookie = resp.headers.get("set-cookie", "")
+        assert "session_id=" in set_cookie
+        assert "Max-Age=0" in set_cookie
+        assert (
+            client.get("/api/auth/me", headers={"Cookie": cookie}).status_code
+            == 401
+        )
+
+        # First-run is open again: the probe reports no local profile.
+        status_resp = client.get("/api/auth/local-profile")
+        assert status_resp.json()["exists"] is False
+
+    def test_reset_removes_the_upload_bytes(
+        self, client, store, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(files_router, "UPLOADS_DIR", tmp_path / "uploads")
+        created = self._create(client, monkeypatch)
+        local_id = created.json()["id"]
+        uploads = files_router.UPLOADS_DIR / str(local_id) / "session-1"
+        uploads.mkdir(parents=True)
+        (uploads / "f.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+
+        resp = client.post(
+            "/api/auth/local-profile/reset", json={"confirmation": "ELIMINAR"}
+        )
+
+        assert resp.status_code == 204
+        assert not (files_router.UPLOADS_DIR / str(local_id)).exists()
+
+    def test_reset_keeps_hosted_accounts(self, client, store, monkeypatch):
+        _register_hosted(client, monkeypatch, email="ana@example.com")
+        monkeypatch.setenv("DATARA_MODE", "local")
+        created = client.post("/api/auth/local-profile", json={"name": "Ana"})
+        assert created.status_code == 201
+        local_id = created.json()["id"]
+
+        hosted = asyncio.run(store.get_user_by_email("ana@example.com"))
+        asyncio.run(store.create_auth_session(hosted["id"], "hosted-token"))
+
+        resp = client.post(
+            "/api/auth/local-profile/reset", json={"confirmation": "ELIMINAR"}
+        )
+
+        assert resp.status_code == 204
+        assert asyncio.run(store.get_user_by_id(local_id)) is None
+        # The hosted account and its own session survive untouched (S3).
+        assert asyncio.run(store.get_user_by_email("ana@example.com")) is not None
+        assert (
+            asyncio.run(store.get_auth_session_by_token_hash("hosted-token"))
+            is not None
+        )
+        assert asyncio.run(store.has_hosted_accounts()) is True
