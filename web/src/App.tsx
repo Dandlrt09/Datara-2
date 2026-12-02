@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useDataFolder } from "./queries/useDataFolder";
 import { emailFlowsEnabled, useAppConfig } from "./queries/useAppConfig";
 import { BootSplash } from "./components/BootSplash";
+import { DesktopCloseGuard } from "./components/DesktopCloseGuard";
 import { LazyRoute } from "./components/LazyRoute";
 
 // F7-advisories (T6): module-level loaders, so `LazyRoute` gets a stable `load`
@@ -142,6 +143,9 @@ export default function App() {
           any mode. It is decorative -- `aria-hidden`, no role, no focusable
           content -- and dismisses itself, so it never gates the app. */}
       <BootSplash />
+      {/* S2/S3: the desktop shell's close warning, mounted above the router so
+          it can appear over any screen. Inert in a browser tab. */}
+      <DesktopCloseGuard />
       <Suspense fallback={<Loading />}>
         <DataFolderGate>
           <Routes>

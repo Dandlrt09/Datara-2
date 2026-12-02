@@ -96,4 +96,22 @@ export const COPY = {
       "Si olvidas la contraseña y pierdes la clave de rescate, usa «Crear " +
       "nueva cuenta» para empezar de cero.",
   },
+
+  // Local lock guard (odd/tasks/local-lock-guard.md, S1/S2/S3). A profile with
+  // no lock has no logout semantics, so the Perfil screen refuses the sign-out
+  // and points at the lock section; closing the desktop window is caught by the
+  // shell, which shows the same truth in-app. The warning states what is really
+  // at stake (S3): the data is not deleted on close, it is simply unprotected.
+  PROFILE: {
+    NO_LOCK_LOGOUT_NOTICE:
+      "Sin contraseña, cerrar sesión no protege nada: volverías a entrar " +
+      "directo. Activa el bloqueo para proteger tu perfil.",
+    CLOSE_GUARD_TITLE: "Tu perfil no está protegido",
+    CLOSE_GUARD_BODY:
+      "Todavía no le pusiste una contraseña a tu perfil. Cualquiera que abra " +
+      "Datara en esta computadora puede entrar directo a tus datos. Lo que " +
+      "hiciste no se borra al cerrar; lo que falta es protegerlo.",
+    CLOSE_GUARD_CONFIRM: "Cerrar igual",
+    CLOSE_GUARD_CANCEL: "Poner una contraseña",
+  },
 } as const;

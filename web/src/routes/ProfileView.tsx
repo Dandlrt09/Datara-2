@@ -27,6 +27,8 @@ import {
 } from "../components/DeleteAccountDialog";
 import { NameDialog, NAME_UPDATED_NOTICE } from "../components/NameDialog";
 import { resolveDisplayName } from "../lib/displayName";
+import { LOCK_SECTION_ID } from "../lib/desktopBridge";
+import { COPY } from "./setup/copy";
 import { colors, typography } from "../design/tokens";
 
 // The mockup (Pantallas/settings/perfil.txt) is the structural reference; the
@@ -72,6 +74,18 @@ const sectionTitleStyle = {
   fontSize: "1.1em",
 } as const;
 
+// The S1 notice: a line of copy that is itself the link into the lock section.
+const noLockNoticeStyle = {
+  margin: "12px 0 0",
+  color: colors.textMuted,
+  fontSize: "0.9em",
+} as const;
+
+const noLockNoticeLinkStyle = {
+  color: colors.accent,
+  textDecoration: "underline",
+} as const;
+
 const inputStyle = {
   width: "100%",
   padding: 8,
@@ -102,7 +116,7 @@ function LocalLockSection() {
   // analyst has copied it (nothing here persists it).
   if (rescueKey !== null) {
     return (
-      <section style={cardStyle}>
+      <section id={LOCK_SECTION_ID} style={cardStyle}>
         <h2 style={sectionTitleStyle}>Guarda tu clave de rescate</h2>
         <p style={{ ...rowSublabelStyle, marginTop: 0 }}>
           Esta clave se muestra una sola vez. Si olvidas la contraseña, es la
@@ -145,7 +159,7 @@ function LocalLockSection() {
 
   if (status.data?.locked) {
     return (
-      <section style={cardStyle}>
+      <section id={LOCK_SECTION_ID} style={cardStyle}>
         <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
         <p style={{ margin: 0 }}>Tu perfil está bloqueado con una contraseña.</p>
         <p style={{ ...rowSublabelStyle, marginBottom: 0 }}>
@@ -179,7 +193,7 @@ function LocalLockSection() {
   };
 
   return (
-    <section style={cardStyle}>
+    <section id={LOCK_SECTION_ID} style={cardStyle}>
       <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
       <p style={{ ...rowSublabelStyle, marginTop: 0 }}>
         Protege tu perfil con una contraseña. Cada vez que abras Datara en este
@@ -269,6 +283,92 @@ function ChangePasswordRow({ onChange }: { onChange: () => void }) {
         Cambiar
       </button>
     </div>
+  );
+}
+
+/**
+ * The Sesión card (S1).
+ *
+ * A local profile without a lock has no logout semantics: signing out deletes
+ * the session and `/first-run` opens the profile straight back, so the control
+ * is refused and the notice points at the lock section. The status query is
+ * local-only, so the card is split the way `AppShell`'s lock step is: a hosted
+ * account never asks for the local profile.
+ */
+function LogoutCard({
+  onLogout,
+  isPending,
+}: {
+  onLogout: () => void;
+  isPending: boolean;
+}) {
+  const config = useAppConfig();
+  if (config.data?.mode === "local") {
+    return <LocalLogoutCard onLogout={onLogout} isPending={isPending} />;
+  }
+  return <LogoutRow onLogout={onLogout} isPending={isPending} />;
+}
+
+function LocalLogoutCard({
+  onLogout,
+  isPending,
+}: {
+  onLogout: () => void;
+  isPending: boolean;
+}) {
+  const status = useLocalProfileStatus();
+  // Only an EXPLICIT "no lock" refuses the logout: while the status is still
+  // unknown the button keeps working, so a slow read never blocks sign-out.
+  const noLock = status.data?.locked === false;
+  return (
+    <LogoutRow
+      onLogout={onLogout}
+      isPending={isPending}
+      disabled={noLock}
+      notice={noLock ? COPY.PROFILE.NO_LOCK_LOGOUT_NOTICE : null}
+    />
+  );
+}
+
+function LogoutRow({
+  onLogout,
+  isPending,
+  disabled = false,
+  notice = null,
+}: {
+  onLogout: () => void;
+  isPending: boolean;
+  disabled?: boolean;
+  notice?: string | null;
+}) {
+  const blocked = disabled || isPending;
+  return (
+    <section style={cardStyle}>
+      <div style={rowStyle}>
+        <div>
+          <span style={rowLabelStyle}>Sesión</span>
+          <span style={rowSublabelStyle}>Cierra la sesión en este navegador.</span>
+        </div>
+        <button
+          type="button"
+          onClick={onLogout}
+          disabled={blocked}
+          style={{
+            ...secondaryButtonStyle,
+            cursor: blocked ? "not-allowed" : "pointer",
+          }}
+        >
+          Cerrar sesión
+        </button>
+      </div>
+      {notice && (
+        <p role="status" style={noLockNoticeStyle}>
+          <a href={`#${LOCK_SECTION_ID}`} style={noLockNoticeLinkStyle}>
+            {notice}
+          </a>
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -476,23 +576,7 @@ export default function ProfileView() {
       {/* The local lock exists only where there is no email (F1 / T4, D4). */}
       {config.data?.mode === "local" && <LocalLockSection />}
 
-      <section style={{ ...cardStyle, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-        <div>
-          <span style={rowLabelStyle}>Sesión</span>
-          <span style={rowSublabelStyle}>Cierra la sesión en este navegador.</span>
-        </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={logout.isPending}
-          style={{
-            ...secondaryButtonStyle,
-            cursor: logout.isPending ? "not-allowed" : "pointer",
-          }}
-        >
-          Cerrar sesión
-        </button>
-      </section>
+      <LogoutCard onLogout={handleLogout} isPending={logout.isPending} />
 
       <ActiveSessionsCard />
       <ActivityLogCard />

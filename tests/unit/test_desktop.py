@@ -8,6 +8,8 @@ the only honest way to check it is to watch the port afterwards.
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import socket
 import subprocess
@@ -15,6 +17,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -259,3 +262,169 @@ class TestServerOnlyMode:
 
         assert desktop.main([desktop.SERVE_ONLY_FLAG]) == 0
         assert calls == []
+
+
+class _FakeClosingEvent:
+    """Stand-in for ``pywebview``'s event: ``+=`` subscribes a handler."""
+
+    def __init__(self) -> None:
+        self.handlers: list = []
+
+    def __iadd__(self, handler):
+        self.handlers.append(handler)
+        return self
+
+
+class _FakeWindow:
+    """The slice of a ``pywebview`` window the guard touches."""
+
+    def __init__(self, *, warn_rendered: bool = True) -> None:
+        self.events = SimpleNamespace(closing=_FakeClosingEvent())
+        self.destroyed = False
+        self.evaluated: list[str] = []
+        self.js_api = None
+        self._warn_rendered = warn_rendered
+
+    def evaluate_js(self, expression: str) -> bool:
+        self.evaluated.append(expression)
+        return self._warn_rendered
+
+    def destroy(self) -> None:
+        self.destroyed = True
+
+
+class _FakeWebviewModule:
+    """A ``webview`` module that never opens a real window."""
+
+    def __init__(self, window: _FakeWindow) -> None:
+        self._window = window
+        self.created: dict = {}
+        self.started = False
+
+    def create_window(self, title: str, url: str, **kwargs):
+        self.created = {"title": title, "url": url, **kwargs}
+        self._window.js_api = kwargs.get("js_api")
+        return self._window
+
+    def start(self) -> None:
+        self.started = True
+
+
+class TestCloseGuardDecision:
+    """The passwordless-close rule, without pywebview installed (S2/S3).
+
+    ``webview`` is a desktop extra, not part of the project venv, so the rule
+    lives in a plain object with an injected ``is_locked`` reader. What is
+    pinned: an unprotected, unconfirmed close is cancelled and the warning is
+    asked for; a locked profile and a confirmed close both go through.
+    """
+
+    def _guard(self, *, locked: bool, warn_rendered: bool = True):
+        window = _FakeWindow(warn_rendered=warn_rendered)
+        guard = desktop.CloseGuard(is_locked=lambda: locked)
+        guard.attach(window)
+        return guard, window
+
+    def test_a_passwordless_profile_cancels_the_close_and_asks_for_the_warning(self):
+        guard, window = self._guard(locked=False)
+
+        assert guard.on_closing() is False
+        assert window.destroyed is False
+        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+
+    def test_a_locked_profile_closes_without_a_warning(self):
+        guard, window = self._guard(locked=True)
+
+        assert guard.on_closing() is True
+        assert window.evaluated == []
+
+    def test_a_confirmed_close_is_allowed_and_destroys_the_window(self):
+        guard, window = self._guard(locked=False)
+        assert guard.on_closing() is False
+
+        guard.confirm_close()
+
+        assert window.destroyed is True
+        assert guard.on_closing() is True
+
+    def test_a_warning_that_renders_nothing_does_not_trap_the_analyst(self):
+        # The app was still booting: evaluate_js answered falsy, so nothing is
+        # on screen to click and the close must go through.
+        guard, _window = self._guard(locked=False, warn_rendered=False)
+
+        assert guard.on_closing() is True
+
+    def test_a_window_that_raises_while_warning_does_not_trap_the_analyst(self):
+        window = _FakeWindow()
+
+        def explode(_expression: str) -> bool:
+            raise RuntimeError("window is gone")
+
+        window.evaluate_js = explode  # type: ignore[method-assign]
+        guard = desktop.CloseGuard(is_locked=lambda: False)
+        guard.attach(window)
+
+        assert guard.on_closing() is True
+
+
+class TestProfileIsLockedProbe:
+    """The loopback question the synchronous ``closing`` handler asks."""
+
+    def test_reports_the_lock_state_the_endpoint_answers(self, monkeypatch):
+        def fake_urlopen(url: str, timeout: float | None = None):
+            assert url.endswith("/api/auth/local-profile")
+
+            class _Response:
+                def __enter__(self):
+                    return io.BytesIO(json.dumps({"locked": False}).encode())
+
+                def __exit__(self, *exc):
+                    return False
+
+            return _Response()
+
+        monkeypatch.setattr(desktop.urllib.request, "urlopen", fake_urlopen)
+
+        assert desktop._profile_is_locked("http://127.0.0.1:8000") is False
+
+    def test_a_probe_that_cannot_reach_the_server_reads_as_locked(self):
+        # Fail open: a guard that could not confirm the profile is passwordless
+        # must never trap the analyst in a window they cannot close.
+        sock = desktop.bind_loopback_socket()
+        port = sock.getsockname()[1]
+        sock.close()
+
+        assert desktop._profile_is_locked(f"http://127.0.0.1:{port}") is True
+
+
+class TestWebviewWindowWiring:
+    """The adapter pywebview sees: capture the window, attach ``closing``, expose js_api."""
+
+    def test_captures_the_window_and_subscribes_the_closing_handler(self, monkeypatch):
+        window = _FakeWindow()
+        webview = _FakeWebviewModule(window)
+        monkeypatch.setitem(sys.modules, "webview", webview)
+        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: False)
+
+        desktop._open_webview_window("http://127.0.0.1:8000")
+
+        assert webview.started is True
+        assert webview.created["url"] == "http://127.0.0.1:8000"
+        assert len(window.events.closing.handlers) == 1
+        # The passwordless profile: the handler cancels the close and warns.
+        assert window.events.closing.handlers[0]() is False
+        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+        # The frontend's "Cerrar igual" comes back through the exposed js_api.
+        window.js_api.confirm_close()
+        assert window.destroyed is True
+
+    def test_a_locked_profile_lets_the_window_close(self, monkeypatch):
+        window = _FakeWindow()
+        webview = _FakeWebviewModule(window)
+        monkeypatch.setitem(sys.modules, "webview", webview)
+        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+
+        desktop._open_webview_window("http://127.0.0.1:8000")
+
+        assert window.events.closing.handlers[0]() is True
+        assert window.evaluated == []
