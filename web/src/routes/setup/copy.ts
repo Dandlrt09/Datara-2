@@ -70,4 +70,30 @@ export const COPY = {
   KEYLESS_ENDPOINT_LABEL: "Endpoint que usará Datara:",
   KEYLESS_SERVER_HINT: (label: string) =>
     `Asegúrate de tener «${label}» corriendo en tu máquina.`,
+
+  // Local-account start-over (odd/tasks/local-account-start-over.md, S1/S2/S5).
+  // The way out of a locked profile whose password and rescue key are both
+  // lost: the entry button is labelled exactly "Crear nueva cuenta" (S1), and
+  // the warning states, before anything is removed, exactly what goes and that
+  // it cannot be undone (S2). The rescue/start-over path stays reachable even
+  // when the database also holds email accounts (S5).
+  FIRST_RUN: {
+    START_OVER_BUTTON: "Crear nueva cuenta",
+    RESET_TITLE: "Crear una cuenta nueva",
+    RESET_WARNING:
+      "Se eliminará tu cuenta local y todo lo que tenga que ver con ella: las " +
+      "sesiones, las conversaciones y los archivos que subiste. Esta acción no " +
+      "se puede deshacer. Las cuentas con correo no se ven afectadas.",
+    RESET_CONFIRM_LABEL: "Escribe ELIMINAR para confirmar",
+    RESET_CONFIRM_PLACEHOLDER: "ELIMINAR",
+    RESET_CONFIRM_WORD: "ELIMINAR",
+    RESET_CANCEL: "Cancelar",
+    RESET_CONFIRM: "Eliminar y crear cuenta nueva",
+    RESET_PENDING: "Eliminando...",
+    // The old dead-end sentence promised "empezar de cero" with no way to do
+    // it; it now names the button that actually does it (S5).
+    DEAD_END:
+      "Si olvidas la contraseña y pierdes la clave de rescate, usa «Crear " +
+      "nueva cuenta» para empezar de cero.",
+  },
 } as const;

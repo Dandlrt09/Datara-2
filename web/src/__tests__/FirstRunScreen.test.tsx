@@ -312,3 +312,162 @@ describe("FirstRunScreen (F1 / T2c)", () => {
     );
   });
 });
+
+describe("FirstRunScreen start-over (S1 / S2 / S5)", () => {
+  /** The warning panel is only reachable from the locked branch. */
+  function renderLocked() {
+    net.exists = true;
+    net.locked = true;
+    return renderWithProviders(<FirstRunScreen />);
+  }
+
+  async function openStartOver() {
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Crear nueva cuenta" }),
+    );
+  }
+
+  function typeConfirmation(value: string) {
+    fireEvent.change(screen.getByLabelText(/Escribe ELIMINAR/i), {
+      target: { value },
+    });
+  }
+
+  it("offers the start-over button on the locked branch (S1)", async () => {
+    renderLocked();
+
+    expect(
+      await screen.findByRole("button", { name: "Crear nueva cuenta" }),
+    ).toBeTruthy();
+    // The old copy promised "empezar de cero" with no button; it must not lie.
+    expect(screen.queryByText(/la única salida/i)).toBeNull();
+  });
+
+  it("shows the warning and the typed confirmation before removing anything (S2)", async () => {
+    renderLocked();
+    await openStartOver();
+
+    expect(
+      screen.getByRole("heading", { name: "Crear una cuenta nueva" }),
+    ).toBeTruthy();
+    expect(screen.getByText(/no se puede deshacer/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Las cuentas con correo no se ven afectadas/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(/Escribe ELIMINAR/i),
+    ).toBeTruthy();
+    const confirm = screen.getByRole("button", {
+      name: "Eliminar y crear cuenta nueva",
+    }) as HTMLButtonElement;
+    // Nothing in the first click may remove anything: only the word arms it.
+    expect(confirm.disabled).toBe(true);
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("arms the confirmation only with the exact word (S2)", async () => {
+    renderLocked();
+    await openStartOver();
+    const confirm = () =>
+      screen.getByRole("button", {
+        name: "Eliminar y crear cuenta nueva",
+      }) as HTMLButtonElement;
+
+    typeConfirmation("eliminar");
+    expect(confirm().disabled).toBe(true);
+
+    typeConfirmation("ELIMINAR");
+    expect(confirm().disabled).toBe(false);
+  });
+
+  it("cancels the start-over without removing anything (S2)", async () => {
+    renderLocked();
+    await openStartOver();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(
+      screen.queryByRole("heading", { name: "Crear una cuenta nueva" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Crear nueva cuenta" }),
+    ).toBeTruthy();
+    expect(postMock).not.toHaveBeenCalled();
+  });
+
+  it("wipes the local account and lands on the creation form (S3)", async () => {
+    postMock.mockImplementation((url: string) => {
+      if (url === "/api/auth/local-profile/reset") {
+        net.exists = false;
+        net.locked = false;
+        net.user = null;
+        return Promise.resolve(undefined);
+      }
+      return Promise.resolve({
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: null,
+      });
+    });
+
+    renderLocked();
+    await openStartOver();
+    typeConfirmation("ELIMINAR");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Eliminar y crear cuenta nueva" }),
+    );
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith("/api/auth/local-profile/reset", {
+        confirmation: "ELIMINAR",
+      }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Crea tu perfil" }),
+    ).toBeTruthy();
+  });
+
+  it("keeps the locked rescue path reachable when a hosted account exists (S5)", async () => {
+    net.hosted = true;
+    renderLocked();
+
+    expect(
+      await screen.findByRole("heading", { name: "Abre tu perfil" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Crear nueva cuenta" }),
+    ).toBeTruthy();
+    expect(navigateMock).not.toHaveBeenCalledWith("/login", { replace: true });
+  });
+
+  it("keeps the creation form after a start-over when a hosted account exists (S5)", async () => {
+    net.hosted = true;
+    postMock.mockImplementation((url: string) => {
+      if (url === "/api/auth/local-profile/reset") {
+        net.exists = false;
+        net.locked = false;
+        net.user = null;
+        return Promise.resolve(undefined);
+      }
+      return Promise.resolve({
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: null,
+      });
+    });
+
+    renderLocked();
+    await openStartOver();
+    typeConfirmation("ELIMINAR");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Eliminar y crear cuenta nueva" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Crea tu perfil" }),
+    ).toBeTruthy();
+    expect(navigateMock).not.toHaveBeenCalledWith("/login", { replace: true });
+  });
+});
