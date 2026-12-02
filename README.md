@@ -61,6 +61,14 @@ in-app notice with the new version, a link and, when it can read it, the digest.
 That check is an outbound call to `api.github.com` from your machine; the
 application never downloads, installs or runs anything by itself.
 
+## Privacy
+
+Datara is local-first: your data and your profile stay on your machine, and the
+only outbound calls are to the LLM provider you configure and a fail-soft update
+check against GitHub. What is sent, what is never sent, and the per-session and
+per-file privacy levels are documented in the
+[privacy policy](docs/privacy.md).
+
 ## License
 
 Datara is open source under the [MIT License](LICENSE).
