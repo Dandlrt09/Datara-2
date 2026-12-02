@@ -16,12 +16,14 @@ pandas and FastAPI only when it needs them (which is: pandas yes, FastAPI no).
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import socket
 import sys
 import threading
 import time
+import urllib.request
 from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
@@ -42,6 +44,18 @@ HOST = "127.0.0.1"
 STARTUP_TIMEOUT_SECONDS = 15.0
 SHUTDOWN_TIMEOUT_SECONDS = 10.0
 _POLL_SECONDS = 0.05
+
+# The JS global the frontend publishes (`web/src/lib/desktopBridge.ts`). The
+# expression is truthy only when the warning actually rendered; the guard reads
+# that and lets the close through when nothing is on screen to answer it, so a
+# boot-time race can never trap the analyst (S2/S3).
+CLOSE_GUARD_WARN_EXPRESSION = (
+    "window.__dataraCloseGuardWarn && window.__dataraCloseGuardWarn()"
+)
+
+# How long the synchronous `closing` handler may wait on its own loopback server
+# before giving up and letting the window close.
+CLOSE_GUARD_PROBE_TIMEOUT_SECONDS = 5.0
 
 
 def bind_loopback_socket(host: str = HOST) -> socket.socket:
@@ -84,16 +98,113 @@ def publish_app_url(url: str) -> str:
     return url
 
 
+def _profile_is_locked(base_url: str) -> bool:
+    """Ask the running server whether the local profile has a password (S2/S3).
+
+    pywebview's ``closing`` event is synchronous, so the async store is not
+    reachable from it. The app already answers this exact question over
+    loopback (``GET /api/auth/local-profile``, unauthenticated on purpose), so
+    the guard reuses that answer instead of reading the database a second time.
+
+    Any failure reads as "locked": a guard that could not confirm the profile
+    is passwordless must never trap the analyst in a window they cannot close.
+    """
+    endpoint = base_url.rstrip("/") + "/api/auth/local-profile"
+    try:
+        with urllib.request.urlopen(
+            endpoint, timeout=CLOSE_GUARD_PROBE_TIMEOUT_SECONDS
+        ) as response:
+            payload = json.load(response)
+    except Exception:
+        logger.warning(
+            "Could not read the local profile lock; allowing the close",
+            exc_info=True,
+        )
+        return True
+    return bool(payload.get("locked"))
+
+
+class CloseGuard:
+    """Cancel a window close while the profile has no password (S2/S3).
+
+    The rule lives in a plain object with an injected ``is_locked`` reader:
+    ``webview`` is a desktop extra, not a test dependency, so the decision has
+    to be exercisable with no GUI toolkit installed. pywebview keeps the window
+    open when a ``closing`` handler returns False, so the guard asks the frontend
+    for the warning (its own S2 copy, through the app's ``ConfirmDialog``) and
+    only lets the close through once the analyst confirmed it.
+    """
+
+    def __init__(self, *, is_locked: Callable[[], bool]) -> None:
+        self._is_locked = is_locked
+        self._confirmed = False
+        self._window: object | None = None
+
+    def attach(self, window: object) -> None:
+        """Bind the window the guard warns in and destroys."""
+        self._window = window
+
+    def on_closing(self) -> bool:
+        """``closing`` handler: True lets the window close, False cancels it."""
+        if self._is_locked() or self._confirmed:
+            return True
+        return not self._warn_frontend()
+
+    def confirm_close(self) -> None:
+        """The frontend's "Cerrar igual", exposed over ``js_api`` (S2)."""
+        self._confirmed = True
+        self._destroy_window()
+
+    def _warn_frontend(self) -> bool:
+        """Ask the page to render the warning; False when it could not."""
+        window = self._window
+        evaluate = getattr(window, "evaluate_js", None)
+        if not callable(evaluate):
+            return False
+        try:
+            return bool(evaluate(CLOSE_GUARD_WARN_EXPRESSION))
+        except Exception:
+            logger.warning("Could not show the close warning", exc_info=True)
+            return False
+
+    def _destroy_window(self) -> None:
+        window = self._window
+        destroy = getattr(window, "destroy", None)
+        if callable(destroy):
+            destroy()
+
+
+class _CloseGuardJsApi:
+    """The ``js_api`` surface pywebview exposes to the page.
+
+    Kept to the single method the frontend calls, so the window object's
+    internals are not spill-able into the page.
+    """
+
+    def __init__(self, guard: CloseGuard) -> None:
+        self._guard = guard
+
+    def confirm_close(self) -> None:
+        self._guard.confirm_close()
+
+
 def _open_webview_window(url: str) -> None:
     """Show the app in its own window and block until the user closes it.
 
     ``webview`` is imported here rather than at module level so that the sandbox
     child never drags a GUI toolkit (or its system libraries) into a headless
-    subprocess.
+    subprocess. The returned window is captured so the guard can subscribe to
+    its ``closing`` event (S2/S3): a passwordless profile is asked before the
+    window is allowed to disappear, and the analyst answers in the app itself.
     """
     import webview
 
-    webview.create_window("Datara", url, width=1280, height=860)
+    guard = CloseGuard(is_locked=lambda: _profile_is_locked(url))
+    window = webview.create_window(
+        "Datara", url, width=1280, height=860, js_api=_CloseGuardJsApi(guard)
+    )
+    guard.attach(window)
+    window.events.closing += guard.on_closing
     webview.start()
 
 
