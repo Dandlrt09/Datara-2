@@ -8,4 +8,4 @@ for npm — are checked against this constant by ``tests/unit/test_version.py``.
 
 from __future__ import annotations
 
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.2"
