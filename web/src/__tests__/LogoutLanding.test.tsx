@@ -119,6 +119,19 @@ function unlockedStatus() {
   };
 }
 
+function lockedStatus() {
+  return {
+    data: {
+      exists: true,
+      hosted_accounts: false,
+      locked: true,
+      lock_step_pending: false,
+    },
+    isLoading: false,
+    error: null,
+  };
+}
+
 describe("ProfileView logout landing (F1 / T1)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -129,6 +142,9 @@ describe("ProfileView logout landing (F1 / T1)", () => {
   it("lands on the local landing in local mode", async () => {
     configMock.mockReturnValue(localConfig());
     useMeMock.mockReturnValue(localUser());
+    // S1: a passwordless profile refuses the logout, so the landing only has a
+    // subject once the lock is on -- which is exactly the case exercised here.
+    statusMock.mockReturnValue(lockedStatus());
 
     renderWithProviders(<ProfileView />);
     fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
