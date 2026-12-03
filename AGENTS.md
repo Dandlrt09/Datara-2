@@ -48,6 +48,11 @@ set -a && source .env && set +a       # the server does NOT load .env itself
 ```
 
 **Gotchas**
+- CI runs both suites on every branch push and pull request
+  (`.github/workflows/tests.yml`), and the `Release` workflow waits on them, so a red
+  suite cannot publish a release. The suites are still run by hand before pushing; CI is
+  what catches the day that discipline slips. Note that the backend suite needs a built
+  frontend (`web/dist`, git-ignored), which is why the CI backend job builds it first.
 - The LLM provider key lives in `.env` at the repo root — NOT in the app's SQLite DB (`~/.datara/datara.db`, or the per-OS data directory on a fresh install; that DB holds app data: users, sessions, messages, files, profiles).
 - On WSL, starting uvicorn from `/mnt/c` takes ~10-15s (imports are slow); a curl right after launch may return 000 — wait and retry.
 - Graceful uvicorn shutdown hangs on browser keep-alive connections; `kill -9` when needed.

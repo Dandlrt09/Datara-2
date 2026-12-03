@@ -20,8 +20,21 @@ permissions:
   contents: write
 
 jobs:
+  # The suites run before anything is built: a tagged commit whose suite was never
+  # run cannot publish, which is the hole T8 named. Same definition as the branch
+  # and pull request runs, so the two can never disagree — see tests.yml.
+  tests:
+    name: Tests
+    # The called workflow only reads the repository. The release declares
+    # `contents: write` for its own use, and a called workflow inherits the
+    # caller's token, so the gate is narrowed explicitly back to read-only.
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
   windows:
     name: Windows distributable
+    needs: [tests]
     runs-on: windows-latest
     env:
       # Pin the interpreter the artifact is built with: `requires-python` is open
