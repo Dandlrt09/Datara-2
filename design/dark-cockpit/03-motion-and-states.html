@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dark Cockpit — movimiento y estados</title>
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF; --soft:#afc6ff;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --bglass:rgba(255,255,255,.10); --glass:rgba(22,24,29,.75);
+    --ok:#3FB68B; --warn:#D9A03F; --err:#E5625E; --errtext:#ffb4ab;
+    --errsurf:rgba(229,98,94,.10);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .board{width:1440px;height:900px;display:flex;flex-direction:column;overflow:hidden}
+
+  .topbar{flex:none;height:56px;display:flex;align-items:center;gap:24px;padding:0 24px;border-bottom:1px solid var(--grid)}
+  .topbar h1{margin:0;font-size:16px;font-weight:500;letter-spacing:-.01em}
+  .topbar-note{margin:0 0 0 auto;max-width:780px;font-size:12px;line-height:16px;color:var(--dim);text-align:right}
+  .eyebrow{margin:0;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+
+  .canvas{flex:1;min-height:0;display:flex;gap:24px;padding:16px 24px;overflow:hidden}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0}
+  .col-a{flex:none;width:856px}
+  .col-b{flex:1;min-width:0}
+  .card{background:var(--surf);border:1px solid var(--bsub);border-radius:10px;padding:16px;flex:1 0 auto}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:12px}
+  .hint{margin:0;max-width:560px;font-size:11px;line-height:15px;color:var(--dim);text-align:right}
+  .sub{margin:0 0 6px;font-size:11px;line-height:16px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .sub.gap{margin-top:8px}
+  .mono{font-family:var(--mono);font-size:12px}
+
+  /* ---------- controls ---------- */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid transparent;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;line-height:16px;cursor:pointer;transition:background-color 120ms cubic-bezier(.2,0,0,1),border-color 120ms cubic-bezier(.2,0,0,1),color 120ms cubic-bezier(.2,0,0,1),box-shadow 120ms cubic-bezier(.2,0,0,1),transform 120ms cubic-bezier(.2,0,0,1)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-ghost{background:transparent;color:var(--dim)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-ghost:hover{color:var(--ink)}
+  /* hover and press lighten the one accent with the border-subtle white at 8%:
+     no second blue, no new hex, no filter (only transform and opacity are animated) */
+  .btn-primary.is-hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .btn-secondary.is-hover{border-color:var(--bhover)}
+  .btn-ghost.is-hover{color:var(--ink)}
+  .btn.is-pressed{transform:scale(.97)}
+  .btn-primary.is-pressed{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .is-focus{outline:2px solid var(--ring);outline-offset:2px}
+  .btn-secondary.is-focus,.btn-ghost.is-focus{border-color:var(--accent)}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+
+  .field{display:block;width:100%;background:var(--surf);border:1px solid var(--bsub);border-radius:8px;padding:6px 9px;font-family:var(--sans);font-size:13px;line-height:16px;color:var(--ink)}
+  .field::placeholder{color:var(--dim)}
+  .field.is-focus{border-color:var(--accent)}
+  .field.is-error{border-color:var(--err)}
+  .field.is-disabled{border-color:var(--grid);color:var(--faint);cursor:not-allowed}
+  .err-msg{margin:0;font-size:11px;line-height:13px;color:var(--errtext)}
+
+  .nav-item{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;font-size:14px;line-height:18px;color:var(--dim);text-decoration:none;transition:color 120ms cubic-bezier(.2,0,0,1),background-color 120ms cubic-bezier(.2,0,0,1)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .nav-item.is-hover{background:var(--raised);color:var(--ink)}
+  .nav-item.is-current{background:var(--accsub);color:var(--accent);font-weight:500}
+  .nav-item.is-focus{color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}
+
+  /* ---------- state matrix ---------- */
+  .mx{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:2px;margin:0}
+  .mx th{width:96px;text-align:left;vertical-align:top;padding:7px 8px 0 0;font-size:13px;line-height:17px;font-weight:400;color:var(--dim)}
+  .mx td{vertical-align:top;padding:0}
+  .cell{display:flex;flex-direction:column;gap:5px;background:var(--sunken);border-radius:8px;padding:4px 8px}
+  .cell .btn{cursor:default;align-self:flex-start}
+  .tag{font-family:var(--mono);font-size:11px;line-height:14px;color:var(--dim)}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .mini{width:100%;border:1px solid var(--bsub);border-radius:8px;overflow:hidden}
+  .mini-row{display:flex;justify-content:space-between;gap:8px;padding:3px 8px;border-bottom:1px solid var(--grid);font-size:11px;line-height:16px;color:var(--dim)}
+  .mini-row:last-child{border-bottom:0}
+  .mini-row.is-hover{background:var(--raised);color:var(--ink)}
+  .mini-row .num{font-family:var(--mono);font-size:11px}
+  .mini-card{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surf);border:1px solid var(--bsub);border-radius:10px;padding:8px 10px;transition:background-color 120ms cubic-bezier(.2,0,0,1),border-color 120ms cubic-bezier(.2,0,0,1)}
+  .mini-card.is-hover{background:var(--raised);border-color:var(--bhover)}
+  .mini-card .mono{font-size:11px;color:var(--dim)}
+
+  /* ---------- pills, error card, empty state ---------- */
+  .pills{display:flex;flex-wrap:wrap;gap:6px}
+  .pill{display:inline-block;font-family:var(--mono);font-size:11px;line-height:16px;padding:1px 7px;border-radius:4px;border:1px solid var(--bsub);color:var(--dim)}
+  .pill.ok{color:var(--ok)}
+  .pill.warn{color:var(--warn)}
+  .pill.err{color:var(--errtext)}
+  .errcard{margin-top:10px;display:flex;align-items:center;gap:10px;background:var(--errsurf);border:1px solid var(--bsub);border-left:2px solid var(--err);border-radius:8px;padding:8px 10px}
+  .errcard-title{margin:0;font-size:13px;line-height:17px;font-weight:500;color:var(--errtext)}
+  .errcard-body{margin:2px 0 0;font-size:11px;line-height:14px;color:var(--dim)}
+  .errcard .btn{margin-left:auto;flex:none}
+  .empty{border:1px dashed var(--bhover);border-radius:10px;padding:16px;text-align:center}
+  .empty svg{width:28px;height:28px;color:var(--dim)}
+  .empty-title{margin:6px 0 0;font-size:14px;line-height:20px;font-weight:500}
+  .empty-body{margin:4px 0 12px;font-size:12px;line-height:17px;color:var(--dim)}
+
+  /* ---------- live and loading ---------- */
+  .thinking{display:inline-flex;gap:5px;align-items:center}
+  .thinking i{width:6px;height:6px;border-radius:9999px;background:var(--accent);animation:pulse 1200ms cubic-bezier(.2,0,0,1) infinite}
+  .thinking i:nth-child(2){animation-delay:120ms}
+  .thinking i:nth-child(3){animation-delay:240ms}
+  @keyframes pulse{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+  .row-live{display:flex;align-items:center;gap:10px;margin:0;font-size:12px;line-height:17px;color:var(--dim)}
+  .skel{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .skel-line{position:relative;display:block;height:14px;border-radius:4px;background:var(--raised);overflow:hidden}
+  .skel-line::after{content:"";position:absolute;inset:0;background:var(--grid);transform:translateX(-100%);animation:sweep 1400ms cubic-bezier(.2,0,0,1) infinite}
+  @keyframes sweep{to{transform:translateX(100%)}}
+  .metric{margin:0;font-family:var(--mono);font-size:11px;line-height:16px;color:var(--dim)}
+  .toast{display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid var(--bglass);border-radius:12px;padding:8px 12px;font-size:12px;line-height:16px;color:var(--dim);animation:toast-in 280ms cubic-bezier(0,0,0.2,1) 120ms both}
+  .toast strong{display:block;color:var(--ink);font-weight:500}
+  .toast-dot{flex:none;width:8px;height:8px;border-radius:9999px;background:var(--ok)}
+  .toast-act{margin-left:auto;flex:none}
+  @keyframes toast-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+  /* ---------- motion legend and demos ---------- */
+  .legend{margin:0}
+  .tok{display:flex;gap:10px}
+  .tok dt{flex:none;width:86px;font-size:11px;line-height:16px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .tok dd{margin:0;font-family:var(--mono);font-size:11px;line-height:16px;color:var(--soft)}
+  .demos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  .demo{margin:0;background:var(--sunken);border:1px solid var(--bsub);border-radius:8px;padding:6px 10px}
+  .demo figcaption{font-size:11px;line-height:15px;color:var(--dim)}
+  .demo figcaption strong{color:var(--ink);font-weight:500}
+  .stagger{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+  .stagger li{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:11px;line-height:16px;color:var(--ink);animation:rise 180ms cubic-bezier(0,0,0.2,1) both}
+  .stagger li:nth-child(2){animation-delay:60ms}
+  .stagger li:nth-child(3){animation-delay:120ms}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .bars{display:flex;align-items:flex-end;gap:12px;height:60px;margin-top:10px}
+  .bars i{flex:1;background:var(--accent);opacity:.85;border-radius:4px 4px 0 0;transform-origin:bottom;animation:grow 420ms cubic-bezier(0,0,0.2,1) both}
+  .bars i:nth-child(2){animation-delay:60ms}
+  .bars i:nth-child(3){animation-delay:120ms}
+  @keyframes grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  .demo-live{display:flex;align-items:center;gap:10px;margin:18px 0 0;font-family:var(--mono);font-size:11px;line-height:16px;color:var(--dim)}
+  .rm{margin:10px 0 0;font-size:12px;line-height:17px;color:var(--dim)}
+  code{font-family:var(--mono);font-size:11px;background:var(--sunken);border:1px solid var(--bsub);border-radius:4px;padding:1px 5px;color:var(--soft)}
+  .rules{margin:0;font-size:13px;line-height:19px;color:var(--ink)}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+  }
+</style>
+</head>
+<body>
+<div class="board">
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">Movimiento y estados</p>
+      <h1>Contrato de interacción</h1>
+    </div>
+    <p class="topbar-note">Board 3 de 3: el contrato que heredan las superficies de chat y de datos de los boards 01 y 02.</p>
+  </header>
+
+  <main class="canvas">
+    <div class="col col-a">
+      <section class="card" aria-labelledby="h-estados">
+        <div class="card-head">
+          <h2 class="eyebrow" id="h-estados">Matriz de estados</h2>
+          <p class="hint">Cada celda nombra su estado. El foco de teclado dibuja el borde de acento y suma un anillo de 2px al 25% (rgba(46,125,255,.25)); el anillo no reemplaza al borde del control.</p>
+        </div>
+
+        <p class="sub">Controles</p>
+        <table class="mx" aria-label="Estados de botones e ítem de navegación">
+          <tbody>
+            <tr>
+              <th scope="row">Botón primario</th>
+              <td><div class="cell"><span class="btn btn-primary">Analizar</span><span class="tag">en reposo</span></div></td>
+              <td><div class="cell"><span class="btn btn-primary is-hover">Analizar</span><span class="tag">hover</span></div></td>
+              <td><div class="cell"><span class="btn btn-primary is-pressed">Analizar</span><span class="tag">presionado</span></div></td>
+              <td><div class="cell"><span class="btn btn-primary is-focus">Analizar</span><span class="tag">foco de teclado</span></div></td>
+            </tr>
+            <tr>
+              <th scope="row">Botón secundario</th>
+              <td><div class="cell"><span class="btn btn-secondary">Copiar</span><span class="tag">en reposo</span></div></td>
+              <td><div class="cell"><span class="btn btn-secondary is-hover">Copiar</span><span class="tag">hover</span></div></td>
+              <td><div class="cell"><span class="btn btn-secondary is-pressed">Copiar</span><span class="tag">presionado</span></div></td>
+              <td><div class="cell"><span class="btn btn-secondary is-focus">Copiar</span><span class="tag">foco de teclado</span></div></td>
+            </tr>
+            <tr>
+              <th scope="row">Ítem de navegación</th>
+              <td><div class="cell"><span class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg>Chat</span><span class="tag">en reposo</span></div></td>
+              <td><div class="cell"><span class="nav-item is-hover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg>Historial</span><span class="tag">hover</span></div></td>
+              <td><div class="cell"><span class="nav-item is-current"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</span><span class="tag">página actual</span></div></td>
+              <td><div class="cell"><span class="nav-item is-focus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</span><span class="tag">foco de teclado</span></div></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p class="sub gap">Campos</p>
+        <table class="mx" aria-label="Estados del campo de texto">
+          <tbody>
+            <tr>
+              <th scope="row">Campo de texto</th>
+              <td><div class="cell"><input class="field" type="text" value="Ventas 2026" readonly tabindex="-1"><span class="tag">en reposo</span></div></td>
+              <td><div class="cell"><input class="field is-focus" type="text" value="Ventas 2026" readonly tabindex="-1"><span class="tag">en foco</span></div></td>
+              <td><div class="cell"><input class="field is-error" type="text" placeholder="Elige un nombre" readonly tabindex="-1"><span class="err-msg">El nombre no puede estar vacío.</span><span class="tag">con error</span></div></td>
+              <td><div class="cell"><input class="field is-disabled" type="text" value="Ventas 2025" disabled><span class="tag">deshabilitado</span></div></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p class="sub gap">Contenedores</p>
+        <div class="duo">
+          <div class="cell"><div class="mini-card is-hover"><span class="eyebrow">ventas_2026.csv</span><span class="mono">48.210 filas</span></div><span class="tag">tarjeta · hover</span></div>
+          <div class="cell"><div class="mini"><div class="mini-row"><span>Centro</span><span class="num">1.284.930,55</span></div><div class="mini-row is-hover"><span>Litoral</span><span class="num">908.117,00</span></div></div><span class="tag">fila de tabla · hover</span></div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-mov">
+        <div class="card-head">
+          <h2 class="eyebrow" id="h-mov">Leyenda de movimiento</h2>
+          <p class="hint">Duración, easing y recorrido tal como viven hoy en design/system.md. Todo se anima con CSS: sin runtime de animación, por el presupuesto de 50 KB del chunk de entrada.</p>
+        </div>
+
+        <dl class="legend">
+          <div class="tok"><dt>Duraciones</dt><dd>instant 0ms · fast 120ms · base 180ms · slow 280ms · slower 420ms</dd></div>
+          <div class="tok"><dt>Easings</dt><dd>standard cubic-bezier(0.2,0,0,1) · decelerate cubic-bezier(0,0,0.2,1) · accelerate cubic-bezier(0.4,0,1,1) · overshoot cubic-bezier(0.34,1.2,0.64,1)</dd></div>
+          <div class="tok"><dt>Recorrido</dt><dd>shift-sm 4px · shift-md 8px · shift-lg 16px</dd></div>
+        </dl>
+
+        <div class="demos">
+          <figure class="demo">
+            <figcaption><strong>Entrada escalonada</strong> · 180ms base, 60ms de desfase, viaja 8px (shift-md)</figcaption>
+            <ul class="stagger">
+              <li><span>ventas_2026.csv</span><span class="pill ok">listo</span></li>
+              <li><span>clientes.xlsx</span><span class="pill ok">listo</span></li>
+              <li><span>stock_deposito.csv</span><span class="pill warn">parcial</span></li>
+            </ul>
+          </figure>
+
+          <figure class="demo">
+            <figcaption><strong>Revelado de gráfico</strong> · 420ms slower con decelerate, una sola vez</figcaption>
+            <div class="bars" role="img" aria-label="Importe por región: Centro 1.284.930,55; Litoral 908.117,00; Patagonia 412.550,20">
+              <i style="height:96%"></i><i style="height:64%"></i><i style="height:30%"></i>
+            </div>
+          </figure>
+
+          <figure class="demo">
+            <figcaption><strong>Pulso en vivo</strong> · 1200ms con ease standard, solo mientras hay una tarea en curso</figcaption>
+            <p class="demo-live"><span class="thinking" aria-hidden="true"><i></i><i></i><i></i></span> Analizando…</p>
+          </figure>
+        </div>
+
+        <p class="rm">Con <code>prefers-reduced-motion: reduce</code> las tres demos colapsan a su estado final: duración 0ms y recorrido 0, sin destellos ni desplazamientos.</p>
+      </section>
+    </div>
+
+    <div class="col col-b">
+      <section class="card" aria-labelledby="h-status">
+        <div class="card-head">
+          <h2 class="eyebrow" id="h-status">Vocabulario de estado</h2>
+        </div>
+        <div class="duo">
+          <div>
+            <p class="sub">Pills de estado</p>
+            <div class="pills">
+              <span class="pill ok">listo</span>
+              <span class="pill warn">parcial</span>
+              <span class="pill err">sin encabezados</span>
+            </div>
+            <div class="errcard">
+              <div>
+                <p class="errcard-title">No pudimos leer precios_2025.csv</p>
+                <p class="errcard-body">La primera fila está vacía. Elige el archivo otra vez.</p>
+              </div>
+              <button class="btn btn-ghost" type="button">Reintentar</button>
+            </div>
+          </div>
+          <div>
+            <p class="sub">Estado vacío</p>
+            <div class="empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 11v5"/><path d="M9.5 13.5 12 11l2.5 2.5"/></svg>
+              <p class="empty-title">Todavía no hay archivos</p>
+              <p class="empty-body">Sube un CSV o XLSX para empezar. La primera fila se usa como encabezados.</p>
+              <button class="btn btn-secondary" type="button">Elegir archivo</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-live">
+        <div class="card-head">
+          <h2 class="eyebrow" id="h-live">En vivo y en carga</h2>
+        </div>
+        <p class="row-live"><span class="thinking" role="status" aria-label="Analizando ventas_2026.csv"><i></i><i></i><i></i></span> Analizando <span class="mono">ventas_2026.csv</span></p>
+        <div class="skel" aria-hidden="true">
+          <span class="skel-line" style="width:62%"></span>
+          <span class="skel-line" style="width:94%"></span>
+        </div>
+        <p class="metric">≈ 1,8 s · 1.842 tokens · US$ 0,0041</p>
+        <div class="toast">
+          <span class="toast-dot" aria-hidden="true"></span>
+          <span aria-live="polite"><strong>df_ventas actualizado</strong> 3 filas · 2 columnas. Puedes verlo en el chat.</span>
+          <button class="btn btn-ghost toast-act" type="button">Ver</button>
+        </div>
+        <p class="hint" style="max-width:none;margin-top:10px;text-align:left">El glass solo se permite en toasts, modales y el indicador de streaming; nunca sobre tablas, gráficos ni contenido del chat.</p>
+      </section>
+
+      <section class="card" aria-labelledby="h-reglas">
+        <div class="card-head">
+          <h2 class="eyebrow" id="h-reglas">Reglas de movimiento</h2>
+        </div>
+        <p class="rules">El movimiento explica un cambio de estado: nunca decora una superficie en reposo y nunca vuelve a repetirse cuando no hay nada en curso. El contenido entra desacelerando y sale acelerando, así que se asienta en su lugar en vez de aparecer de golpe. En cada región se mueve una sola cosa a la vez: el indicador de streaming pulsa, no se desplaza. Solo se animan <code>transform</code> y <code>opacity</code>, nunca <code>width</code>, <code>height</code>, <code>top</code> ni <code>left</code>. Y los datos no se animan por espectáculo: un gráfico se revela una vez, una tabla entra escalonada y después el panel queda quieto.</p>
+        <p class="rm">El indicador de streaming es el único elemento que sigue latiendo mientras hay una tarea en curso; cuando la tarea termina, el pulso se apaga y la superficie queda quieta.</p>
+      </section>
+    </div>
+  </main>
+</div>
+</body>
+</html>

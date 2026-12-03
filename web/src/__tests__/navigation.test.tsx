@@ -97,6 +97,21 @@ describe("Navigation smoke (R-TestWall-3)", () => {
     expect(await screen.findByTestId("archives-view")).toBeTruthy();
   });
 
+  // Dark Cockpit shell (repintado T1.5): the design asks for exactly one
+  // active nav item, painted accent-on-accent-tint by the `[aria-current]`
+  // rule in global.css. This pins the state that rule keys off, which is the
+  // only part of it a DOM test can see.
+  it("marks exactly one sidebar item as the current page", () => {
+    renderWithProviders(<AppShell />, { route: "/app/files", path: "/app/*" });
+
+    const current = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+
+    expect(current).toHaveLength(1);
+    expect(current[0].textContent).toBe("Files");
+  });
+
   it("renders Profile view at /app/profile", async () => {
     renderWithProviders(<AppShell />, { route: "/app/profile", path: "/app/*" });
     expect(screen.getByText("Datara")).toBeTruthy();

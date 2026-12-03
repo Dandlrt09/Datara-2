@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dark Cockpit — archivos y análisis</title>
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF; --soft:#afc6ff;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B; --warn:#D9A03F; --err:#E5625E;
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;height:900px}
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px;transition:color 120ms cubic-bezier(.2,0,0,1),background-color 120ms cubic-bezier(.2,0,0,1)}
+  .nav-item:hover{background:var(--raised);color:var(--ink)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600}
+  .user-name{font-size:13px;font-weight:500}
+  .user-meta{font-size:12px;color:var(--dim)}
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .topbar{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--grid)}
+  .topbar h1{margin:0;font-size:16px;font-weight:500;letter-spacing:-.01em}
+  .eyebrow{font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .canvas{flex:1;overflow:hidden;padding:24px;display:flex;flex-direction:column;gap:16px}
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 16px;font:inherit;cursor:pointer;transition:background-color 120ms cubic-bezier(.2,0,0,1),border-color 120ms cubic-bezier(.2,0,0,1)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-primary:hover{background:#3f89ff}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .card{background:var(--surf);border:1px solid var(--bsub);border-radius:10px;padding:20px}
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border-bottom:1px solid var(--bsub)}
+  th.num,td.num{text-align:right;font-family:var(--mono);font-size:13px}
+  td{padding:8px 12px;border-bottom:1px solid var(--grid);font-size:13px}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:var(--raised)}
+  .mono{font-family:var(--mono);font-size:13px}
+  .pill{display:inline-block;font-family:var(--mono);font-size:12px;padding:2px 8px;border-radius:4px;border:1px solid var(--bsub);color:var(--dim)}
+  .pill.ok{color:var(--ok);border-color:rgba(63,182,139,.35)}
+  .pill.warn{color:var(--warn);border-color:rgba(217,160,63,.35)}
+  .pill.err{color:var(--err);border-color:rgba(229,98,94,.35)}
+  .drop{border:1px dashed var(--bhover);border-radius:10px;padding:22px;text-align:center;color:var(--dim)}
+  .drop strong{display:block;color:var(--ink);font-weight:500;margin-bottom:4px}
+  .drop .btn{margin-top:12px}
+  .chart{display:block;width:100%;height:190px}
+  .axis{font-family:var(--mono);font-size:11px;fill:var(--dim)}
+  .stat{display:flex;flex-direction:column;gap:2px}
+  .stat .v{font-family:var(--mono);font-size:20px;font-weight:500}
+  .stat .k{font-size:12px;color:var(--dim)}
+  .stats{display:flex;gap:36px}
+  .note{position:fixed;right:16px;bottom:16px;max-width:330px;background:rgba(22,24,29,.75);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--dim)}
+  .note strong{color:var(--ink);font-weight:500}
+  .rise{animation:rise 280ms cubic-bezier(0,0,.2,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .draw{stroke-dasharray:1200;stroke-dashoffset:1200;animation:draw 420ms cubic-bezier(0,0,.2,1) 120ms both}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item" href="#chat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg>
+      Chat
+    </a>
+    <a class="nav-item active" href="#archivos" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+      Archivos
+    </a>
+    <a class="nav-item" href="#historial">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg>
+      Historial
+    </a>
+    <a class="nav-item" href="#ajustes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>
+      Ajustes
+    </a>
+    <a class="user" href="#perfil">
+      <span class="avatar" aria-hidden="true">D</span>
+      <span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span>
+    </a>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">Datos</div>
+        <h1>Archivos</h1>
+      </div>
+      <button class="btn btn-primary" type="button">Subir archivo</button>
+    </header>
+
+    <div class="canvas">
+      <div class="row2">
+        <section class="card rise">
+          <div class="card-head">
+            <span class="eyebrow">Cargados (4)</span>
+            <span class="pill">CSV · XLSX</span>
+          </div>
+          <table>
+            <thead><tr><th>Archivo</th><th class="num">Filas</th><th>Estado</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">ventas_2026.csv</td><td class="num">48.210</td><td><span class="pill ok">listo</span></td></tr>
+              <tr><td class="mono">clientes.xlsx</td><td class="num">9.130</td><td><span class="pill ok">listo</span></td></tr>
+              <tr><td class="mono">stock_deposito.csv</td><td class="num">1.204</td><td><span class="pill warn">parcial</span></td></tr>
+              <tr><td class="mono">precios_2025.csv</td><td class="num">702</td><td><span class="pill err">sin encabezados</span></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card rise" style="animation-delay:60ms">
+          <div class="card-head"><span class="eyebrow">Subir un archivo</span></div>
+          <div class="drop">
+            <strong>Arrastrá un CSV o XLSX</strong>
+            La primera fila se usa como encabezados. Hasta 50 MB.
+            <button class="btn btn-secondary" type="button">Elegir archivo</button>
+          </div>
+          <div class="stats" style="margin-top:18px">
+            <div class="stat"><span class="v">4</span><span class="k">archivos</span></div>
+            <div class="stat"><span class="v">59.246</span><span class="k">filas</span></div>
+            <div class="stat"><span class="v">18,4 MB</span><span class="k">en disco</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="card rise" style="animation-delay:120ms">
+        <div class="card-head">
+          <span class="eyebrow">Análisis — ventas_2026.csv</span>
+          <span class="pill ok">actualizado hace 4 min</span>
+        </div>
+        <svg class="chart" viewBox="0 0 1080 190" role="img" aria-label="Evolución trimestral del importe: 1,02M, 1,11M, 1,24M, 1,28M">
+          <g stroke="rgba(255,255,255,.06)" stroke-width="1">
+            <line x1="60" y1="20" x2="1050" y2="20"/>
+            <line x1="60" y1="62" x2="1050" y2="62"/>
+            <line x1="60" y1="104" x2="1050" y2="104"/>
+            <line x1="60" y1="146" x2="1050" y2="146"/>
+          </g>
+          <g class="axis">
+            <text x="60" y="180">T1</text>
+            <text x="332" y="180">T2</text>
+            <text x="604" y="180">T3</text>
+            <text x="900" y="180">T4</text>
+            <text x="8" y="24">1,3M</text>
+            <text x="8" y="150">0,9M</text>
+          </g>
+          <polyline class="draw" points="60,120 332,104 604,74 1000,62" fill="none" stroke="#2E7DFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <g fill="#2E7DFF">
+            <circle cx="60" cy="120" r="3.5"/><circle cx="332" cy="104" r="3.5"/><circle cx="604" cy="74" r="3.5"/><circle cx="1000" cy="62" r="3.5"/>
+          </g>
+        </svg>
+        <table style="margin-top:8px">
+          <thead><tr><th>Trimestre</th><th class="num">Importe</th><th class="num">Unidades</th><th class="num">Var.</th></tr></thead>
+          <tbody>
+            <tr><td>T1</td><td class="num">1.020.400,00</td><td class="num">14.220</td><td class="num">+2,3%</td></tr>
+            <tr><td>T2</td><td class="num">1.114.900,10</td><td class="num">15.010</td><td class="num">+9,3%</td></tr>
+            <tr><td>T3</td><td class="num">1.240.780,50</td><td class="num">17.004</td><td class="num">+11,3%</td></tr>
+            <tr><td>T4</td><td class="num">1.284.930,55</td><td class="num">18.220</td><td class="num">+3,6%</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+</div>
+
+<aside class="note">
+  <strong>Board 2 de 3 — archivos y análisis.</strong> Dirección para T3 y T4: grilla de 4px, tarjetas de
+  superficie con borde al 8%, tabla de ancho completo con numerales mono alineados a la derecha y sin rayas
+  cebra. El gráfico entra una sola vez (dibujo de la línea) y después queda quieto.
+</aside>
+</body>
+</html>

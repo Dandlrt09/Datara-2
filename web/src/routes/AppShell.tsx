@@ -11,6 +11,7 @@ import {
   Route,
   useNavigate,
   Link,
+  NavLink,
   Navigate,
   useLocation,
 } from "react-router-dom";
@@ -48,6 +49,49 @@ const loadProfileView = () => import("./ProfileView");
 
 function Loading() {
   return <div>Loading...</div>;
+}
+
+/**
+ * Nav glyphs, drawn inline so the shell ships no icon dependency and no extra
+ * request. Dark Cockpit asks for 20px stroke icons "always with labels": the
+ * label carries the meaning, so the glyph is hidden from assistive tech.
+ */
+type NavIconName = "chat" | "files" | "archives" | "settings";
+
+const NAV_ICON_PATHS: Record<NavIconName, ReactNode> = {
+  chat: <path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z" />,
+  files: <path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />,
+  archives: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5V12l3.5 2" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 8h3M11 8h9M4 16h9M17 16h3" />
+      <circle cx="9" cy="8" r="2" />
+      <circle cx="15" cy="16" r="2" />
+    </>
+  ),
+};
+
+function NavIcon({ name }: { name: NavIconName }) {
+  return (
+    <svg
+      className="d-nav-ico"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {NAV_ICON_PATHS[name]}
+    </svg>
+  );
 }
 
 function NotFound() {
@@ -423,95 +467,49 @@ function AppShellContent({ user }: { user: User }) {
 
   return (
     <>
-      <div style={{ display: "flex", height: "100vh" }}>
+      <div className="d-shell">
         {/* Sidebar. Every nav entry below carries its own `data-tour` anchor
-            for the guided tour (F4/T4); they are inert markup, not behaviour. */}
-        <nav
-          data-tour="sidebar"
-          style={{
-            width: 220,
-            background: "#f8f9fa",
-            padding: 16,
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <h2 style={{ margin: "0 0 16px" }}>Datara</h2>
-          <Link to="/app/chat" data-tour="nav-chat" style={{ marginBottom: 8 }}>
+            for the guided tour (F4/T4); they are inert markup, not behaviour.
+
+            Styling moved to the `.d-shell-nav` / `.d-nav-*` classes of
+            web/src/styles/global.css: the shell is where a hover state and a
+            current-page state are needed, and inline styles carry no
+            pseudo-class. Geometry stays inline where it belongs to a single
+            element. */}
+        <nav data-tour="sidebar" className="d-shell-nav">
+          <h2 className="d-brand">Datara</h2>
+          <NavLink to="/app/chat" data-tour="nav-chat" className="d-nav-item">
+            <NavIcon name="chat" />
             Chat
-          </Link>
-          <Link to="/app/files" data-tour="nav-files" style={{ marginBottom: 8 }}>
+          </NavLink>
+          <NavLink to="/app/files" data-tour="nav-files" className="d-nav-item">
+            <NavIcon name="files" />
             Files
-          </Link>
-          <Link
+          </NavLink>
+          <NavLink
             to="/app/archives"
             data-tour="nav-archives"
-            style={{ marginBottom: 8 }}
+            className="d-nav-item"
           >
+            <NavIcon name="archives" />
             Archives
-          </Link>
-          <Link
+          </NavLink>
+          <NavLink
             to="/app/settings"
             data-tour="nav-settings"
-            style={{ marginBottom: 8 }}
+            className="d-nav-item"
           >
+            <NavIcon name="settings" />
             Settings
-          </Link>
-          <div style={{ marginTop: "auto" }}>
-            <Link
-              to="/app/profile"
-              data-tour="nav-profile"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: 4,
-                borderRadius: 8,
-                textDecoration: "none",
-                color: "inherit",
-              }}
-            >
-              <span
-                aria-hidden="true"
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: "50%",
-                  background: "#e9ecef",
-                  color: "#333",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 600,
-                  flexShrink: 0,
-                }}
-              >
+          </NavLink>
+          <div className="d-nav-spacer">
+            <Link to="/app/profile" data-tour="nav-profile" className="d-user">
+              <span aria-hidden="true" className="d-avatar">
                 {displayName.charAt(0).toUpperCase()}
               </span>
-              <span
-                style={{ display: "flex", flexDirection: "column", minWidth: 0 }}
-              >
-                <span
-                  style={{
-                    fontSize: "0.9em",
-                    fontWeight: 500,
-                    color: "#333",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {displayName}
-                </span>
-                <span
-                  style={{
-                    fontSize: "0.8em",
-                    color: "#666",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
+              <span className="d-user-lines">
+                <span className="d-user-name">{displayName}</span>
+                <span className="d-user-meta">
                   {user.email || "Perfil local"}
                 </span>
               </span>
@@ -520,7 +518,7 @@ function AppShellContent({ user }: { user: User }) {
         </nav>
 
         {/* Main content */}
-        <main style={{ flex: 1, overflow: "auto", padding: 24 }}>
+        <main className="d-shell-main">
           <PreferencesProvider>
             <Suspense fallback={<Loading />}>
               <Routes>
