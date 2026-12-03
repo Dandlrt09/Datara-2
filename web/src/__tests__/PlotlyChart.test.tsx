@@ -107,6 +107,27 @@ describe("PlotlyChart PNG download", () => {
   });
 });
 
+describe("PlotlyChart expand affordance", () => {
+  it("renders only Descargar PNG when no expand handler is passed", async () => {
+    render(<PlotlyChart plotlyJson={FIGURE} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["Descargar PNG"]);
+    expect(screen.queryByText("Expandir")).toBeNull();
+  });
+
+  it("renders Expandir and calls onExpand when provided", async () => {
+    const onExpand = vi.fn();
+    render(<PlotlyChart plotlyJson={FIGURE} onExpand={onExpand} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const expand = screen.getByRole("button", {
+      name: "Expandir el gráfico a todo el ancho",
+    });
+    fireEvent.click(expand);
+    expect(onExpand).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("PlotlyChart container refit", () => {
   interface Observed {
     callback: ResizeObserverCallback;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import ChatMessage from "../components/ChatMessage";
 
 const EXACT_CODE = "df = load()\nprint(df.head())";
@@ -31,11 +31,49 @@ describe("ChatMessage code block", () => {
     );
     expect(screen.getByText("Python")).toBeTruthy();
     expect(screen.getByText("Copiar")).toBeTruthy();
-    // The <code> element carries the exact code verbatim (no ** parsing,
-    // no trimming) — it is what the sandbox actually executed.
+    // The panel starts collapsed (S9): expand first, then the <code> element
+    // carries the exact code verbatim (no ** parsing, no trimming) — it is
+    // what the sandbox actually executed.
+    fireEvent.click(screen.getByRole("button", { name: "Ver código" }));
     const codeEl = screen.getByText(/print\(df\.head\(\)\)/);
     expect(codeEl.tagName).toBe("CODE");
     expect(codeEl.textContent).toBe(EXACT_CODE);
+  });
+
+  it("starts with the code panel collapsed and toggles it with a real button", () => {
+    render(
+      <ChatMessage role="assistant" content="respuesta" code={EXACT_CODE} />,
+    );
+    const toggle = screen.getByRole("button", { name: "Ver código" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const panel = document.getElementById(
+      toggle.getAttribute("aria-controls")!,
+    ) as HTMLPreElement;
+    expect(panel.tagName).toBe("PRE");
+    expect(panel.hidden).toBe(true);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.textContent).toBe("Ocultar código");
+    expect(panel.hidden).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toBe("Ver código");
+    expect(panel.hidden).toBe(true);
+  });
+
+  it("Escape does nothing to the collapsed code block", () => {
+    render(
+      <ChatMessage role="assistant" content="respuesta" code={EXACT_CODE} />,
+    );
+    const toggle = screen.getByRole("button", { name: "Ver código" });
+    fireEvent.keyDown(toggle, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    const panel = document.getElementById(
+      toggle.getAttribute("aria-controls")!,
+    ) as HTMLPreElement;
+    expect(panel.hidden).toBe(true);
   });
 
   it("does not render the code block for user messages", () => {
@@ -95,6 +133,81 @@ describe("ChatMessage code block", () => {
       vi.advanceTimersByTime(2000);
     });
     expect(screen.getByText("Copiar")).toBeTruthy();
+  });
+});
+
+describe("ChatMessage artifact expand dialog", () => {
+  const TABLE_ARTIFACTS = [
+    {
+      kind: "table",
+      name: "df_ventas",
+      payload: { columns: ["region"], rows: [["Centro"]] },
+    },
+  ];
+
+  it("opens a labelled modal from Expandir, moves focus in, and Escape returns it", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        content="respuesta"
+        artifacts={TABLE_ARTIFACTS}
+      />,
+    );
+    const trigger = screen.getByRole("button", {
+      name: "Expandir la tabla a todo el ancho",
+    });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    const titleId = dialog.getAttribute("aria-labelledby")!;
+    expect(document.getElementById(titleId)?.textContent).toBe("df_ventas");
+    // Focus moved into the panel on open.
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Escape returns focus to the Expandir button that opened it.
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("Cerrar closes the dialog and returns focus to the trigger", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        content="respuesta"
+        artifacts={TABLE_ARTIFACTS}
+      />,
+    );
+    const trigger = screen.getByRole("button", {
+      name: "Expandir la tabla a todo el ancho",
+    });
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("keeps the real Descargar action inside the dialog", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        content="respuesta"
+        artifacts={TABLE_ARTIFACTS}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expandir la tabla a todo el ancho" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    // Card and dialog each render the frame, so scope the query to the panel.
+    expect(
+      within(dialog).getByRole("button", { name: "Descargar CSV" }),
+    ).toBeTruthy();
+    // No nested Expandir inside the panel.
+    expect(within(dialog).queryByText("Expandir")).toBeNull();
   });
 });
 

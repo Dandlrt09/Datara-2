@@ -16,9 +16,13 @@ async function getPlotly(): Promise<PlotlyStatic> {
 
 interface PlotlyChartProps {
   plotlyJson: Record<string, unknown>;
+  /** Optional expand affordance. When provided, a real `Expandir` control is
+   * rendered next to `Descargar PNG`; when absent (every non-chat consumer)
+   * the controls stay exactly as they were. */
+  onExpand?: () => void;
 }
 
-export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
+export default function PlotlyChart({ plotlyJson, onExpand }: PlotlyChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rendered = useRef(false);
   // Last width we re-fitted to: a ResizeObserver re-report at the same width
@@ -137,6 +141,7 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
         style={{
           display: "flex",
           justifyContent: "flex-end",
+          gap: 8,
           marginBottom: 4,
         }}
       >
@@ -156,6 +161,22 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
         >
           Descargar PNG
         </button>
+        {onExpand && (
+          <button
+            type="button"
+            className="d-btn d-btn-secondary d-btn-sm"
+            onClick={(event) => {
+              // Move focus to the trigger before opening: the dialog returns
+              // focus here when it closes.
+              event.currentTarget.focus();
+              onExpand();
+            }}
+            aria-label="Expandir el gráfico a todo el ancho"
+            title="Saca el gráfico de la columna de 760px y lo muestra a todo el ancho"
+          >
+            Expandir
+          </button>
+        )}
       </div>
       <div
         ref={containerRef}

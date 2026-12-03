@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { colors, radii, spacing, typography } from "../design/tokens";
 import { usePreferences, formatCost } from "../lib/preferences";
 import PlotlyChart from "./PlotlyChart";
 import DataFrameTable from "./DataFrameTable";
+import { ArtifactDialog } from "./ArtifactDialog";
 
 interface ChatMessageProps {
   role: string;
@@ -39,10 +40,17 @@ type CopyState = "idle" | "copied" | "error";
 
 /** Code block for the assistant's executed Python: a header row (language
  * label + copy button) above a monospace <pre><code> surface. Long lines
- * scroll horizontally; whitespace is preserved verbatim. */
+ * scroll horizontally; whitespace is preserved verbatim.
+ *
+ * The code panel starts collapsed (S9): the header stays visible with a real
+ * toggle button carrying `aria-expanded`/`aria-controls`, and the panel is
+ * hidden with the `hidden` attribute so a collapsed block is not reachable by
+ * a screen reader. The copy button keeps its idle/copied/error states. */
 function CodeBlock({ code }: { code: string }) {
   const [copyState, setCopyState] = useState<CopyState>("idle");
+  const [isOpen, setIsOpen] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelId = useId();
 
   // Clear the pending feedback timer on unmount so a stale timeout never
   // touches state after the message is gone.
@@ -92,30 +100,51 @@ function CodeBlock({ code }: { code: string }) {
         >
           Python
         </span>
-        <button
-          onClick={handleCopy}
-          style={{
-            background:
+        <span style={{ display: "flex", alignItems: "center", gap: spacing.sm }}>
+          <button
+            type="button"
+            onClick={() => setIsOpen((open) => !open)}
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            style={{
+              background: colors.codeButtonSurface,
+              color: colors.codeButtonText,
+              border: "none",
+              borderRadius: radii.sm,
+              cursor: "pointer",
+              fontSize: typography.fontSize.xs,
+              padding: `${spacing.xs}px ${spacing.md}px`,
+            }}
+          >
+            {isOpen ? "Ocultar código" : "Ver código"}
+          </button>
+          <button
+            onClick={handleCopy}
+            style={{
+              background:
+                copyState === "error"
+                  ? colors.codeButtonSurfaceError
+                  : colors.codeButtonSurface,
+              color: colors.codeButtonText,
+              border: "none",
+              borderRadius: radii.sm,
+              cursor: "pointer",
+              fontSize: typography.fontSize.xs,
+              padding: `${spacing.xs}px ${spacing.md}px`,
+            }}
+            title={
               copyState === "error"
-                ? colors.codeButtonSurfaceError
-                : colors.codeButtonSurface,
-            color: colors.codeButtonText,
-            border: "none",
-            borderRadius: radii.sm,
-            cursor: "pointer",
-            fontSize: typography.fontSize.xs,
-            padding: `${spacing.xs}px ${spacing.md}px`,
-          }}
-          title={
-            copyState === "error"
-              ? "No se pudo copiar el código al portapapeles"
-              : undefined
-          }
-        >
-          {copyState === "copied" ? "Copiado" : copyState === "error" ? "Error" : "Copiar"}
-        </button>
+                ? "No se pudo copiar el código al portapapeles"
+                : undefined
+            }
+          >
+            {copyState === "copied" ? "Copiado" : copyState === "error" ? "Error" : "Copiar"}
+          </button>
+        </span>
       </div>
       <pre
+        id={panelId}
+        hidden={!isOpen}
         style={{
           margin: 0,
           padding: `${spacing.lg}px ${spacing.xl}px`,
@@ -172,6 +201,9 @@ export default function ChatMessage({
   // rendered at all.
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(content);
+  // Index of the artifact currently open in the full-width dialog. Only table
+  // and figure artifacts get an Expandir control, so only they can open here.
+  const [expandedArtifact, setExpandedArtifact] = useState<number | null>(null);
   const canEdit = isUser && onEdit != null && messageId != null;
   const trimmedDraft = draft.trim();
   // Saving requires a non-empty question that actually changed.
@@ -222,6 +254,10 @@ export default function ChatMessage({
         .filter((part): part is string => part !== null)
         .join(" · ")
     : null;
+
+  const expandedArt =
+    expandedArtifact !== null && artifacts ? artifacts[expandedArtifact] : null;
+
   return (
     <div
       style={{
@@ -344,7 +380,13 @@ export default function ChatMessage({
         )}
         {artifacts?.map((art, i) => {
           if (art.kind === "figure") {
-            return <PlotlyChart key={i} plotlyJson={art.payload as Record<string, unknown>} />;
+            return (
+              <PlotlyChart
+                key={i}
+                plotlyJson={art.payload as Record<string, unknown>}
+                onExpand={() => setExpandedArtifact(i)}
+              />
+            );
           }
           if (art.kind === "text") {
             const p = art.payload as { text?: string };
@@ -379,12 +421,39 @@ export default function ChatMessage({
                 columns={p.columns ?? []}
                 rows={p.rows ?? []}
                 totalRows={p.total_rows ?? null}
+                onExpand={() => setExpandedArtifact(i)}
               />
             );
           }
           return null;
         })}
       </div>
+      {/* Expanded artifact dialog: the table or chart leaves the 760px column
+          and takes the full width of the content area, over a plain scrim.
+          It renders the real artifact component, so the genuine Descargar
+          action stays inside the dialog too. The dialog title is the
+          artifact's own name (S10); nothing is invented. */}
+      {expandedArt && (
+        <ArtifactDialog
+          title={expandedArt.name ?? ""}
+          onClose={() => setExpandedArtifact(null)}
+        >
+          {expandedArt.kind === "figure" ? (
+            <PlotlyChart plotlyJson={expandedArt.payload as Record<string, unknown>} />
+          ) : (
+            <DataFrameTable
+              columns={
+                (expandedArt.payload as { columns?: string[] }).columns ?? []
+              }
+              rows={(expandedArt.payload as { rows?: unknown[][] }).rows ?? []}
+              totalRows={
+                (expandedArt.payload as { total_rows?: number | null })
+                  .total_rows ?? null
+              }
+            />
+          )}
+        </ArtifactDialog>
+      )}
       {/* Regenerate lives BELOW the bubble, outside the styled surface, so the
           bubble stays pure content. Assistant-only and parent-gated. */}
       {canRegenerate && (

@@ -756,3 +756,64 @@ already say which conversation is open. */
 .d-thinking i:nth-child(3) {
   animation-delay: 240ms;
 }
+
+/* ---------------------------------------------------------------------- *
+ * Artifacts (T2b)                                                        *
+ * ---------------------------------------------------------------------- */
+
+/** Full-viewport overlay: the artifact dialog detaches from the 760px chat
+ * column and floats above the app. */
+.d-artifact-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--d-shift-lg);
+}
+
+/** Plain translucent black scrim over data, never a blurred glass surface. */
+.d-artifact-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  animation: d-fade-in var(--d-duration-base) var(--d-ease-decelerate) both;
+}
+
+/** The panel takes the full content width. Its entrance (`d-rise`, applied in
+ * the markup) animates only `transform` and `opacity`. */
+.d-artifact-dialog {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  background: var(--d-surface);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.d-artifact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--d-shift-sm);
+  padding: 12px var(--d-shift-lg);
+  border-bottom: 1px solid var(--d-gridline);
+}
+
+.d-artifact-title {
+  margin: 0;
+  font-family: var(--d-font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--d-ink-dim);
+}
+
+.d-artifact-body {
+  padding: var(--d-shift-lg);
+}
