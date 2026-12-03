@@ -57,15 +57,21 @@ export function ActionMenu({
   const triggerId = useId();
   const menuId = useId();
 
+  // Bound by the CURRENT item count, not the ref array's length: the array can
+  // keep stale slots from a previous, longer item set and `focusItem` must
+  // never land on one of them.
   const focusItem = (index: number) => {
-    const list = itemRefs.current;
-    if (list.length === 0) return;
-    const bounded = ((index % list.length) + list.length) % list.length;
-    list[bounded]?.focus();
+    const count = items.length;
+    if (count === 0) return;
+    const bounded = ((index % count) + count) % count;
+    itemRefs.current[bounded]?.focus();
   };
 
   const openMenu = (fromEnd: boolean) => {
     openFromEndRef.current = fromEnd;
+    // Drop refs past the current item set so a shrunk list cannot leave a
+    // stale slot for the focus moves below.
+    itemRefs.current.length = items.length;
     setOpen(true);
   };
 
@@ -161,7 +167,7 @@ export function ActionMenu({
         className={triggerClassName}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
+        aria-controls={menuId}
         aria-label={label}
         title={title ?? label}
         onClick={handleTriggerClick}

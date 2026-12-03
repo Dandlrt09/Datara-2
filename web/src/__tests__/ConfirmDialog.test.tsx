@@ -120,4 +120,33 @@ describe("ConfirmDialog", () => {
     renderWithProviders(<Harness onConfirm={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("renders no error alert when no errorMessage is passed (unchanged consumers)", () => {
+    // FilesView, ArchiveList and DesktopCloseGuard pass no errorMessage; the
+    // new optional prop must leave their dialog exactly as it was.
+    renderWithProviders(<Harness onConfirm={vi.fn()} onCancel={vi.fn()} />);
+
+    openDialog();
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("renders the failure copy inside the dialog when provided", () => {
+    renderWithProviders(
+      <ConfirmDialog
+        open
+        title="Eliminar chat"
+        message='¿Eliminar "Chat 1"? Esta acción no se puede deshacer.'
+        errorMessage="No se pudo eliminar el chat. Inténtalo de nuevo."
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo eliminar el chat. Inténtalo de nuevo.",
+    );
+  });
 });

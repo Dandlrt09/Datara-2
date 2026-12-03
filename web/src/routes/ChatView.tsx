@@ -14,7 +14,7 @@ import { isKnownErrorCode, resolveErrorPresentation } from "../lib/errorCodes";
 // Composer attach control: accepted formats come from the shared client source
 // of truth, which mirrors the server allow-list (`.tab` is deliberately out).
 import { SUPPORTED_UPLOAD_EXTENSIONS, UPLOAD_ACCEPT_ATTR } from "../lib/uploadFormats";
-import ChatMessage from "../components/ChatMessage";
+import ChatMessage, { StreamingStatus } from "../components/ChatMessage";
 import { ActionMenu } from "../components/ActionMenu";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
@@ -100,6 +100,9 @@ export default function ChatView() {
   const [renameTitle, setRenameTitle] = useState("");
   // Session awaiting confirmation before the irreversible delete.
   const [sessionToDelete, setSessionToDelete] = useState<{ id: string; title: string } | null>(null);
+  // Failure copy shown inside the confirmation dialog: the dialog stays open
+  // so the user can retry or cancel instead of losing the feedback.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const store = useChatStore();
   const tourStore = useGuidedTourStore();
@@ -168,6 +171,7 @@ export default function ChatView() {
     setPrivacyOpen(false);
     // A pending delete confirmation belongs to the session it opened in.
     setSessionToDelete(null);
+    setDeleteError(null);
   }, [sessionId]);
 
   // Populate the composer from a wizard handoff. Keyed on `location.state`:
@@ -240,22 +244,30 @@ export default function ChatView() {
     );
   };
 
-  // The DELETE request only fires after the user confirms in the dialog.
+  // The DELETE request only fires after the user confirms in the dialog. The
+  // dialog stays open while the request is pending and after a failure: it only
+  // closes on success, so a failed delete is always visible.
   const handleConfirmDeleteSession = useCallback(() => {
     if (!sessionToDelete) return;
     const { id } = sessionToDelete;
+    setDeleteError(null);
     deleteSession.mutate(id, {
       onSuccess: () => {
+        setSessionToDelete(null);
+        setDeleteError(null);
         // If we just deleted the open session, leave cleanly instead of
         // staying on a ghost chat.
         if (id === sessionId) navigate("/app/chat");
       },
+      onError: () => {
+        setDeleteError("No se pudo eliminar el chat. Inténtalo de nuevo.");
+      },
     });
-    setSessionToDelete(null);
   }, [sessionToDelete, deleteSession, sessionId, navigate]);
 
   const handleCancelDeleteSession = useCallback(() => {
     setSessionToDelete(null);
+    setDeleteError(null);
   }, []);
 
   const runTurn = useCallback(
@@ -701,8 +713,10 @@ export default function ChatView() {
                         },
                         {
                           label: "Eliminar",
-                          onSelect: () =>
-                            setSessionToDelete({ id: s.id, title: s.title }),
+                          onSelect: () => {
+                            setDeleteError(null);
+                            setSessionToDelete({ id: s.id, title: s.title });
+                          },
                         },
                       ]}
                     >
@@ -849,23 +863,20 @@ export default function ChatView() {
                 with the finished message (persist-then-emit); the refetched
                 list renders it right after done. Before the first token there
                 is nothing to answer with yet, so the plain `...` placeholder
-                is a labelled live status instead — except once a pending
-                artifact has arrived, when the message block below renders the
-                artifact and the status must not double it. */}
+                is a labelled live status instead. The standalone status and
+                the message below are exact complements: the status shows only
+                with no text AND no pending artifact; otherwise the message
+                renders, and it shows the arriving text or the same labelled
+                status (never blank) — including when an artifact arrived
+                before any token. */}
             {store.isStreaming && !store.streamingText && !store.pendingArtifacts && (
-              <p className="d-status" role="status" aria-live="polite">
-                <span className="d-thinking" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                Respuesta en curso
-              </p>
+              <StreamingStatus />
             )}
             {store.isStreaming && (store.streamingText || store.pendingArtifacts) && (
               <ChatMessage
                 role="assistant"
                 content={store.streamingText}
+                liveStatus
                 artifacts={
                   store.pendingArtifacts
                     ? [
@@ -1076,6 +1087,7 @@ export default function ChatView() {
           onConfirm={handleConfirmDeleteSession}
           onCancel={handleCancelDeleteSession}
           pending={deleteSession.isPending}
+          errorMessage={deleteError}
         />
 
         <SaveAnalysisDialog

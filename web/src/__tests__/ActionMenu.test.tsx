@@ -168,6 +168,55 @@ describe("ActionMenu", () => {
     expect(menu.getAttribute("aria-labelledby")).toBe(trigger.id);
   });
 
+  it("keeps aria-controls on the trigger while the menu is closed", () => {
+    const { trigger } = setup();
+
+    // Assistive tech can discover the controlled element even before opening.
+    const controls = trigger.getAttribute("aria-controls");
+    expect(controls).toBeTruthy();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu").id).toBe(controls);
+  });
+
+  it("restarts the item refs when the item set shrinks between opens", () => {
+    const items2 = [
+      { label: "Uno", onSelect: vi.fn() },
+      { label: "Dos", onSelect: vi.fn() },
+    ];
+    const items3 = [...items2, { label: "Tres", onSelect: vi.fn() }];
+
+    const { rerender } = render(
+      <ActionMenu label="Opciones" items={items2}>
+        ⋯
+      </ActionMenu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Opciones" }));
+    // Grow so a third ref slot exists, then shrink: that slot goes stale while
+    // the ref array keeps its previous length.
+    rerender(
+      <ActionMenu label="Opciones" items={items3}>
+        ⋯
+      </ActionMenu>,
+    );
+    rerender(
+      <ActionMenu label="Opciones" items={items2}>
+        ⋯
+      </ActionMenu>,
+    );
+
+    // ArrowDown from the last item must wrap to the first, never land on the
+    // stale third slot.
+    const dos = screen.getByRole("menuitem", { name: "Dos" });
+    dos.focus();
+    fireEvent.keyDown(dos, { key: "ArrowDown" });
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("menuitem", { name: "Uno" }),
+    );
+  });
+
   it("renders a disabled item as disabled and never activates it", () => {
     const onSelect = vi.fn();
     render(

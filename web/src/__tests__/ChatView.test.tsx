@@ -194,21 +194,35 @@ vi.mock("../lib/sse", () => ({
 import { streamChat } from "../lib/sse";
 
 vi.mock("../components/ChatMessage", () => ({
+  // ChatView imports the shared labelled status so it renders the same one
+  // standalone and inside the streaming message.
+  StreamingStatus: () => (
+    <span role="status" aria-live="polite">
+      Respuesta en curso
+    </span>
+  ),
   default: ({
     role,
     content,
     messageId,
     onEdit,
     onRegenerate,
+    liveStatus,
   }: {
     role: string;
     content: string;
     messageId?: number;
     onEdit?: (id: number, text: string) => void;
     onRegenerate?: () => void;
+    liveStatus?: boolean;
   }) => (
     <div data-testid={`msg-${role}`}>
-      {content}
+      {content ||
+        (liveStatus ? (
+          <span role="status" aria-live="polite">
+            Respuesta en curso
+          </span>
+        ) : null)}
       {onEdit && messageId != null && (
         // Text-free control: keeps renderedMessageTexts() assertions stable.
         <button
@@ -1110,7 +1124,10 @@ describe("ChatView component", () => {
   });
 
   it("confirming the dialog deletes exactly the named session", () => {
-    const mutate = vi.fn();
+    // The dialog now closes only on success, so the mock drives onSuccess.
+    const mutate = vi.fn((_id: string, opts?: { onSuccess?: () => void }) =>
+      opts?.onSuccess?.(),
+    );
     useDeleteSessionMock.mockReturnValue({ mutate });
 
     renderWithProviders(<ChatView />, {
@@ -1124,6 +1141,50 @@ describe("ChatView component", () => {
 
     expect(mutate).toHaveBeenCalledWith("ses-1", expect.anything());
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the dialog open while the delete is in flight", () => {
+    // The mock never settles: no onSuccess, no onError.
+    const mutate = vi.fn();
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar chat" }));
+
+    expect(mutate).toHaveBeenCalledWith("ses-1", expect.anything());
+    // Still up: a pending delete must not vanish behind a closed dialog.
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the dialog open and shows the failure when the delete fails", () => {
+    const mutate = vi.fn((_id: string, opts?: { onError?: () => void }) =>
+      opts?.onError?.(),
+    );
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar chat" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo eliminar el chat",
+    );
+    // Both a retry (confirm) and a cancel remain reachable.
+    expect(screen.getByRole("button", { name: "Eliminar chat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeTruthy();
   });
 
   it("navigates to /app/chat after the open session's deletion succeeds", async () => {
@@ -1438,11 +1499,14 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    // The labelled status and the assistant message are mutually exclusive:
-    // a pending artifact with no text yet renders the message once, and no
-    // status next to it.
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getAllByTestId("msg-assistant").length).toBe(1);
+    // The labelled status and the assistant message are complements now: the
+    // one status lives INSIDE the one assistant message, so the bubble is
+    // never blank and nothing renders twice.
+    const messages = screen.getAllByTestId("msg-assistant");
+    expect(messages.length).toBe(1);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Respuesta en curso");
+    expect(messages[0].contains(status)).toBe(true);
   });
 
   // ── Edit question (truncate) ───────────────────────────────────────────────

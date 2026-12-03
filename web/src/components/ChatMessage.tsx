@@ -27,6 +27,90 @@ interface ChatMessageProps {
   onRegenerate?: () => void;
   /** True when later user questions exist: editing truncates their turns. */
   hasLaterMessages?: boolean;
+  /** True for the live streaming message: when no text has arrived yet the
+   * bubble shows the labelled live status instead of rendering blank. */
+  liveStatus?: boolean;
+}
+
+type ArtifactItem = { kind: string; name: string; payload: unknown };
+
+/**
+ * Labeled live status for an assistant turn that has not produced text yet.
+ * Rendered standalone before any turn output and inside the streaming bubble
+ * once an artifact has arrived, so the bubble is never blank.
+ */
+export function StreamingStatus() {
+  return (
+    <p className="d-status" role="status" aria-live="polite">
+      <span className="d-thinking" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      Respuesta en curso
+    </p>
+  );
+}
+
+/** Unwrap a table artifact payload, defaulting missing pieces to empty. */
+function tableArtifactProps(payload: unknown) {
+  const p = payload as {
+    columns?: string[];
+    rows?: unknown[][];
+    total_rows?: number | null;
+  };
+  return {
+    columns: p.columns ?? [],
+    rows: p.rows ?? [],
+    totalRows: p.total_rows ?? null,
+  };
+}
+
+/**
+ * The artifact body shared by the inline message card and the expanded dialog:
+ * `onExpand` is present inline (it opens the dialog) and omitted once the
+ * artifact already fills the dialog. One render path means the two can never
+ * diverge.
+ */
+function ArtifactBody({
+  artifact,
+  onExpand,
+}: {
+  artifact: ArtifactItem;
+  onExpand?: () => void;
+}) {
+  if (artifact.kind === "figure") {
+    return (
+      <PlotlyChart
+        plotlyJson={artifact.payload as Record<string, unknown>}
+        onExpand={onExpand}
+      />
+    );
+  }
+  if (artifact.kind === "text") {
+    const p = artifact.payload as { text?: string };
+    return (
+      <pre
+        style={{
+          marginTop: spacing.md,
+          padding: `${spacing.md}px ${spacing.lg}px`,
+          background: colors.surfaceSubtle,
+          border: `1px solid ${colors.borderLight}`,
+          borderRadius: radii.md,
+          whiteSpace: "pre-wrap",
+          fontFamily: "inherit",
+          fontSize: typography.fontSize.sm,
+          overflowX: "auto",
+        }}
+      >
+        {p.text ?? ""}
+      </pre>
+    );
+  }
+  if (artifact.kind === "table") {
+    return <DataFrameTable {...tableArtifactProps(artifact.payload)} onExpand={onExpand} />;
+  }
+  return null;
 }
 
 /** Group an integer with Spanish-style dot thousands separators (1234567 →
@@ -119,6 +203,7 @@ function CodeBlock({ code }: { code: string }) {
             {isOpen ? "Ocultar código" : "Ver código"}
           </button>
           <button
+            type="button"
             onClick={handleCopy}
             style={{
               background:
@@ -189,6 +274,7 @@ export default function ChatMessage({
   onEdit,
   onRegenerate,
   hasLaterMessages,
+  liveStatus,
 }: ChatMessageProps) {
   const isUser = role === "user";
   const { currencySymbol } = usePreferences();
@@ -341,6 +427,8 @@ export default function ChatMessage({
               </button>
             </div>
           </div>
+        ) : liveStatus && content.length === 0 ? (
+          <StreamingStatus />
         ) : (
           <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{renderBold(content)}</p>
         )}
@@ -378,55 +466,13 @@ export default function ChatMessage({
         {!isUser && typeof code === "string" && code.trim().length > 0 && (
           <CodeBlock code={code} />
         )}
-        {artifacts?.map((art, i) => {
-          if (art.kind === "figure") {
-            return (
-              <PlotlyChart
-                key={i}
-                plotlyJson={art.payload as Record<string, unknown>}
-                onExpand={() => setExpandedArtifact(i)}
-              />
-            );
-          }
-          if (art.kind === "text") {
-            const p = art.payload as { text?: string };
-            return (
-              <pre
-                key={i}
-                style={{
-                  marginTop: spacing.md,
-                  padding: `${spacing.md}px ${spacing.lg}px`,
-                  background: colors.surfaceSubtle,
-                  border: `1px solid ${colors.borderLight}`,
-                  borderRadius: radii.md,
-                  whiteSpace: "pre-wrap",
-                  fontFamily: "inherit",
-                  fontSize: typography.fontSize.sm,
-                  overflowX: "auto",
-                }}
-              >
-                {p.text ?? ""}
-              </pre>
-            );
-          }
-          if (art.kind === "table") {
-            const p = art.payload as {
-              columns?: string[];
-              rows?: unknown[][];
-              total_rows?: number | null;
-            };
-            return (
-              <DataFrameTable
-                key={i}
-                columns={p.columns ?? []}
-                rows={p.rows ?? []}
-                totalRows={p.total_rows ?? null}
-                onExpand={() => setExpandedArtifact(i)}
-              />
-            );
-          }
-          return null;
-        })}
+        {artifacts?.map((art, i) => (
+          <ArtifactBody
+            key={i}
+            artifact={art}
+            onExpand={() => setExpandedArtifact(i)}
+          />
+        ))}
       </div>
       {/* Expanded artifact dialog: the table or chart leaves the 760px column
           and takes the full width of the content area, over a plain scrim.
@@ -439,20 +485,7 @@ export default function ChatMessage({
           kind={expandedArt.kind === "figure" ? "figure" : "table"}
           onClose={() => setExpandedArtifact(null)}
         >
-          {expandedArt.kind === "figure" ? (
-            <PlotlyChart plotlyJson={expandedArt.payload as Record<string, unknown>} />
-          ) : (
-            <DataFrameTable
-              columns={
-                (expandedArt.payload as { columns?: string[] }).columns ?? []
-              }
-              rows={(expandedArt.payload as { rows?: unknown[][] }).rows ?? []}
-              totalRows={
-                (expandedArt.payload as { total_rows?: number | null })
-                  .total_rows ?? null
-              }
-            />
-          )}
+          <ArtifactBody artifact={expandedArt} />
         </ArtifactDialog>
       )}
       {/* Regenerate lives BELOW the bubble, outside the styled surface, so the

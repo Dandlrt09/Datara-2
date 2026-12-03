@@ -93,6 +93,18 @@ describe("ChatMessage code block", () => {
     expect(screen.queryByText("Python")).toBeNull();
   });
 
+  it("declares the copy button as type=button like the code toggle", () => {
+    render(
+      <ChatMessage role="assistant" content="respuesta" code={EXACT_CODE} />,
+    );
+    const copy = screen.getByText("Copiar") as HTMLButtonElement;
+    const toggle = screen.getByRole("button", {
+      name: "Ver código",
+    }) as HTMLButtonElement;
+    expect(copy.type).toBe("button");
+    expect(toggle.type).toBe("button");
+  });
+
   it("copies the exact code to the clipboard and shows transient Copiado feedback", async () => {
     writeTextMock.mockResolvedValue(undefined);
     vi.useFakeTimers();
@@ -133,6 +145,36 @@ describe("ChatMessage code block", () => {
       vi.advanceTimersByTime(2000);
     });
     expect(screen.getByText("Copiar")).toBeTruthy();
+  });
+});
+
+describe("ChatMessage streaming status", () => {
+  it("shows the labelled live status instead of an empty bubble when no text arrived", () => {
+    render(
+      <ChatMessage
+        role="assistant"
+        content=""
+        liveStatus
+        artifacts={[
+          {
+            kind: "table",
+            name: "df_ventas",
+            payload: { columns: ["n"], rows: [[1]] },
+          },
+        ]}
+      />,
+    );
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Respuesta en curso");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("shows the arriving text instead of the status once it exists", () => {
+    render(<ChatMessage role="assistant" content="respuesta" liveStatus />);
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("respuesta")).toBeTruthy();
   });
 });
 
