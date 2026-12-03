@@ -44,6 +44,24 @@ describe("ArtifactDialog", () => {
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeTruthy();
   });
 
+  it("gives an unnamed artifact an honest accessible name", () => {
+    const { unmount } = render(
+      <ArtifactDialog title="" kind="table" onClose={() => {}}>
+        <p>contenido del artifact</p>
+      </ArtifactDialog>,
+    );
+    expect(screen.getByRole("dialog", { name: "Tabla" })).toBeTruthy();
+    unmount();
+
+    // A whitespace-only name is just as unusable as an empty one.
+    render(
+      <ArtifactDialog title="   " kind="figure" onClose={() => {}}>
+        <p>contenido del artifact</p>
+      </ArtifactDialog>,
+    );
+    expect(screen.getByRole("dialog", { name: "Gráfico" })).toBeTruthy();
+  });
+
   it("moves focus into the panel on open", () => {
     const { dialog } = openDialog();
     expect(dialog.contains(document.activeElement)).toBe(true);

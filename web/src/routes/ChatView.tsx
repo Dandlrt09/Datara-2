@@ -849,8 +849,10 @@ export default function ChatView() {
                 with the finished message (persist-then-emit); the refetched
                 list renders it right after done. Before the first token there
                 is nothing to answer with yet, so the plain `...` placeholder
-                is a labelled live status instead. */}
-            {store.isStreaming && !store.streamingText && (
+                is a labelled live status instead — except once a pending
+                artifact has arrived, when the message block below renders the
+                artifact and the status must not double it. */}
+            {store.isStreaming && !store.streamingText && !store.pendingArtifacts && (
               <p className="d-status" role="status" aria-live="polite">
                 <span className="d-thinking" aria-hidden="true">
                   <i />

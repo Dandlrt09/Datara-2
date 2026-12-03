@@ -9,9 +9,12 @@ interface DataFrameTableProps {
    * "showing the first N of M" notice. `null`/absent (legacy artifacts) shows no
    * notice. */
   totalRows?: number | null;
-  /** Optional expand affordance. When provided, a real `Expandir` control is
-   * rendered next to `Descargar CSV`; when absent (FilesView, ArchiveList and
-   * every non-chat consumer) the controls stay exactly as they were. */
+  /** Optional expand affordance. The table has two consumers: `ChatMessage`
+   * renders it inline in the 760px chat column and passes `onExpand`, while
+   * `ArtifactDialog` renders the same table inside the already-full-width
+   * modal and omits the prop so no `Expandir` control nests inside an
+   * expanded view. When provided, a real `Expandir` control renders next to
+   * `Descargar CSV`; when absent, the controls stay exactly as they were. */
   onExpand?: () => void;
 }
 

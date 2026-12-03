@@ -436,6 +436,7 @@ export default function ChatMessage({
       {expandedArt && (
         <ArtifactDialog
           title={expandedArt.name ?? ""}
+          kind={expandedArt.kind === "figure" ? "figure" : "table"}
           onClose={() => setExpandedArtifact(null)}
         >
           {expandedArt.kind === "figure" ? (

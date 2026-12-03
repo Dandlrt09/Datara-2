@@ -1420,6 +1420,31 @@ describe("ChatView component", () => {
     );
   });
 
+  it("renders one thing, not two, when an artifact arrives before any text", () => {
+    act(() => {
+      useChatStore.setState({
+        isStreaming: true,
+        streamingText: "",
+        pendingArtifacts: {
+          figures: [],
+          tables: [{ name: "df_ventas", columns: ["n"], rows: [[1]] }],
+          texts: [],
+        },
+      });
+    });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    // The labelled status and the assistant message are mutually exclusive:
+    // a pending artifact with no text yet renders the message once, and no
+    // status next to it.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getAllByTestId("msg-assistant").length).toBe(1);
+  });
+
   // ── Edit question (truncate) ───────────────────────────────────────────────
 
   it("offers Edit on a user message and posts edit_message_id with the question", async () => {

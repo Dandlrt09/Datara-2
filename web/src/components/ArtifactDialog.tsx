@@ -4,6 +4,9 @@ import { useFocusTrap } from "./WizardOverlay/useFocusTrap";
 export interface ArtifactDialogProps {
   /** Visible title; the artifact's own name, never an invented label (S10). */
   title: string;
+  /** Artifact kind; supplies the accessible-name fallback when the name is
+   * empty, so the dialog is never left unnamed. */
+  kind?: "table" | "figure";
   /** Closes the dialog. Focus returns to the `Expandir` trigger that opened it. */
   onClose: () => void;
   /** The real artifact (table or chart) at the full width of the content area. */
@@ -24,10 +27,17 @@ export interface ArtifactDialogProps {
  * return focus to the trigger that opened it. The focus trap is the repo's
  * existing `useFocusTrap` (Escape, Tab wrap, focus save/restore).
  */
-export function ArtifactDialog({ title, onClose, children }: ArtifactDialogProps) {
+export function ArtifactDialog({ title, kind = "table", onClose, children }: ArtifactDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+
+  // The artifact's name can be an empty string; an `aria-labelledby` pointing
+  // at an empty heading would leave the dialog with no accessible name. When
+  // there is no usable name, fall back to the honest word for the artifact's
+  // kind as the accessible name only — never as a visible product label.
+  const hasName = title.trim().length > 0;
+  const fallbackName = kind === "figure" ? "Gráfico" : "Tabla";
 
   // `useFocusTrap` re-attaches (and re-focuses) whenever its callback identity
   // changes, so keep the escape handler stable across renders.
@@ -44,7 +54,8 @@ export function ArtifactDialog({ title, onClose, children }: ArtifactDialogProps
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby={titleId}
+        aria-labelledby={hasName ? titleId : undefined}
+        aria-label={hasName ? undefined : fallbackName}
         className="d-artifact-dialog d-rise"
       >
         <div className="d-artifact-head">
