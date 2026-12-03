@@ -124,20 +124,40 @@ def _profile_is_locked(base_url: str) -> bool:
     return bool(payload.get("locked"))
 
 
-class CloseGuard:
-    """Cancel a window close while the profile has no password (S2/S3).
+def _start_daemon_thread(target: Callable[[], None]) -> None:
+    """Run ``target`` on its own daemon thread.
 
-    The rule lives in a plain object with an injected ``is_locked`` reader:
-    ``webview`` is a desktop extra, not a test dependency, so the decision has
-    to be exercisable with no GUI toolkit installed. pywebview keeps the window
-    open when a ``closing`` handler returns False, so the guard asks the frontend
-    for the warning (its own S2 copy, through the app's ``ConfirmDialog``) and
-    only lets the close through once the analyst confirmed it.
+    The ``closing`` handler runs on pywebview's GUI thread, where a window API
+    call blocks the whole application (pywebview #1699; the fix, PR #1844, is
+    unreleased). Handing the decision to a daemon thread is pywebview's own
+    advice — "call them from another thread instead" — and keeps the process
+    from waiting on a worker at exit.
+    """
+    threading.Thread(target=target, daemon=True).start()
+
+
+class CloseGuard:
+    """Cancel a window close while the profile has no password (S1/S2/S3).
+
+    The rule lives in a plain object with an injected ``is_locked`` reader and an
+    injected thread hand-off: ``webview`` is a desktop extra, not a test
+    dependency, so the decision has to be exercisable with no GUI toolkit
+    installed. pywebview keeps the window open when a ``closing`` handler returns
+    False, so the guard asks the frontend for the warning (its own S2 copy,
+    through the app's ``ConfirmDialog``) and only lets the close through once the
+    analyst confirmed it.
     """
 
-    def __init__(self, *, is_locked: Callable[[], bool]) -> None:
+    def __init__(
+        self,
+        *,
+        is_locked: Callable[[], bool],
+        run_async: Callable[[Callable[[], None]], None] | None = None,
+    ) -> None:
         self._is_locked = is_locked
+        self._run_async = run_async or _start_daemon_thread
         self._confirmed = False
+        self._allow_close = False
         self._window: object | None = None
 
     def attach(self, window: object) -> None:
@@ -145,14 +165,33 @@ class CloseGuard:
         self._window = window
 
     def on_closing(self) -> bool:
-        """``closing`` handler: True lets the window close, False cancels it."""
-        if self._is_locked() or self._confirmed:
+        """``closing`` handler: True lets the window close, False cancels it.
+
+        Runs on the GUI thread, so it must return immediately: no window API
+        call (``evaluate_js``/``destroy`` deadlock there) and no blocking probe.
+        An already-allowed close passes; every other close is cancelled and
+        decided by ``_decide_close`` on a worker thread.
+        """
+        if self._confirmed or self._allow_close:
             return True
-        return not self._warn_frontend()
+        self._run_async(self._decide_close)
+        return False
 
     def confirm_close(self) -> None:
         """The frontend's "Cerrar igual", exposed over ``js_api`` (S2)."""
         self._confirmed = True
+        self._destroy_window()
+
+    def _decide_close(self) -> None:
+        """Off the GUI thread: probe the profile, then allow the close or warn."""
+        if self._is_locked():
+            self._allow_and_destroy()
+        elif not self._warn_frontend():
+            self._allow_and_destroy()
+
+    def _allow_and_destroy(self) -> None:
+        """Let the window close, marking the flag first so a re-entrant event passes."""
+        self._allow_close = True
         self._destroy_window()
 
     def _warn_frontend(self) -> bool:
