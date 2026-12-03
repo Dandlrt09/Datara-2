@@ -26,13 +26,15 @@ The printed digest must equal the line for the zip in `SHA256SUMS.txt`.
 sha256sum -c SHA256SUMS.txt
 ```
 
-## Signing status
+## Code signing
 
-**The Windows build is unsigned today.** SignPath Foundation acceptance is still
-pending (F8/T6), so SmartScreen warns on first run: verify the SHA-256 above,
-then choose *More information → Run anyway*.
+Datara uses the [SignPath Foundation](https://signpath.org/) for code signing:
+its Windows releases are signed through SignPath.io, with the signing key held in
+SignPath's HSM and never on a build machine, under per-release approval. The
+SignPath Foundation issues free code signing certificates to open-source projects.
 
-Once SignPath Foundation accepts the project, releases are signed through
-SignPath.io with the key held in SignPath's HSM, under per-release approval.
+**Acceptance is still pending, so today's build is unsigned** and SmartScreen
+warns on first run: verify the SHA-256 above, then choose
+*More information → Run anyway*.
 
 Full policy: [docs/signing-policy.md](https://github.com/Dandlrt09/Datara-2/blob/main/docs/signing-policy.md).

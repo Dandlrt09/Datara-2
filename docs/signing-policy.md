@@ -1,9 +1,15 @@
 # Signing policy
 
-**The Windows build is unsigned today.** Until SignPath Foundation accepts the
-project (F8/T6), the only guarantee attached to a download is its published
-SHA-256. Windows SmartScreen therefore warns on first run, and this page explains
-why that warning is expected and how to check the file you downloaded.
+Datara uses the [SignPath Foundation](https://signpath.org/) for code signing:
+its Windows releases are signed through SignPath.io, with the signing key held in
+SignPath's HSM and never on a build machine or in this repository, under
+per-release approval. The SignPath Foundation issues free code signing
+certificates to open-source projects.
+
+**Acceptance is still pending, so the Windows build is unsigned today.** Until
+then, the only guarantee attached to a download is its published SHA-256;
+Windows SmartScreen warns on first run, and this page explains why that warning
+is expected and how to check the file you downloaded.
 
 - Releases: <https://github.com/Dandlrt09/Datara-2/releases>
 - Repository: <https://github.com/Dandlrt09/Datara-2>
@@ -94,7 +100,7 @@ instructions (see [docs/release-notes.md](release-notes.md)).
 | SignPath Foundation requirement | Status |
 | --- | --- |
 | OSI-approved license, no commercial dual-licensing | Met — the repository is MIT (`LICENSE`). |
-| Published releases with visibly active development | Pending — the first release is cut from the `Release` workflow. |
+| Published releases with visibly active development | Met — `v0.1.0` through `v0.1.3` published by the `Release` workflow. |
 | Automated, verifiable builds | Met — GitHub Actions builds from this repository. |
 | Two-factor authentication on the GitHub and SignPath accounts | Required by SignPath; enforced at acceptance. |
 | Signing policy on the home and download/release pages | Present — this page, linked from the README and the release notes. SignPath judges it at acceptance. |
