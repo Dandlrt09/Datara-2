@@ -32,11 +32,15 @@ maintainer's machine:
 
 1. The tag `vX.Y.Z` is pushed; the `Release` workflow
    (`.github/workflows/release.yml`) starts on `windows-latest`.
-2. It builds the frontend, syncs the Python environment, and re-checks the tag
+2. It runs the test suites first (`Tests`, a reusable workflow in
+   `.github/workflows/tests.yml` — the same one every branch push and pull request
+   runs), and the build waits on them: a red suite stops the release before anything
+   is built.
+3. It builds the frontend, syncs the Python environment, and re-checks the tag
    against `server/version.py` — the single authority for the version.
-3. It freezes the onedir bundle with PyInstaller, zips it, and writes
+4. It freezes the onedir bundle with PyInstaller, zips it, and writes
    `SHA256SUMS.txt`.
-4. It publishes the GitHub Release for that tag.
+5. It publishes the GitHub Release for that tag.
 
 The published binary is therefore the one CI produced from the tagged commit; no
 locally built artifact is a release of record. The same workflow can be run by

@@ -134,6 +134,12 @@ and publishes a GitHub Release for the tag containing:
 - `SHA256SUMS.txt` — the SHA-256 of the zip, in the GNU coreutils format
   (`<hex>  <filename>`) that `sha256sum -c SHA256SUMS.txt` verifies.
 
+Before anything is built, `Release` runs the `Tests` workflow
+(`.github/workflows/tests.yml`) — the backend suite, and the web suite plus a frontend
+build. The build job `needs` those tests, so a red suite stops the release before the
+freeze starts. The suite a tagged commit must pass is the same one every branch push and
+pull request runs, defined in that single file.
+
 The same workflow can be run by hand (`workflow_dispatch`): it builds the artifact
 from the version currently in `server/version.py` and skips the publish step, which
 only runs for a real tag.
