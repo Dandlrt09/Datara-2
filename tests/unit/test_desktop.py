@@ -310,60 +310,120 @@ class _FakeWebviewModule:
         self.started = True
 
 
+class _DeferredRunner:
+    """Capture the guard's worker instead of starting a real thread.
+
+    The hand-off is the seam under test: the calling (GUI) thread must come
+    back with no window API touched and no probe run, and only the captured
+    callable may probe or warn.
+    """
+
+    def __init__(self) -> None:
+        self.pending: list = []
+
+    def __call__(self, target) -> None:
+        self.pending.append(target)
+
+    def run(self) -> None:
+        while self.pending:
+            self.pending.pop(0)()
+
+
 class TestCloseGuardDecision:
-    """The passwordless-close rule, without pywebview installed (S2/S3).
+    """The passwordless-close rule, without pywebview installed (S1/S2/S3).
 
     ``webview`` is a desktop extra, not part of the project venv, so the rule
-    lives in a plain object with an injected ``is_locked`` reader. What is
-    pinned: an unprotected, unconfirmed close is cancelled and the warning is
-    asked for; a locked profile and a confirmed close both go through.
+    lives in a plain object with an injected ``is_locked`` reader and an injected
+    thread hand-off. pywebview calls ``closing`` on the GUI thread, where
+    ``evaluate_js``/``destroy`` deadlock (pywebview #1699; PR #1844 unreleased),
+    so what is pinned is: the handler never probes or touches the window on the
+    calling thread; the worker it hands off to probes, then warns a passwordless
+    profile or lets a locked/incomplete close through.
     """
 
     def _guard(self, *, locked: bool, warn_rendered: bool = True):
         window = _FakeWindow(warn_rendered=warn_rendered)
-        guard = desktop.CloseGuard(is_locked=lambda: locked)
-        guard.attach(window)
-        return guard, window
+        runner = _DeferredRunner()
+        probes: list[bool] = []
 
-    def test_a_passwordless_profile_cancels_the_close_and_asks_for_the_warning(self):
-        guard, window = self._guard(locked=False)
+        def is_locked() -> bool:
+            probes.append(True)
+            return locked
+
+        guard = desktop.CloseGuard(is_locked=is_locked, run_async=runner)
+        guard.attach(window)
+        return guard, window, runner, probes
+
+    def test_on_closing_returns_immediately_without_touching_the_window(self):
+        guard, window, runner, probes = self._guard(locked=False)
 
         assert guard.on_closing() is False
-        assert window.destroyed is False
-        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
-
-    def test_a_locked_profile_closes_without_a_warning(self):
-        guard, window = self._guard(locked=True)
-
-        assert guard.on_closing() is True
+        # Nothing happened on the calling thread: no probe (no blocking I/O) and
+        # no window API call (no deadlock), only a hand-off.
+        assert probes == []
         assert window.evaluated == []
+        assert window.destroyed is False
+        assert len(runner.pending) == 1
+
+    def test_the_worker_warns_a_passwordless_profile(self):
+        guard, window, runner, probes = self._guard(locked=False)
+
+        guard.on_closing()
+        runner.run()
+
+        assert probes == [True]
+        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+        # The warning is on screen; the window stays open for the analyst.
+        assert window.destroyed is False
+        assert guard.on_closing() is False
+
+    def test_the_worker_allows_a_locked_profile_and_destroys_the_window(self):
+        guard, window, runner, probes = self._guard(locked=True)
+
+        assert guard.on_closing() is False
+        runner.run()
+
+        assert probes == [True]
+        assert window.evaluated == []
+        assert window.destroyed is True
+        # The allow flag survives, so a second close event passes straight through.
+        assert guard.on_closing() is True
 
     def test_a_confirmed_close_is_allowed_and_destroys_the_window(self):
-        guard, window = self._guard(locked=False)
-        assert guard.on_closing() is False
+        guard, window, _runner, _probes = self._guard(locked=False)
 
         guard.confirm_close()
 
         assert window.destroyed is True
         assert guard.on_closing() is True
 
-    def test_a_warning_that_renders_nothing_does_not_trap_the_analyst(self):
+    def test_the_worker_allows_when_the_warning_renders_nothing(self):
         # The app was still booting: evaluate_js answered falsy, so nothing is
-        # on screen to click and the close must go through.
-        guard, _window = self._guard(locked=False, warn_rendered=False)
+        # on screen to click and the worker must let the close through.
+        guard, window, runner, _probes = self._guard(locked=False, warn_rendered=False)
 
+        guard.on_closing()
+        runner.run()
+
+        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+        assert window.destroyed is True
         assert guard.on_closing() is True
 
-    def test_a_window_that_raises_while_warning_does_not_trap_the_analyst(self):
+    def test_the_worker_allows_when_the_window_raises_while_warning(self):
         window = _FakeWindow()
 
         def explode(_expression: str) -> bool:
             raise RuntimeError("window is gone")
 
         window.evaluate_js = explode  # type: ignore[method-assign]
-        guard = desktop.CloseGuard(is_locked=lambda: False)
+        runner = _DeferredRunner()
+        guard = desktop.CloseGuard(is_locked=lambda: False, run_async=runner)
         guard.attach(window)
 
+        guard.on_closing()
+        runner.run()
+
+        assert window.destroyed is True
         assert guard.on_closing() is True
 
 
@@ -405,26 +465,35 @@ class TestWebviewWindowWiring:
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
         monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: False)
+        # Run the guard's worker inline so the wiring is deterministic.
+        monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
 
         desktop._open_webview_window("http://127.0.0.1:8000")
 
         assert webview.started is True
         assert webview.created["url"] == "http://127.0.0.1:8000"
         assert len(window.events.closing.handlers) == 1
-        # The passwordless profile: the handler cancels the close and warns.
+        # The passwordless profile: the handler cancels the close and defers to
+        # the worker, which asks for the warning off the GUI thread.
         assert window.events.closing.handlers[0]() is False
         assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+        assert window.destroyed is False
         # The frontend's "Cerrar igual" comes back through the exposed js_api.
         window.js_api.confirm_close()
         assert window.destroyed is True
 
-    def test_a_locked_profile_lets_the_window_close(self, monkeypatch):
+    def test_a_locked_profile_lets_the_worker_close_the_window(self, monkeypatch):
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
         monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+        monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
 
         desktop._open_webview_window("http://127.0.0.1:8000")
 
-        assert window.events.closing.handlers[0]() is True
+        handler = window.events.closing.handlers[0]
+        assert handler() is False
         assert window.evaluated == []
+        assert window.destroyed is True
+        # The allow flag survives, so a later close event is not re-deferred.
+        assert handler() is True
