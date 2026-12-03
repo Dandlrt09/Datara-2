@@ -16,6 +16,9 @@ name: Tests
     branches:
       - "**"
   pull_request:
+  # `Release` calls this workflow so a red suite stops the release before the
+  # build starts. One definition of the suites, used by every entry point.
+  workflow_call:
 
 # Read-only: neither suite writes to the repository.
 permissions:
