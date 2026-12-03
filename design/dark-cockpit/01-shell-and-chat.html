@@ -2,74 +2,172 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Dark Cockpit — shell y chat</title>
+<title>Datara — pantalla de chat</title>
 <style>
   :root {
     --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
     --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
-    --accent:#2E7DFF; --on-accent:#FFFFFF; --soft:#afc6ff;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
     --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
     --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
-    --ok:#3FB68B; --warn:#D9A03F; --err:#E5625E;
+    --ok:#3FB68B;
+    /* Motion tokens (motion.ts): the composer trigger's rotation is the only
+       transform this screen adds, and it explains the open/closed state. */
+    --d-duration-fast:120ms; --d-duration-base:180ms; --d-duration-slow:280ms;
+    --d-ease-standard:cubic-bezier(0.2,0,0,1); --d-ease-decelerate:cubic-bezier(0,0,0.2,1);
     --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
   }
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
   html,body{margin:0}
   body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
-  .shell{display:flex;height:900px}
+  .shell{display:flex;min-height:900px}
+
+  /* ---------- app nav (AppShell) ---------- */
   .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
   .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
   .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
   .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px;transition:color 120ms cubic-bezier(.2,0,0,1),background-color 120ms cubic-bezier(.2,0,0,1)}
+  /* A visited link must never paint in the browser default blue or purple:
+     the nav items and the user block carry their own colour in every state. */
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
   .nav-item:hover{background:var(--raised);color:var(--ink)}
-  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
   .nav-item svg{flex:none;width:20px;height:20px}
-  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px}
-  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600}
-  .user-name{font-size:13px;font-weight:500}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .user:hover{background:var(--raised)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink)}
   .user-meta{font-size:12px;color:var(--dim)}
-  .main{flex:1;display:flex;flex-direction:column;min-width:0}
-  .topbar{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--grid)}
-  .topbar h1{margin:0;font-size:16px;font-weight:500;letter-spacing:-.01em}
-  .eyebrow{font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
-  .canvas{flex:1;overflow:hidden;padding:24px;display:flex;justify-content:center}
-  .col{width:100%;max-width:760px;display:flex;flex-direction:column;gap:16px}
-  .btn{border:1px solid transparent;border-radius:8px;padding:8px 16px;font:inherit;cursor:pointer;transition:background-color 120ms cubic-bezier(.2,0,0,1),border-color 120ms cubic-bezier(.2,0,0,1)}
-  .btn-primary{background:var(--accent);color:var(--on-accent)}
-  .btn-primary:hover{background:#3f89ff}
-  .msg-user{align-self:flex-end;max-width:78%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:10px 14px}
-  .msg-bot{align-self:flex-start;max-width:88%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:14px 16px}
+
+  /* ---------- chat route (ChatView.tsx:726) ---------- */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+  .canvas{flex:1;display:flex;min-height:0}
+  /* Sessions sidebar: 260px, 1px right border, its own scroll
+     (ChatView.tsx:582-591). */
+  .chats{flex:none;width:260px;border-right:1px solid var(--bsub);padding:12px;overflow-y:auto}
+  .chats-new{width:100%;margin-bottom:12px}
+  .chat-list{list-style:none;margin:0;padding:0}
+  .chat-item{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 12px;margin-bottom:4px;border-radius:8px}
+  .chat-item:hover{background:var(--raised)}
+  /* One active row only. The fill is accent-subtle; the title stays ink on
+     purpose: accent text over accent-subtle is ~4.1:1 and would fail AA at
+     14px, so the accent never becomes small text. */
+  .chat-item.active{background:var(--accsub)}
+  .chat-title{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--dim)}
+  .chat-item:hover .chat-title,.chat-item.active .chat-title{color:var(--ink)}
+  /* The real title span is flex:1 and wraps; it is never truncated. */
+  .chat-name{flex:1;min-width:0}
+  .chat-dot{flex:none;width:8px;height:8px;border-radius:9999px;background:var(--ok);animation:pulse 1.5s cubic-bezier(.2,0,0,1) infinite}
+  /* Per-session menu trigger: revealed on hover or keyboard focus, and always
+     visible on the open conversation (its menu is the one drawn open). */
+  .icon-btn{flex:none;background:none;border:none;border-radius:4px;padding:2px 6px;font:inherit;font-size:16px;line-height:1;color:var(--dim);cursor:pointer;opacity:0}
+  .chat-item:hover .icon-btn,.chat-item:focus-within .icon-btn,.chat-item.active .icon-btn,.icon-btn:focus-visible{opacity:1}
+  .icon-btn:hover{color:var(--ink);background:var(--raised)}
+
+  /* Popover menu: a plain raised surface, never glass (the system allows glass
+     only on modals, palette, toasts and the streaming indicator). */
+  .menu-wrap{position:relative;flex:none}
+  .menu{position:absolute;z-index:10;padding:4px;background:var(--raised);border:1px solid var(--bsub);border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,0.4);display:flex;flex-direction:column}
+  .menu.up{left:0;bottom:100%;margin-bottom:4px}
+  .menu.down{right:0;top:100%;margin-top:4px}
+  .menu-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:transparent;border:0;border-radius:8px;padding:8px 12px;color:var(--ink);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+  .menu-item:hover,.menu-item:focus-visible{background:var(--accsub)}
+
+  /* Chat area: scrollable message list above the composer (ChatView.tsx:727-737). */
+  .chat-view{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+  .chat-scroll{flex:1;overflow-y:auto;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+
+  /* ---------- messages (ChatMessage.tsx) ---------- */
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px}
   .msg-bot p{margin:0 0 10px}
   .msg-bot p:last-child{margin-bottom:0}
-  .meta{margin-top:10px;font-size:12px;color:var(--faint);font-family:var(--mono)}
-  .code{border:1px solid var(--bsub);border-radius:8px;overflow:hidden;margin:10px 0}
-  .code-head{display:flex;align-items:center;justify-content:space-between;background:var(--raised);padding:6px 10px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .meta{margin-top:8px;font-size:12px;color:var(--dim)}
+  .code{border:1px solid var(--bsub);border-radius:12px;overflow:hidden;margin:10px 0}
+  .code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--raised);padding:8px 12px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .code-actions{display:flex;align-items:center;gap:8px}
   .code-head button{background:var(--raised);border:1px solid var(--bsub);border-radius:4px;color:var(--ink);font-family:var(--mono);font-size:12px;padding:2px 8px;cursor:pointer}
-  .code pre{margin:0;padding:12px;background:var(--sunken);font-family:var(--mono);font-size:13px;line-height:18px;color:var(--ink);overflow:hidden}
+  .code-head button:hover{border-color:var(--bhover)}
+  .code pre{margin:0;padding:12px 16px;background:var(--sunken);font-family:var(--mono);font-size:13px;line-height:18px;color:var(--ink);overflow-x:auto;white-space:pre}
+  /* DataFrameTable: a CSV action above a plain table (DataFrameTable.tsx). */
   .artifact{border:1px solid var(--bsub);border-radius:10px;overflow:hidden;background:var(--surf);margin:10px 0}
-  .artifact-head{padding:8px 12px;border-bottom:1px solid var(--grid);display:flex;align-items:center;justify-content:space-between}
-  .pill{font-family:var(--mono);font-size:12px;padding:2px 8px;border-radius:4px;border:1px solid var(--bsub);color:var(--dim)}
-  .pill.ok{color:var(--ok);border-color:rgba(63,182,139,.35)}
+  .artifact-tools{display:flex;justify-content:flex-end;gap:8px;padding:8px 12px 0}
   table{width:100%;border-collapse:collapse}
   th{text-align:left;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border-bottom:1px solid var(--bsub)}
   th.num,td.num{text-align:right;font-family:var(--mono);font-size:13px}
   td{padding:8px 12px;border-bottom:1px solid var(--grid);font-size:13px}
   tbody tr:last-child td{border-bottom:0}
   tbody tr:hover td{background:var(--raised)}
-  .bars{display:flex;align-items:flex-end;gap:14px;height:96px;padding:12px}
-  .bar{flex:1;background:var(--accent);opacity:.85;border-radius:4px 4px 0 0}
+  /* Expanded artifact dialog: the card leaves the 760px column and takes the
+     full content width, over a plain black scrim (a scrim over data, not a
+     blurred glass surface, which the system forbids on data). */
+  .artifact-overlay{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px 0}
+  .dialog-scrim{position:absolute;inset:0;background:rgba(0,0,0,0.4);animation:scrim-in var(--d-duration-base) var(--d-ease-standard)}
+  .dialog{position:relative;z-index:1;width:100%;max-height:100%;overflow:auto;display:flex;flex-direction:column;background:var(--surf);border:1px solid var(--bsub);border-radius:10px;animation:dialog-in var(--d-duration-slow) var(--d-ease-decelerate)}
+  .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--grid)}
+  .dialog-title{margin:0;font-family:var(--mono);font-size:13px;color:var(--dim)}
+  .dialog-actions{display:flex;align-items:center;gap:8px}
+  .dialog-body{padding:0 16px 16px}
+  .truncation{margin:8px 0 0;font-size:12px;color:var(--dim)}
+  @keyframes dialog-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes scrim-in{from{opacity:0}to{opacity:1}}
+
+  /* Chart card: the board draws a hand-made inline SVG stand-in for the app's
+     Plotly figure (no external script allowed). Rules from design/system.md:
+     transparent plot background, gridline grid, mono axis labels, one accent. */
+  .chart-body{padding:8px 12px 12px}
+  .chart{display:block;width:100%;height:auto}
+  .chart .grid{stroke:var(--grid)}
+  .chart .bar{fill:var(--accent)}
+  .chart .axis-label{fill:var(--dim);font-family:var(--mono);font-size:11px}
+
+  /* Streaming status: plain text beside the dots. No background, border or
+     radius, so it never reads as a button or a menu (global.css:193, d-pulse). */
+  .status{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;margin:0;color:var(--dim);font-size:13px}
   .thinking{display:inline-flex;gap:5px;align-items:center}
-  .thinking i{width:6px;height:6px;border-radius:9999px;background:var(--accent);animation:think 1.2s cubic-bezier(.2,0,0,1) infinite}
+  .thinking i{width:6px;height:6px;border-radius:9999px;background:var(--accent);animation:pulse 1.2s cubic-bezier(.2,0,0,1) infinite}
   .thinking i:nth-child(2){animation-delay:120ms}
   .thinking i:nth-child(3){animation-delay:240ms}
-  @keyframes think{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
-  .note{position:fixed;right:16px;bottom:16px;max-width:330px;background:rgba(22,24,29,.75);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--dim)}
-  .note strong{color:var(--ink);font-weight:500}
+  @keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+
+  /* ---------- composer (ChatView.tsx:954-1050) ---------- */
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .composer-row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .composer-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--raised);border:1px solid var(--bsub);border-radius:9999px;color:var(--ink);cursor:pointer;transition:border-color var(--d-duration-fast) var(--d-ease-standard),background-color var(--d-duration-fast) var(--d-ease-standard)}
+  .composer-trigger:hover{border-color:var(--bhover)}
+  /* The `+` rotates 45deg into an `x` while the menu is open, keyed off the
+     same aria-expanded state the script maintains, so a click plays it. */
+  .composer-trigger svg{width:16px;height:16px;transition:transform var(--d-duration-fast) var(--d-ease-standard)}
+  .composer-trigger[aria-expanded="true"] svg{transform:rotate(45deg)}
+  .ask{flex:1;min-width:0;background:var(--surf);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;min-height:40px;resize:none}
+  .ask::placeholder{color:var(--dim)}
+  .ask:focus-visible{border-color:var(--accent)}
+
+  /* ---------- buttons ---------- */
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background-color 120ms cubic-bezier(.2,0,0,1),border-color 120ms cubic-bezier(.2,0,0,1),box-shadow 120ms cubic-bezier(.2,0,0,1)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  /* Hover lightens the one accent with border-subtle white at 8%: no second
+     blue and no hex outside design/system.md. */
+  .btn-primary:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  /* Disabled text never uses ink-faint (3.88:1 at 13px): ink-dim stays at
+     7.13:1 on surface. The raised fill and the not-allowed cursor carry the state. */
+  .btn:disabled{background:var(--raised);color:var(--dim);border-color:var(--bsub);cursor:not-allowed}
+  .btn-sm{padding:2px 8px;font-size:12px}
+
+  /* In normal document flow, under the shell: the caption never covers content. */
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
   @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
+<!-- Modernization direction: the composer `+` menu follows ChatGPT ("Add files and more") / Claude / Microsoft Copilot ("+"); the per-session row menu follows ChatGPT / Gemini / Claude / Perplexity `...`; both are the W3C ARIA APG menu-button pattern. -->
 <div class="shell">
   <nav class="sidebar" aria-label="Navegación principal">
     <div class="brand"><span class="dot"></span> Datara</div>
@@ -96,69 +194,383 @@
   </nav>
 
   <div class="main">
-    <header class="topbar">
-      <div>
-        <div class="eyebrow">Conversación</div>
-        <h1>Ventas 2026</h1>
-      </div>
-      <button class="btn btn-primary" type="button">Nuevo análisis</button>
-    </header>
-
     <div class="canvas">
-      <div class="col">
-        <div class="msg-user">¿Qué región creció más este trimestre y cuánto pesa sobre el total?</div>
+      <!-- Sessions sidebar. ChatView.tsx:582-591: 260px, 1px right border,
+           its own scroll and the "Nuevo chat" action. Each row keeps its title
+           and streaming dot; the session actions live behind one menu. -->
+      <aside class="chats" aria-label="Tus chats">
+        <button class="btn btn-secondary chats-new" type="button">Nuevo chat</button>
+        <ul class="chat-list">
+          <li class="chat-item active">
+            <a class="chat-title" href="#chat-ventas" aria-current="true"><span class="chat-name">Ventas 2026</span></a>
+            <div class="menu-wrap">
+              <button id="row-menu-1-btn" type="button" class="icon-btn menu-trigger" aria-haspopup="menu" aria-expanded="true" aria-controls="menu-row-1" aria-label="Opciones de la sesión" title="Opciones de la sesión">⋯</button>
+              <div class="menu down" id="menu-row-1" role="menu" aria-labelledby="row-menu-1-btn">
+                <button type="button" role="menuitem" class="menu-item">Renombrar</button>
+                <button type="button" role="menuitem" class="menu-item">Eliminar</button>
+              </div>
+            </div>
+          </li>
+          <li class="chat-item">
+            <a class="chat-title" href="#chat-region"><span class="chat-name">¿Qué región creció más este trimestre?</span><span class="chat-dot" role="img" aria-label="Respuesta en curso" title="Respuesta en curso"></span></a>
+            <div class="menu-wrap">
+              <button id="row-menu-2-btn" type="button" class="icon-btn menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-row-2" aria-label="Opciones de la sesión" title="Opciones de la sesión">⋯</button>
+              <div class="menu down" id="menu-row-2" role="menu" aria-labelledby="row-menu-2-btn" hidden>
+                <button type="button" role="menuitem" class="menu-item">Renombrar</button>
+                <button type="button" role="menuitem" class="menu-item">Eliminar</button>
+              </div>
+            </div>
+          </li>
+          <li class="chat-item">
+            <a class="chat-title" href="#chat-margenes"><span class="chat-name">Comparar márgenes por región</span></a>
+            <div class="menu-wrap">
+              <button id="row-menu-3-btn" type="button" class="icon-btn menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-row-3" aria-label="Opciones de la sesión" title="Opciones de la sesión">⋯</button>
+              <div class="menu down" id="menu-row-3" role="menu" aria-labelledby="row-menu-3-btn" hidden>
+                <button type="button" role="menuitem" class="menu-item">Renombrar</button>
+                <button type="button" role="menuitem" class="menu-item">Eliminar</button>
+              </div>
+            </div>
+          </li>
+          <li class="chat-item">
+            <a class="chat-title" href="#chat-precios"><span class="chat-name">Precios de proveedores 2025</span></a>
+            <div class="menu-wrap">
+              <button id="row-menu-4-btn" type="button" class="icon-btn menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-row-4" aria-label="Opciones de la sesión" title="Opciones de la sesión">⋯</button>
+              <div class="menu down" id="menu-row-4" role="menu" aria-labelledby="row-menu-4-btn" hidden>
+                <button type="button" role="menuitem" class="menu-item">Renombrar</button>
+                <button type="button" role="menuitem" class="menu-item">Eliminar</button>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </aside>
 
-        <div class="msg-bot">
-          <p>Centro creció <strong>12,4%</strong> y es la única región con alza sostenida en los tres trimestres. Concentra el <strong>62%</strong> del importe total.</p>
-          <div class="code">
-            <div class="code-head">
-              <span>python</span>
-              <button type="button">Copiar</button>
-            </div>
-            <pre>df_ventas = df.groupby("region", as_index=False)["importe"].sum()
+      <!-- Chat area: the message list scrolls, the composer stays put. -->
+      <div class="chat-view">
+        <div class="chat-scroll">
+          <div class="col">
+            <div class="msg-user">¿Qué región creció más este trimestre y cuánto pesa sobre el total?</div>
+
+            <div class="msg-bot">
+              <p>Centro creció <strong>12,4%</strong> y es la única región con alza sostenida en los tres trimestres. Concentra el <strong>62%</strong> del importe total.</p>
+              <div class="code">
+                <div class="code-head">
+                  <span>Python</span>
+                  <span class="code-actions">
+                    <button type="button" class="code-toggle" aria-expanded="false" aria-controls="code-colapsado">Ver código</button>
+                    <button type="button">Copiar</button>
+                  </span>
+                </div>
+                <pre id="code-colapsado" hidden>df_ventas = df.groupby("region", as_index=False)["importe"].sum()
 df_ventas = df_ventas.sort_values("importe", ascending=False)</pre>
-          </div>
-          <div class="artifact">
-            <div class="artifact-head">
-              <span class="eyebrow">df_ventas</span>
-              <span class="pill ok">listo</span>
+              </div>
+              <!-- DataFrameTable.tsx:98-112 renders only the `Descargar CSV`
+                   action; `Expandir` is the board's escape hatch out of the
+                   760px column. The columns are the frame's own (region, importe). -->
+              <div class="artifact">
+                <div class="artifact-tools">
+                  <button class="btn btn-secondary btn-sm" type="button" title="Descarga las filas visibles como archivo CSV">Descargar CSV</button>
+                  <button id="artifact-expand" class="btn btn-secondary btn-sm" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Expandir la tabla a todo el ancho" title="Saca la tabla de la columna de 760px y la muestra a todo el ancho">Expandir</button>
+                </div>
+                <table>
+                  <thead><tr><th>Región</th><th class="num">Importe</th></tr></thead>
+                  <tbody>
+                    <tr><td>Centro</td><td class="num">1.284.930,55</td></tr>
+                    <tr><td>Litoral</td><td class="num">908.117,00</td></tr>
+                    <tr><td>Patagonia</td><td class="num">412.550,20</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <!-- PlotlyChart.tsx:144-158 renders only `Descargar PNG`; the
+                   board draws the figure as inline SVG (the app uses Plotly)
+                   and adds its own `Expandir`. -->
+              <div class="artifact">
+                <div class="artifact-tools">
+                  <button class="btn btn-secondary btn-sm" type="button" title="Descarga el gráfico como imagen PNG">Descargar PNG</button>
+                  <button id="chart-expand" class="btn btn-secondary btn-sm" type="button" aria-haspopup="dialog" aria-expanded="false" aria-label="Expandir el gráfico a todo el ancho" title="Saca el gráfico de la columna de 760px y lo muestra a todo el ancho">Expandir</button>
+                </div>
+                <div class="chart-body">
+                  <svg class="chart" viewBox="0 0 720 300" role="img" aria-label="Importe por región: Centro 1.284.930,55; Litoral 908.117,00; Patagonia 412.550,20; Cuyo 388.204,75; NOA 341.870,10" preserveAspectRatio="xMidYMid meet">
+                    <line class="grid" x1="72" y1="16" x2="704" y2="16"/>
+                    <line class="grid" x1="72" y1="96" x2="704" y2="96"/>
+                    <line class="grid" x1="72" y1="176" x2="704" y2="176"/>
+                    <line class="grid" x1="72" y1="256" x2="704" y2="256"/>
+                    <rect class="bar" x="103" y="50.4" width="64" height="205.6"/>
+                    <rect class="bar" x="230" y="110.7" width="64" height="145.3"/>
+                    <rect class="bar" x="356" y="190" width="64" height="66"/>
+                    <rect class="bar" x="482" y="193.9" width="64" height="62.1"/>
+                    <rect class="bar" x="609" y="201.3" width="64" height="54.7"/>
+                    <text class="axis-label" x="135" y="284" text-anchor="middle">Centro</text>
+                    <text class="axis-label" x="262" y="284" text-anchor="middle">Litoral</text>
+                    <text class="axis-label" x="388" y="284" text-anchor="middle">Patagonia</text>
+                    <text class="axis-label" x="514" y="284" text-anchor="middle">Cuyo</text>
+                    <text class="axis-label" x="641" y="284" text-anchor="middle">NOA</text>
+                    <text class="axis-label" x="64" y="16" text-anchor="end" dominant-baseline="middle">1.500.000</text>
+                    <text class="axis-label" x="64" y="96" text-anchor="end" dominant-baseline="middle">1.000.000</text>
+                    <text class="axis-label" x="64" y="176" text-anchor="end" dominant-baseline="middle">500.000</text>
+                    <text class="axis-label" x="64" y="256" text-anchor="end" dominant-baseline="middle">0</text>
+                  </svg>
+                </div>
+              </div>
+              <p class="meta">1.842 tokens · US$ 0,0041</p>
             </div>
-            <table>
-              <thead><tr><th>Región</th><th class="num">Importe</th><th class="num">Var.</th></tr></thead>
-              <tbody>
-                <tr><td>Centro</td><td class="num">1.284.930,55</td><td class="num">+12,4%</td></tr>
-                <tr><td>Litoral</td><td class="num">908.117,00</td><td class="num">-2,1%</td></tr>
-                <tr><td>Patagonia</td><td class="num">412.550,20</td><td class="num">+7,8%</td></tr>
-              </tbody>
-            </table>
+
+            <p class="status" role="status" aria-live="polite"><span class="thinking" aria-hidden="true"><i></i><i></i><i></i></span>Respuesta en curso</p>
           </div>
-          <div class="artifact">
-            <div class="artifact-head">
-              <span class="eyebrow">Importe por región</span>
-              <span class="pill">gráfico</span>
-            </div>
-            <div class="bars" role="img" aria-label="Importe por región: Centro 1,28M, Litoral 908 mil, Patagonia 412 mil">
-              <div class="bar" style="height:96%"></div>
-              <div class="bar" style="height:68%"></div>
-              <div class="bar" style="height:31%"></div>
-            </div>
-          </div>
-          <div class="meta">1.842 tokens · US$ 0,0041 · 2,3 s</div>
         </div>
 
-        <div class="msg-bot">
-          <span class="thinking" role="status" aria-label="Analizando"><i></i><i></i><i></i></span>
+        <!-- Composer. The three secondary actions of ChatView.tsx:975-1021
+             (attach / save / privacy) live behind the `+` menu; the field and
+             Enviar keep their real strings and state. -->
+        <div class="composer">
+          <div class="composer-row">
+            <div class="menu-wrap">
+              <button id="composer-menu-btn" type="button" class="composer-trigger menu-trigger" aria-haspopup="menu" aria-expanded="true" aria-controls="menu-composer" aria-label="Más opciones" title="Más opciones">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+              <div class="menu up" id="menu-composer" role="menu" aria-labelledby="composer-menu-btn">
+                <button type="button" role="menuitem" class="menu-item">Adjuntar archivo</button>
+                <button type="button" role="menuitem" class="menu-item">Guardar análisis</button>
+                <button type="button" role="menuitem" class="menu-item">Privacidad</button>
+              </div>
+            </div>
+            <textarea class="ask" rows="2" placeholder="Escribe una pregunta sobre tus datos…" aria-label="Escribe una pregunta sobre tus datos…"></textarea>
+            <button class="btn btn-primary" type="button" disabled>Enviar</button>
+          </div>
+        </div>
+
+        <!-- Expanded artifact dialog (W3C ARIA APG dialog pattern). Real parts:
+             the table columns (DataFrameTable.tsx:115-137), `Descargar CSV`
+             (98-112) and the truncation notice (170-174). The frame name comes
+             from the table artifact's payload; the panel takes the full content
+             width over the scrim. -->
+        <div class="artifact-overlay" id="artifact-overlay" hidden>
+          <div class="dialog-scrim" aria-hidden="true"></div>
+          <div class="dialog" id="artifact-dialog" role="dialog" aria-modal="true" aria-labelledby="artifact-dialog-title">
+            <div class="dialog-head">
+              <p class="dialog-title" id="artifact-dialog-title">df_ventas</p>
+              <div class="dialog-actions">
+                <button id="artifact-descargar" class="btn btn-secondary btn-sm" type="button" title="Descarga las filas visibles como archivo CSV">Descargar CSV</button>
+                <button id="artifact-close" class="btn btn-secondary btn-sm" type="button" aria-label="Cerrar la tabla expandida">Cerrar</button>
+              </div>
+            </div>
+            <div class="dialog-body">
+              <table>
+                <thead><tr><th>Región</th><th class="num">Importe</th></tr></thead>
+                <tbody>
+                  <tr><td>Centro</td><td class="num">1.284.930,55</td></tr>
+                  <tr><td>Litoral</td><td class="num">908.117,00</td></tr>
+                  <tr><td>Patagonia</td><td class="num">412.550,20</td></tr>
+                  <tr><td>Cuyo</td><td class="num">388.204,75</td></tr>
+                  <tr><td>NOA</td><td class="num">341.870,10</td></tr>
+                  <tr><td>NEA</td><td class="num">296.430,40</td></tr>
+                  <tr><td>Metropolitana</td><td class="num">254.118,60</td></tr>
+                  <tr><td>Pampeana</td><td class="num">198.775,30</td></tr>
+                </tbody>
+              </table>
+              <p class="truncation">Mostrando las primeras 8 de 12 filas.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Expanded chart dialog (W3C ARIA APG dialog pattern). PlotlyChart.tsx:144-158
+             is the real `Descargar PNG` action; the figure is the board's inline SVG. -->
+        <div class="artifact-overlay" id="chart-overlay" hidden>
+          <div class="dialog-scrim" aria-hidden="true"></div>
+          <div class="dialog" id="chart-dialog" role="dialog" aria-modal="true" aria-labelledby="chart-dialog-title">
+            <div class="dialog-head">
+              <p class="dialog-title" id="chart-dialog-title">Importe por región</p>
+              <div class="dialog-actions">
+                <button id="chart-descargar" class="btn btn-secondary btn-sm" type="button" title="Descarga el gráfico como imagen PNG">Descargar PNG</button>
+                <button id="chart-close" class="btn btn-secondary btn-sm" type="button" aria-label="Cerrar el gráfico expandido">Cerrar</button>
+              </div>
+            </div>
+            <div class="dialog-body">
+              <svg class="chart" viewBox="0 0 720 300" role="img" aria-label="Importe por región: Centro 1.284.930,55; Litoral 908.117,00; Patagonia 412.550,20; Cuyo 388.204,75; NOA 341.870,10" preserveAspectRatio="xMidYMid meet">
+                <line class="grid" x1="72" y1="16" x2="704" y2="16"/>
+                <line class="grid" x1="72" y1="96" x2="704" y2="96"/>
+                <line class="grid" x1="72" y1="176" x2="704" y2="176"/>
+                <line class="grid" x1="72" y1="256" x2="704" y2="256"/>
+                <rect class="bar" x="103" y="50.4" width="64" height="205.6"/>
+                <rect class="bar" x="230" y="110.7" width="64" height="145.3"/>
+                <rect class="bar" x="356" y="190" width="64" height="66"/>
+                <rect class="bar" x="482" y="193.9" width="64" height="62.1"/>
+                <rect class="bar" x="609" y="201.3" width="64" height="54.7"/>
+                <text class="axis-label" x="135" y="284" text-anchor="middle">Centro</text>
+                <text class="axis-label" x="262" y="284" text-anchor="middle">Litoral</text>
+                <text class="axis-label" x="388" y="284" text-anchor="middle">Patagonia</text>
+                <text class="axis-label" x="514" y="284" text-anchor="middle">Cuyo</text>
+                <text class="axis-label" x="641" y="284" text-anchor="middle">NOA</text>
+                <text class="axis-label" x="64" y="16" text-anchor="end" dominant-baseline="middle">1.500.000</text>
+                <text class="axis-label" x="64" y="96" text-anchor="end" dominant-baseline="middle">1.000.000</text>
+                <text class="axis-label" x="64" y="176" text-anchor="end" dominant-baseline="middle">500.000</text>
+                <text class="axis-label" x="64" y="256" text-anchor="end" dominant-baseline="middle">0</text>
+              </svg>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </div>
 </div>
 
-<aside class="note">
-  <strong>Board 1 de 3 — shell y chat.</strong> Dirección para T2: burbujas, bloque de código y artifacts dejan
-  los grises claros y heredan la superficie oscura. El ancho de columna (760px) y la nav de 240px ya están
-  implementados en T1. Las etiquetas en español son las que nombra el design system; hoy el código dice
-  <span style="font-family:var(--mono)">Files / Archives / Settings</span> — decisión pendiente tuya.
-</aside>
+<p class="caption">Pantalla de chat: las opciones viven detrás de menús, y «Expandir» y «Cerrar» son del tablero (no de la app) y abren cada artifact —tabla y gráfico— a todo el ancho sobre un fondo atenuado; el gráfico es un SVG dibujado a mano porque la app usa Plotly; haz clic en «Expandir» para verlo (ChatView.tsx:954-1050).</p>
+
+<script>
+  // El bloque de código nace colapsado. El botón es un <button> real: se llega
+  // con Tab, Enter y Espacio, y anuncia su estado con aria-expanded.
+  (function () {
+    var toggles = document.querySelectorAll(".code-toggle");
+    for (var i = 0; i < toggles.length; i++) {
+      toggles[i].addEventListener("click", function () {
+        var panel = document.getElementById(this.getAttribute("aria-controls"));
+        if (!panel) return;
+        var expanded = this.getAttribute("aria-expanded") === "true";
+        this.setAttribute("aria-expanded", String(!expanded));
+        this.textContent = expanded ? "Ver código" : "Ocultar código";
+        panel.hidden = expanded;
+      });
+    }
+
+    // Menús: patrón menu-button de W3C ARIA APG. El disparador es un <button>
+    // real con aria-haspopup="menu" y aria-expanded; el menú es un hermano con
+    // role="menu" y sus role="menuitem". El menú no es enfocable: lo son el
+    // disparador y los ítems.
+    function isOpen(trigger) {
+      return trigger.getAttribute("aria-expanded") === "true";
+    }
+    function closeMenu(trigger, menu) {
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+    }
+    function openMenu(trigger, menu, last) {
+      menu.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      var list = menu.querySelectorAll('[role="menuitem"]');
+      if (list.length) list[last ? list.length - 1 : 0].focus();
+    }
+    var triggers = document.querySelectorAll(".menu-trigger");
+    for (var t = 0; t < triggers.length; t++) {
+      (function (trigger) {
+        var menu = document.getElementById(trigger.getAttribute("aria-controls"));
+        if (!menu) return;
+        var items = menu.querySelectorAll('[role="menuitem"]');
+
+        trigger.addEventListener("click", function () {
+          if (isOpen(trigger)) closeMenu(trigger, menu);
+          else openMenu(trigger, menu, false);
+        });
+
+        // Enter y Espacio abren; las flechas abren y entran por el extremo.
+        trigger.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            if (!isOpen(trigger)) openMenu(trigger, menu, false);
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            openMenu(trigger, menu, false);
+          } else if (e.key === "ArrowUp") {
+            e.preventDefault();
+            openMenu(trigger, menu, true);
+          } else if (e.key === "Escape" && isOpen(trigger)) {
+            closeMenu(trigger, menu);
+            trigger.focus();
+          }
+        });
+
+        for (var k = 0; k < items.length; k++) {
+          (function (item, idx) {
+            item.addEventListener("keydown", function (e) {
+              if (e.key === "Escape") {
+                // Cierra y devuelve el foco al disparador.
+                e.preventDefault();
+                closeMenu(trigger, menu);
+                trigger.focus();
+              } else if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+                // Activa el ítem, cierra y devuelve el foco al disparador.
+                e.preventDefault();
+                closeMenu(trigger, menu);
+                trigger.focus();
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                items[(idx + 1) % items.length].focus();
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                items[(idx - 1 + items.length) % items.length].focus();
+              } else if (e.key === "Tab") {
+                closeMenu(trigger, menu);
+              }
+            });
+          })(items[k], k);
+        }
+
+        // Un clic fuera cierra el menú abierto.
+        document.addEventListener("click", function (e) {
+          if (!isOpen(trigger)) return;
+          var node = e.target;
+          if (node === trigger || menu.contains(node) || trigger.contains(node)) return;
+          closeMenu(trigger, menu);
+        });
+      })(triggers[t]);
+    }
+
+    // Diálogos de artifact (tabla y gráfico): patrón dialog de W3C ARIA APG.
+    // Cada tarjeta tiene su propio disparador y su overlay; abrir uno cierra el
+    // otro. El foco entra al panel; Escape y «Cerrar» lo cierran y lo devuelven
+    // al disparador; Tab queda dentro de los controles del panel.
+    var pairs = [
+      ["artifact-expand", "artifact-overlay", "artifact-dialog", "artifact-close"],
+      ["chart-expand", "chart-overlay", "chart-dialog", "chart-close"]
+    ];
+    var cards = [];
+    for (var c = 0; c < pairs.length; c++) {
+      cards.push({
+        trigger: document.getElementById(pairs[c][0]),
+        overlay: document.getElementById(pairs[c][1]),
+        dialog: document.getElementById(pairs[c][2]),
+        close: document.getElementById(pairs[c][3])
+      });
+    }
+    function hideCard(card) {
+      card.overlay.hidden = true;
+      card.trigger.setAttribute("aria-expanded", "false");
+    }
+    function openCard(card) {
+      for (var o = 0; o < cards.length; o++) {
+        if (cards[o] !== card && !cards[o].overlay.hidden) hideCard(cards[o]);
+      }
+      card.overlay.hidden = false;
+      card.trigger.setAttribute("aria-expanded", "true");
+      card.close.focus();
+    }
+    function closeCard(card) {
+      hideCard(card);
+      card.trigger.focus();
+    }
+    for (var q = 0; q < cards.length; q++) {
+      (function (card) {
+        if (!card.trigger || !card.overlay || !card.dialog || !card.close) return;
+        card.trigger.addEventListener("click", function () { openCard(card); });
+        card.close.addEventListener("click", function () { closeCard(card); });
+        card.dialog.addEventListener("keydown", function (e) {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            closeCard(card);
+            return;
+          }
+          if (e.key === "Tab") {
+            var focusables = card.dialog.querySelectorAll("button");
+            if (!focusables.length) return;
+            e.preventDefault();
+            var idx = Array.prototype.indexOf.call(focusables, document.activeElement);
+            var next = e.shiftKey
+              ? (idx <= 0 ? focusables.length - 1 : idx - 1)
+              : (idx + 1) % focusables.length;
+            focusables[next].focus();
+          }
+        });
+      })(cards[q]);
+    }
+  })();
+</script>
 </body>
 </html>
