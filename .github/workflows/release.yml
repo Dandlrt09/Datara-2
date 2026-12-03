@@ -25,6 +25,11 @@ jobs:
   # and pull request runs, so the two can never disagree — see tests.yml.
   tests:
     name: Tests
+    # The called workflow only reads the repository. The release declares
+    # `contents: write` for its own use, and a called workflow inherits the
+    # caller's token, so the gate is narrowed explicitly back to read-only.
+    permissions:
+      contents: read
     uses: ./.github/workflows/tests.yml
 
   windows:
