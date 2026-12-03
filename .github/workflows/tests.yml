@@ -1,0 +1,87 @@
+name: Tests
+
+# The two suites the release depends on, run on every branch push and every pull
+# request. `Release` builds and publishes a tagged commit; this workflow is what
+# says whether that commit was green. Until T8 landed, nothing in the repository
+# ran a test: the release published a build whose suite nobody ran, and the only
+# guard was running the suites by hand before pushing.
+#
+# Deliberately no `paths-ignore`: a documentation-only commit is cheap to check
+# and a narrow filter is how this hole reopens quietly.
+#
+# Quoted so YAML 1.1 parsers (PyYAML) do not read the key as a boolean; GitHub
+# Actions accepts a quoted key.
+"on":
+  push:
+    branches:
+      - "**"
+  pull_request:
+
+# Read-only: neither suite writes to the repository.
+permissions:
+  contents: read
+
+# A branch push and its pull request are the same work twice. `github.head_ref`
+# is set only on pull request events, so both share one group and the newer run
+# cancels the older one instead of doubling the minutes.
+concurrency:
+  group: tests-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend suite
+    runs-on: ubuntu-latest
+    env:
+      # Same pin as the release workflow: `requires-python` is open (>=3.12), so
+      # without this the checked interpreter drifts from the one that ships.
+      UV_PYTHON: "3.14"
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+
+      # `--group dev` is the part the release workflow does not need and this one
+      # cannot do without: pytest lives in the dev dependency group, not in an
+      # extra, so `uv sync --all-extras` alone leaves the suite unrunnable.
+      - name: Sync the Python environment
+        run: uv sync --all-extras --group dev
+
+      # No secrets: every environment read in tests/ is a monkeypatch.setenv the
+      # test performs itself, and the suite passes with no provider key present.
+      - name: Run the backend suite
+        run: uv run pytest -q
+
+  web:
+    name: Web suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Same pin as the release workflow: nothing in the repository pins Node
+      # (no `engines` field, no .nvmrc) and Vite 6 requires ^18 || ^20 || >=22.
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install the frontend dependencies
+        run: npm ci
+
+      - name: Run the web suite
+        run: npm test
+
+      # The build is part of the check, not a separate concern: the suite can be
+      # green while `vite build` fails on a type or an import error.
+      - name: Build the frontend
+        run: npm run build
