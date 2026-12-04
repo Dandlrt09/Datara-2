@@ -479,22 +479,35 @@ function PrivacyPanelContent({
           </ul>
         )}
 
-        <button
-          type="button"
-          className="d-btn d-btn-secondary"
-          aria-expanded={showPreview}
-          aria-controls={summaryId}
-          onClick={() => {
-            if (showPreview) setShowJson(false);
-            setShowPreview(!showPreview);
-          }}
-          style={{ display: "inline-flex", alignItems: "center", gap: space.sm }}
-        >
-          <Chevron open={showPreview} color={palette.inkDim} />
-          <span>{showPreview ? "Ocultar qué se envía" : "Ver qué se envía"}</span>
-        </button>
+        {/* T2e / R4-001: the summary is derived from `privacy.data`, so with
+            no data it would fall back to an empty list and claim "Se enviarán
+            0 archivos al proveedor del modelo" — the same unsupported
+            assertion the level field no longer makes. Without data the card
+            owns the surface and the viewer is not offered at all. */}
+        {hasData && (
+          <button
+            type="button"
+            className="d-btn d-btn-secondary"
+            aria-expanded={showPreview}
+            aria-controls={summaryId}
+            onClick={() => {
+              if (showPreview) setShowJson(false);
+              setShowPreview(!showPreview);
+            }}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: space.sm,
+            }}
+          >
+            <Chevron open={showPreview} color={palette.inkDim} />
+            <span>
+              {showPreview ? "Ocultar qué se envía" : "Ver qué se envía"}
+            </span>
+          </button>
+        )}
 
-        {showPreview && (
+        {hasData && showPreview && (
           <div
             id={summaryId}
             style={{

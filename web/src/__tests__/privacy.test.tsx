@@ -274,6 +274,9 @@ describe("PrivacyPanel", () => {
       <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
     );
 
+    // R4-001: the viewer is offered only once the panel has data, so the
+    // first read has to resolve before the disclosure exists.
+    await screen.findByLabelText("Nivel de privacidad de la sesión");
     // The human summary is the first layer: opening it must not expose JSON.
     fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
     const jsonButton = await screen.findByRole("button", {
@@ -312,6 +315,12 @@ describe("PrivacyPanel", () => {
       screen.queryByLabelText("Nivel de privacidad de la sesión"),
     ).toBeNull();
     expect(screen.queryByText(/Se envía todo el perfil/)).toBeNull();
+    // R4-001: the same rule covers the outgoing summary. With no data the
+    // file list falls back to empty, so opening the summary would claim
+    // "Se enviarán 0 archivos al proveedor del modelo" — telling the analyst
+    // nothing leaves the machine when the truth is unknown.
+    expect(screen.queryByText("Ver qué se envía")).toBeNull();
+    expect(screen.queryByText(/Se enviarán 0 archivos/)).toBeNull();
   });
 
   it("says it is loading while the outgoing preview is on its way", async () => {
