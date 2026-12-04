@@ -321,7 +321,12 @@ function PrivacyPanelContent({
 
   const privacy = useSessionPrivacy(sessionId);
   const updateSession = useUpdateSessionPrivacy();
-  const preview = usePrivacyPreview(sessionId, showPreview);
+  // R4-002 / R4-003: the exact outgoing payload is only needed by the JSON
+  // layer, so the read fires there and not one level up. Requesting it from
+  // the human summary both wasted a round trip (the summary is derived from
+  // the session-privacy payload) and hid the read's own loading, error and
+  // offline cards behind a disclosure the analyst had not opened yet.
+  const preview = usePrivacyPreview(sessionId, showJson);
   // F7 (T10) + T2e: resolve each read honestly. `hasData` separates a failed
   // FIRST read (nothing on screen) from a failed REVALIDATION over cached
   // data, which the repo answers with `stale` instead of an error card.

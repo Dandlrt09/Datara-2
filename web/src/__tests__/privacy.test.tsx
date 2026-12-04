@@ -291,6 +291,30 @@ describe("PrivacyPanel", () => {
     expect(pre.textContent).toContain("dataset_1.xlsx");
   });
 
+  it("asks for the outgoing payload only where its result is shown (R4-002)", async () => {
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Nivel de privacidad de la sesión");
+    const previewCalls = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith("/preview"),
+      );
+
+    // The human summary is derived from the session privacy payload, so
+    // opening it must not fire the preview request at all (R4-003).
+    fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+    await screen.findByRole("button", { name: "Ver como JSON" });
+    expect(previewCalls()).toHaveLength(0);
+
+    // The request now fires in the layer that shows its loading, error and
+    // offline cards, so a degraded preview endpoint can never be silent
+    // (R4-002).
+    fireEvent.click(screen.getByRole("button", { name: "Ver como JSON" }));
+    await screen.findByTestId("privacy-preview");
+    expect(previewCalls()).toHaveLength(1);
+  });
+
   it("says it is loading while the session privacy is on its way", () => {
     // A query that never resolves keeps the panel in its pending state.
     vi.stubGlobal(
