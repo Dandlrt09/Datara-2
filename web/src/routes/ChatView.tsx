@@ -26,6 +26,7 @@ import { SheetPicker } from "../components/SheetPicker";
 import { SaveAnalysisDialog } from "../components/SaveAnalysisDialog";
 // F6 (T6): session/file privacy controls and the outgoing-payload viewer.
 import { PrivacyPanel } from "../components/PrivacyPanel";
+import { palette } from "../design/tokens";
 // F5 (S5): the crossing panel of the open session. It renders nothing until
 // the session holds at least two files, and owns its own reads.
 import CrossingPanel from "../components/CrossingPanel";
@@ -771,16 +772,8 @@ export default function ChatView() {
               <button
                 type="button"
                 onClick={() => tourStore.openTour()}
-                style={{
-                  marginTop: "16px",
-                  padding: "6px 14px",
-                  fontSize: "0.9em",
-                  backgroundColor: "#f1f3f5",
-                  color: "#333",
-                  border: "1px solid #ccc",
-                  borderRadius: "4px",
-                  cursor: "pointer",
-                }}
+                className="d-btn d-btn-secondary"
+                style={{ marginTop: "16px" }}
               >
                 Ver el recorrido guiado
               </button>
@@ -808,7 +801,11 @@ export default function ChatView() {
                 {loadOlderError && (
                   <p
                     role="alert"
-                    style={{ color: "#c62828", margin: "0 0 8px", fontSize: "0.9em" }}
+                    style={{
+                      color: palette.errorText,
+                      margin: "0 0 8px",
+                      fontSize: "0.9em",
+                    }}
                   >
                     No se pudieron cargar los mensajes anteriores.
                   </p>
@@ -922,7 +919,7 @@ export default function ChatView() {
         )}
         {!chatError && retryAvailable && (
           <div style={{ marginBottom: 8 }}>
-            <span style={{ color: "#555", marginRight: 8 }}>
+            <span style={{ color: palette.inkDim, marginRight: 8 }}>
               El último turno quedó sin respuesta.
             </span>
             <button
@@ -936,7 +933,7 @@ export default function ChatView() {
         {(uploadFileMut.isPending || attachError || attachNotice) && (
           <div style={{ marginBottom: 8 }}>
             {uploadFileMut.isPending ? (
-              <div role="status" style={{ color: "#555" }}>
+              <div role="status" style={{ color: palette.inkDim }}>
                 <span style={{ marginRight: 8 }}>Subiendo archivo…</span>
                 <button
                   onClick={() => {
@@ -948,11 +945,11 @@ export default function ChatView() {
                 </button>
               </div>
             ) : attachError ? (
-              <p role="alert" style={{ color: "#c62828", margin: 0 }}>
+              <p role="alert" style={{ color: palette.errorText, margin: 0 }}>
                 {attachError}
               </p>
             ) : (
-              <p role="status" style={{ color: "#2e7d32", margin: 0 }}>
+              <p role="status" style={{ color: palette.success, margin: 0 }}>
                 {attachNotice}
               </p>
             )}
@@ -968,7 +965,7 @@ export default function ChatView() {
         )}
         {saveNotice && (
           <div style={{ marginBottom: 8 }}>
-            <p role="status" style={{ color: "#2e7d32", margin: 0 }}>
+            <p role="status" style={{ color: palette.success, margin: 0 }}>
               Análisis guardado. <Link to="/app/archives">Ver análisis</Link>
             </p>
           </div>
