@@ -22,8 +22,23 @@ from server.services.releases import ReleaseInfo
 from server.version import APP_VERSION
 
 REPO = "Dandlrt09/Datara-2"
-RELEASE_URL = f"https://github.com/{REPO}/releases/tag/v0.2.0"
 DIGEST = "b" * 64
+
+
+def _newer_than_running() -> str:
+    """One patch above the running version.
+
+    The fixtures that announce a newer release have to stay newer than
+    ``APP_VERSION`` for as long as this file exists. A hardcoded literal stops
+    being newer the day the app version catches up with it — which is what
+    failed the first 0.2.0 release run — so it is derived instead.
+    """
+    major, minor, patch = (int(part) for part in APP_VERSION.split("."))
+    return f"{major}.{minor}.{patch + 1}"
+
+
+NEWER_VERSION = _newer_than_running()
+RELEASE_URL = f"https://github.com/{REPO}/releases/tag/v{NEWER_VERSION}"
 
 
 @pytest.fixture
@@ -55,14 +70,16 @@ class TestLatestReleaseEndpoint:
         }
 
     def test_a_newer_release_is_announced(self, client, monkeypatch):
-        info = ReleaseInfo(version="0.2.0", release_url=RELEASE_URL, sha256=DIGEST)
+        info = ReleaseInfo(
+            version=NEWER_VERSION, release_url=RELEASE_URL, sha256=DIGEST
+        )
         monkeypatch.setattr(releases_router, "latest_release", lambda **_: info)
 
         response = client.get("/api/releases/latest")
 
         assert response.status_code == 200
         assert response.json() == {
-            "latest_version": "0.2.0",
+            "latest_version": NEWER_VERSION,
             "release_url": RELEASE_URL,
             "sha256": DIGEST,
             "update_available": True,
@@ -81,12 +98,14 @@ class TestLatestReleaseEndpoint:
         assert client.get("/api/releases/latest").json()["update_available"] is False
 
     def test_a_release_without_a_digest_still_answers(self, client, monkeypatch):
-        info = ReleaseInfo(version="0.2.0", release_url=RELEASE_URL, sha256=None)
+        info = ReleaseInfo(
+            version=NEWER_VERSION, release_url=RELEASE_URL, sha256=None
+        )
         monkeypatch.setattr(releases_router, "latest_release", lambda **_: info)
 
         body = client.get("/api/releases/latest").json()
 
-        assert body["latest_version"] == "0.2.0"
+        assert body["latest_version"] == NEWER_VERSION
         assert body["sha256"] is None
         assert body["update_available"] is True
 
