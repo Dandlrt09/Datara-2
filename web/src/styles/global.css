@@ -1271,3 +1271,82 @@ already say which conversation is open. */
 .d-crossing-imbalance {
   margin: 0;
 }
+
+/* ---------------------------------------------------------------------- *
+ * Data tables (T3)                                                       *
+ *                                                                        *
+ * The artifact table, in the 760px chat column and inside the expanded   *
+ * dialog (one render path). Values are the ones the board draws in       *
+ * design/dark-cockpit/01-shell-and-chat.html. Additive block: nothing    *
+ * above it changes.                                                      *
+ * ---------------------------------------------------------------------- */
+
+/* The actions row above both artifact bodies (the table and the chart). */
+.d-artifact-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--d-shift-md);
+  margin-bottom: var(--d-shift-sm);
+}
+
+.d-table-scroll {
+  overflow-x: auto;
+}
+
+.d-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--d-ink);
+}
+
+.d-table th {
+  padding: var(--d-shift-md) 12px;
+  border-bottom: 1px solid var(--d-border-subtle);
+  color: var(--d-ink-dim);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+/* The header IS the sort control, so it has to read as one. */
+.d-table th:hover {
+  color: var(--d-ink);
+}
+
+.d-table td {
+  padding: var(--d-shift-md) 12px;
+  border-bottom: 1px solid var(--d-gridline);
+  font-size: 13px;
+}
+
+/* The last row's divider is the table's own edge. */
+.d-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.d-table tbody tr:hover td {
+  background: var(--d-surface-raised);
+}
+
+/* Numeric columns: right-aligned and monospaced, the treatment the board
+   marks as `num`. Two selectors because `th` states its own alignment. */
+.d-table th.d-table-num,
+.d-table td.d-table-num {
+  text-align: right;
+  font-family: var(--d-font-mono);
+}
+
+.d-table-empty {
+  color: var(--d-ink-dim);
+}
+
+.d-table-caption {
+  margin: var(--d-shift-sm) 0 0;
+  color: var(--d-ink-dim);
+  font-size: 12px;
+}
