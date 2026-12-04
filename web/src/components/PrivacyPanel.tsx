@@ -26,8 +26,9 @@ import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
 import { Loading } from "./Loading";
 import { StaleDataNotice } from "./StaleDataNotice";
-import { elevation, font, palette, radius, space, text } from "../design/tokens";
+import { font, palette, radius, space, text } from "../design/tokens";
 import { duration, easing, transition } from "../design/motion";
+import { overlayStyle, panelChromeStyle } from "./modalChrome";
 
 export interface PrivacyPanelProps {
   sessionId: string | null;
@@ -35,9 +36,6 @@ export interface PrivacyPanelProps {
   open: boolean;
   onClose: () => void;
 }
-
-/** Flat scrim behind the dialog. Dark Cockpit forbids glass on forms. */
-const SCRIM_FILL = "rgba(0, 0, 0, 0.5)";
 
 /** "1 archivo" / "3 archivos", shared by the lead and the per-level rows. */
 function fileCountLabel(n: number): string {
@@ -114,30 +112,6 @@ function groupByEffectiveLevel(files: FilePrivacyEntry[]) {
     files: files.filter((file) => file.effective_level === level),
   })).filter((group) => group.files.length > 0);
 }
-
-const overlayStyle: CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  background: SCRIM_FILL,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: space.gutterLg,
-  zIndex: 1000,
-};
-
-const panelStyle: CSSProperties = {
-  position: "relative",
-  width: "90%",
-  maxWidth: 560,
-  maxHeight: "85vh",
-  overflowY: "auto",
-  background: palette.surface,
-  border: `1px solid ${palette.borderSubtle}`,
-  borderRadius: radius.lg,
-  boxShadow: elevation.lg,
-  padding: space.gutterLg,
-};
 
 const titleStyle: CSSProperties = {
   margin: `0 0 ${space.md}px`,
@@ -381,7 +355,10 @@ function PrivacyPanelContent({
         aria-labelledby={titleId}
         tabIndex={-1}
         style={{
-          ...panelStyle,
+          ...panelChromeStyle,
+          maxWidth: 560,
+          maxHeight: "85vh",
+          overflowY: "auto",
           animation: reducedMotion
             ? undefined
             : `d-rise ${duration.slow}ms ${easing.decelerate} both`,

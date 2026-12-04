@@ -1,8 +1,9 @@
 import { useCallback, useId, useRef, useState, type CSSProperties } from "react";
 import { useFocusTrap } from "./WizardOverlay/useFocusTrap";
-import { elevation, palette, radius, space, text } from "../design/tokens";
+import { palette, space, text } from "../design/tokens";
 import { duration, easing } from "../design/motion";
 import { useReducedMotion } from "../lib/useReducedMotion";
+import { overlayStyle, panelChromeStyle } from "./modalChrome";
 
 export interface SaveAnalysisDialogProps {
   /** Whether the dialog is visible. When false, nothing is rendered. */
@@ -18,31 +19,6 @@ export interface SaveAnalysisDialogProps {
   /** Error copy shown inside the dialog so the user can retry or adjust. */
   error?: string | null;
 }
-
-/** Flat scrim behind the dialog. Dark Cockpit forbids glass on forms. */
-const SCRIM_FILL = "rgba(0, 0, 0, 0.5)";
-
-const overlayStyle: CSSProperties = {
-  position: "fixed",
-  inset: 0,
-  background: SCRIM_FILL,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  padding: space.gutterLg,
-  zIndex: 1000,
-};
-
-const panelStyle: CSSProperties = {
-  position: "relative",
-  width: "90%",
-  maxWidth: 420,
-  background: palette.surface,
-  border: `1px solid ${palette.borderSubtle}`,
-  borderRadius: radius.lg,
-  boxShadow: elevation.lg,
-  padding: space.gutterLg,
-};
 
 const titleStyle: CSSProperties = {
   margin: `0 0 ${space.lg}px`,
@@ -130,7 +106,8 @@ function SaveAnalysisDialogContent({
         aria-labelledby={titleId}
         tabIndex={-1}
         style={{
-          ...panelStyle,
+          ...panelChromeStyle,
+          maxWidth: 420,
           animation: reducedMotion
             ? undefined
             : `d-rise ${duration.slow}ms ${easing.decelerate} both`,
