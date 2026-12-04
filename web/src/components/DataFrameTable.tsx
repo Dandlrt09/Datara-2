@@ -76,6 +76,26 @@ export default function DataFrameTable({
     });
   }, [rows, sortKey, sortAsc]);
 
+  /** Which columns the board draws as numeric (right-aligned, monospace).
+   * A column qualifies when every value it actually shows is a number; a
+   * column with a text cell, or with no value at all, keeps the default
+   * treatment — deciding from the first row alone would misalign mixed
+   * columns. */
+  const numericColumns = useMemo(
+    () =>
+      columns.map((_, colIdx) => {
+        let seen = false;
+        for (const row of rows) {
+          const value = row[colIdx];
+          if (value == null) continue;
+          if (typeof value !== "number") return false;
+          seen = true;
+        }
+        return seen;
+      }),
+    [columns, rows],
+  );
+
   function handleSort(colIdx: number) {
     if (sortKey === colIdx) {
       setSortAsc((prev) => !prev);
@@ -96,25 +116,11 @@ export default function DataFrameTable({
 
   return (
     <div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          gap: 8,
-          marginBottom: 4,
-        }}
-      >
+      <div className="d-artifact-tools">
         <button
+          type="button"
           onClick={handleDownloadCsv}
-          style={{
-            background: "#fff",
-            color: "#555",
-            border: "1px solid #ccc",
-            borderRadius: 4,
-            cursor: "pointer",
-            fontSize: "0.75em",
-            padding: "2px 8px",
-          }}
+          className="d-btn d-btn-secondary d-btn-sm"
           title="Descarga las filas visibles como archivo CSV"
         >
           Descargar CSV
@@ -136,21 +142,15 @@ export default function DataFrameTable({
           </button>
         )}
       </div>
-      <div style={{ overflowX: "auto" }}>
-      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+      <div className="d-table-scroll">
+      <table className="d-table">
         <thead>
           <tr>
             {columns.map((col, i) => (
               <th
                 key={i}
                 onClick={() => handleSort(i)}
-                style={{
-                  cursor: "pointer",
-                  borderBottom: "2px solid #ccc",
-                  padding: "8px 12px",
-                  textAlign: "left",
-                  userSelect: "none",
-                }}
+                className={numericColumns[i] ? "d-table-num" : undefined}
               >
                 {col}
                 {sortKey === i ? (sortAsc ? " ▲" : " ▼") : ""}
@@ -163,11 +163,7 @@ export default function DataFrameTable({
             <tr>
               <td
                 colSpan={Math.max(columns.length, 1)}
-                style={{
-                  padding: "6px 12px",
-                  borderBottom: "1px solid #eee",
-                  color: "#777",
-                }}
+                className="d-table-empty"
               >
                 Sin resultados
               </td>
@@ -178,10 +174,7 @@ export default function DataFrameTable({
                 {row.map((cell, ci) => (
                   <td
                     key={ci}
-                    style={{
-                      padding: "6px 12px",
-                      borderBottom: "1px solid #eee",
-                    }}
+                    className={numericColumns[ci] ? "d-table-num" : undefined}
                   >
                     {formatTableValue(cell, numberFormat)}
                   </td>
@@ -193,7 +186,7 @@ export default function DataFrameTable({
       </table>
       </div>
       {totalRows != null && totalRows > rows.length && (
-        <p style={{ margin: "4px 0 0", color: "#777", fontSize: "0.8em" }}>
+        <p className="d-table-caption">
           {`Mostrando las primeras ${rows.length} de ${formatNumber(totalRows, numberFormat)} filas.`}
         </p>
       )}
