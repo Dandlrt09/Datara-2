@@ -12,7 +12,9 @@ import { useState } from "react";
 import { queryUiState } from "../lib/queryState";
 import { ErrorCard } from "./ErrorCard";
 import { Loading } from "./Loading";
+import { SelectFrame } from "./SelectFrame";
 import { formatNumber, usePreferences } from "../lib/preferences";
+import { palette } from "../design/tokens";
 import {
   useConfirmCrossing,
   useCrossing,
@@ -51,10 +53,15 @@ const GUIDE_STEPS = [
 const GUIDE_NOTE =
   "Siempre hay un cruce activo por sesión: puedes cambiarlo o quitarlo cuando quieras.";
 
-/** The panel's frame. The state branches below render it too, so a slow read
- * or a failed one still occupies the same strip of the chat screen instead of
- * collapsing to nothing. */
-const PANEL_STYLE = { borderTop: "1px solid #ddd", padding: "8px 16px" };
+/** Dim field label shared by the picker's selects (board 06 `.row label`). */
+const LABEL_STYLE = { color: palette.inkDim, fontSize: 13 };
+
+/** The off state's two reasons. The next action differs by what is missing:
+ * "adjunta otro" reads wrong when there is no file yet. */
+const OFF_HINT_ONE =
+  "Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta otro y se habilita.";
+const OFF_HINT_ZERO =
+  "Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta el primero y se habilita.";
 
 /* F7 (S3/D3): the two reads behind this panel say what they are doing. A slow
  * load is not "no crossing", and a failed one is not "no crossing" either. */
@@ -130,7 +137,7 @@ export default function CrossingPanel({
 
   if (filesState === "error") {
     return (
-      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+      <div className="d-crossing" data-testid="crossing-panel">
         <ErrorCard
           title={QUERY_ERROR_TITLE}
           error={filesQuery.error}
@@ -142,7 +149,7 @@ export default function CrossingPanel({
 
   if (filesState === "paused") {
     return (
-      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+      <div className="d-crossing" data-testid="crossing-panel">
         <ErrorCard
           variant="warning"
           title="Sin conexión"
@@ -156,7 +163,7 @@ export default function CrossingPanel({
 
   if (filesState === "loading") {
     return (
-      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+      <div className="d-crossing" data-testid="crossing-panel">
         <Loading label={LOADING_FILES} />
       </div>
     );
@@ -165,9 +172,104 @@ export default function CrossingPanel({
   // A disabled files read has nothing to cross: render nothing.
   if (filesState === "idle") return null;
 
-  // Fewer than two datasets is the deliberate F5 design, not a missing state:
-  // the panel simply has nothing to cross.
-  if (files.length < 2) return null;
+  const canCross = files.length >= 2;
+
+  // The bar is always present once the files read resolved. The resting row is
+  // one quiet control, not two boxed buttons: a small monochrome merge icon,
+  // "Cruzar archivos" with a chevron that points down and rotates when open,
+  // and "¿Cómo funciona?" as a ghost link.
+  const bar = (
+    <div className="d-crossing-bar">
+      <svg
+        className="d-crossing-icon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="6" cy="6" r="2.5" />
+        <circle cx="6" cy="18" r="2.5" />
+        <circle cx="18" cy="12" r="2.5" />
+        <path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13" />
+      </svg>
+      <button
+        type="button"
+        className="d-crossing-toggle"
+        aria-expanded={canCross && open}
+        disabled={!canCross}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span>Cruzar archivos</span>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="d-crossing-link"
+        aria-expanded={guideOpen}
+        onClick={() => setGuideOpen((value) => !value)}
+      >
+        ¿Cómo funciona?
+      </button>
+    </div>
+  );
+
+  // S7: the inline help is closed until the analyst asks for it, and it stays
+  // reachable while the crossing control is off.
+  const guide = guideOpen && (
+    <div className="d-crossing-guide">
+      <p className="d-crossing-guide-title">Cómo cruzar dos archivos</p>
+      <ol
+        style={{
+          margin: 0,
+          paddingLeft: 20,
+          display: "flex",
+          flexDirection: "column",
+          gap: 6,
+        }}
+      >
+        {GUIDE_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+      <p className="d-crossing-guide-note">{GUIDE_NOTE}</p>
+      <button
+        type="button"
+        className="d-btn d-btn-secondary"
+        onClick={() => setGuideOpen(false)}
+      >
+        Cerrar
+      </button>
+    </div>
+  );
+
+  // Fewer than two files is no longer a hidden panel (the deliberate F5 null
+  // the maintainer reversed): the bar stays visible and OFF, and Datara
+  // explains the reason and the next action. "¿Cómo funciona?" stays usable
+  // because explaining is always useful.
+  if (!canCross) {
+    return (
+      <div className="d-crossing" data-testid="crossing-panel">
+        {bar}
+        <p className="d-crossing-hint">
+          {files.length === 0 ? OFF_HINT_ZERO : OFF_HINT_ONE}
+        </p>
+        {guide}
+      </div>
+    );
+  }
 
   // R4-1: a crossing-only failure must not take the whole panel down. The
   // files read is healthy, so the picker still works and the analyst can keep
@@ -181,7 +283,7 @@ export default function CrossingPanel({
       actionLabel="Reintentar"
       onRetry={retryCrossing}
     >
-      <p style={{ margin: "0 0 12px", color: "#555" }}>
+      <p style={{ margin: "0 0 12px", color: palette.inkDim }}>
         Puedes seguir eligiendo archivos y proponer un cruce. El cruce activo se
         leerá cuando reintentes.
       </p>
@@ -190,7 +292,7 @@ export default function CrossingPanel({
 
   if (crossingState === "paused") {
     return (
-      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+      <div className="d-crossing" data-testid="crossing-panel">
         <ErrorCard
           variant="warning"
           title="Sin conexión"
@@ -204,7 +306,7 @@ export default function CrossingPanel({
 
   if (crossingState === "loading") {
     return (
-      <div data-testid="crossing-panel" style={PANEL_STYLE}>
+      <div className="d-crossing" data-testid="crossing-panel">
         <Loading label={LOADING_CROSSING} />
       </div>
     );
@@ -286,57 +388,12 @@ export default function CrossingPanel({
   };
 
   return (
-    <div
-      data-testid="crossing-panel"
-      style={PANEL_STYLE}
-    >
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <button type="button" onClick={() => setOpen((value) => !value)}>
-          Cruzar archivos
-        </button>
-        <button
-          type="button"
-          onClick={() => setGuideOpen((value) => !value)}
-        >
-          ¿Cómo funciona?
-        </button>
-      </div>
+    <div className="d-crossing" data-testid="crossing-panel">
+      {bar}
 
       {crossingWarning}
 
-      {guideOpen && (
-        <div
-          style={{
-            marginTop: 8,
-            maxWidth: 640,
-            background: "#f8f9fa",
-            border: "1px solid #e0e0e0",
-            borderRadius: 6,
-            padding: "8px 12px",
-          }}
-        >
-          <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
-            Cómo cruzar dos archivos
-          </p>
-          <ol
-            style={{
-              margin: 0,
-              paddingLeft: 20,
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-            }}
-          >
-            {GUIDE_STEPS.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <p style={{ margin: "8px 0", color: "#555" }}>{GUIDE_NOTE}</p>
-          <button type="button" onClick={() => setGuideOpen(false)}>
-            Cerrar
-          </button>
-        </div>
-      )}
+      {guide}
 
       {active && (
         <div style={{ marginTop: 8 }}>
@@ -345,7 +402,11 @@ export default function CrossingPanel({
           </p>
           {/* The stored recipe carries no counts and they are never
               re-measured on load, so no numbers are shown here. */}
-          <button type="button" onClick={handleDelete}>
+          <button
+            type="button"
+            className="d-btn d-btn-secondary"
+            onClick={handleDelete}
+          >
             Quitar cruce
           </button>
         </div>
@@ -361,49 +422,67 @@ export default function CrossingPanel({
             maxWidth: 640,
           }}
         >
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <label htmlFor="crossing-left-file">Archivo izquierdo</label>
-            <select
-              id="crossing-left-file"
-              value={leftFileId ?? ""}
-              onChange={(event) => {
-                setLeftFileId(
-                  event.target.value ? Number(event.target.value) : null,
-                );
-                setLeftKey("");
-              }}
-            >
-              <option value="">Elige un archivo</option>
-              {files.map((file) => (
-                <option key={file.id} value={file.id}>
-                  {file.filename}
-                </option>
-              ))}
-            </select>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <label htmlFor="crossing-left-file" style={LABEL_STYLE}>
+              Archivo izquierdo
+            </label>
+            <SelectFrame>
+              <select
+                id="crossing-left-file"
+                className="d-select"
+                value={leftFileId ?? ""}
+                onChange={(event) => {
+                  setLeftFileId(
+                    event.target.value ? Number(event.target.value) : null,
+                  );
+                  setLeftKey("");
+                }}
+              >
+                <option value="">Elige un archivo</option>
+                {files.map((file) => (
+                  <option key={file.id} value={file.id}>
+                    {file.filename}
+                  </option>
+                ))}
+              </select>
+            </SelectFrame>
 
-            <label htmlFor="crossing-right-file">Archivo derecho</label>
-            <select
-              id="crossing-right-file"
-              value={rightFileId ?? ""}
-              onChange={(event) => {
-                setRightFileId(
-                  event.target.value ? Number(event.target.value) : null,
-                );
-                setRightKey("");
-              }}
-            >
-              <option value="">Elige un archivo</option>
-              {files.map((file) => (
-                <option key={file.id} value={file.id}>
-                  {file.filename}
-                </option>
-              ))}
-            </select>
+            <label htmlFor="crossing-right-file" style={LABEL_STYLE}>
+              Archivo derecho
+            </label>
+            <SelectFrame>
+              <select
+                id="crossing-right-file"
+                className="d-select"
+                value={rightFileId ?? ""}
+                onChange={(event) => {
+                  setRightFileId(
+                    event.target.value ? Number(event.target.value) : null,
+                  );
+                  setRightKey("");
+                }}
+              >
+                <option value="">Elige un archivo</option>
+                {files.map((file) => (
+                  <option key={file.id} value={file.id}>
+                    {file.filename}
+                  </option>
+                ))}
+              </select>
+            </SelectFrame>
           </div>
 
           <div>
             <button
               type="button"
+              className="d-btn d-btn-secondary"
               onClick={handlePropose}
               disabled={!filesPicked}
             >
@@ -413,63 +492,89 @@ export default function CrossingPanel({
 
           {proposalLine && <p style={{ margin: 0 }}>{proposalLine}</p>}
           {proposalReason && (
-            <p style={{ margin: 0, color: "#666", fontSize: "0.9em" }}>
+            <p style={{ margin: 0, color: palette.inkDim, fontSize: 12.5 }}>
               {proposalReason}
             </p>
           )}
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <label htmlFor="crossing-left-key">
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <label htmlFor="crossing-left-key" style={LABEL_STYLE}>
               Columna del archivo izquierdo
             </label>
-            <select
-              id="crossing-left-key"
-              value={leftKey}
-              onChange={(event) => setLeftKey(event.target.value)}
-            >
-              <option value="">Elige una columna</option>
-              {leftColumns.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <SelectFrame>
+              <select
+                id="crossing-left-key"
+                className="d-select"
+                value={leftKey}
+                onChange={(event) => setLeftKey(event.target.value)}
+              >
+                <option value="">Elige una columna</option>
+                {leftColumns.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </SelectFrame>
 
-            <label htmlFor="crossing-right-key">
+            <label htmlFor="crossing-right-key" style={LABEL_STYLE}>
               Columna del archivo derecho
             </label>
-            <select
-              id="crossing-right-key"
-              value={rightKey}
-              onChange={(event) => setRightKey(event.target.value)}
-            >
-              <option value="">Elige una columna</option>
-              {rightColumns.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <SelectFrame>
+              <select
+                id="crossing-right-key"
+                className="d-select"
+                value={rightKey}
+                onChange={(event) => setRightKey(event.target.value)}
+              >
+                <option value="">Elige una columna</option>
+                {rightColumns.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </SelectFrame>
           </div>
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <label htmlFor="crossing-how">Tipo de cruce</label>
-            <select
-              id="crossing-how"
-              value={how}
-              onChange={(event) => setHow(event.target.value as JoinKind)}
-            >
-              {JOIN_KINDS.map((kind) => (
-                <option key={kind.value} value={kind.value}>
-                  {kind.label}
-                </option>
-              ))}
-            </select>
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <label htmlFor="crossing-how" style={LABEL_STYLE}>
+              Tipo de cruce
+            </label>
+            <SelectFrame>
+              <select
+                id="crossing-how"
+                className="d-select"
+                value={how}
+                onChange={(event) => setHow(event.target.value as JoinKind)}
+              >
+                {JOIN_KINDS.map((kind) => (
+                  <option key={kind.value} value={kind.value}>
+                    {kind.label}
+                  </option>
+                ))}
+              </select>
+            </SelectFrame>
           </div>
 
           <div>
             <button
               type="button"
+              className="d-btn d-btn-primary"
               onClick={handleConfirm}
               disabled={!keysPicked}
             >
@@ -483,7 +588,7 @@ export default function CrossingPanel({
             </p>
           )}
           {error && (
-            <p role="alert" style={{ margin: 0, color: "#c62828" }}>
+            <p role="alert" style={{ margin: 0, color: palette.errorText }}>
               {error}
             </p>
           )}

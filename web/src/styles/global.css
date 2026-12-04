@@ -949,3 +949,130 @@ already say which conversation is open. */
   pointer-events: none;
   color: var(--d-ink-dim);
 }
+
+/* ---------------------------------------------------------------------- *
+ * Crossing panel (T2g)                                                   *
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The chat's crossing strip (`CrossingPanel.tsx`). The frame's legacy `#ddd`
+ * top hairline becomes the system border; the resting bar is one quiet row
+ * (a small monochrome icon, the quiet control and a ghost link), never two
+ * boxed buttons. Additive: no existing rule is modified or removed.
+ */
+.d-crossing {
+  border-top: 1px solid var(--d-border-subtle);
+  padding: 8px 16px;
+}
+
+.d-crossing-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--d-shift-lg);
+}
+
+.d-crossing-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-crossing-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--d-ink-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: color var(--d-duration-fast) var(--d-ease-standard),
+    background-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-crossing-toggle:hover {
+  color: var(--d-ink);
+  background: var(--d-surface-raised);
+}
+
+/* The chevron points down and rotates 180deg when open, so it reads as a
+   disclosure and never as a "go" arrow. */
+.d-crossing-toggle svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+  transition: transform var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-crossing-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* Off state (< 2 files): the system's disabled treatment -- raised fill,
+   ink-dim text (never ink-faint), not-allowed -- and the hover stays put. */
+.d-crossing-toggle:disabled {
+  background: var(--d-surface-raised);
+  color: var(--d-ink-dim);
+  border-color: var(--d-border-subtle);
+  cursor: not-allowed;
+}
+
+.d-crossing-toggle:disabled:hover {
+  background: var(--d-surface-raised);
+  color: var(--d-ink-dim);
+}
+
+.d-crossing-link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--d-ink-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: transparent;
+  transition: color var(--d-duration-fast) var(--d-ease-standard),
+    text-decoration-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-crossing-link:hover {
+  color: var(--d-ink);
+  text-decoration-color: var(--d-ink);
+}
+
+/* One dim line where Datara explains why the control is off (L24). */
+.d-crossing-hint {
+  margin: 6px 0 0;
+  color: var(--d-ink-dim);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+/* The guide "¿Cómo funciona?" opens: legacy #f8f9fa / #e0e0e0 became the
+   raised surface plus the system hairline. */
+.d-crossing-guide {
+  margin-top: 8px;
+  max-width: 640px;
+  padding: 8px 12px;
+  background: var(--d-surface-raised);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 10px;
+}
+
+.d-crossing-guide-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.d-crossing-guide-note {
+  margin: 8px 0;
+  color: var(--d-ink-dim);
+  font-size: 13px;
+}

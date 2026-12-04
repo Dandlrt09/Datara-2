@@ -160,7 +160,10 @@ describe("CrossingPanel", () => {
     deleteMock.mockReset();
   });
 
-  it("shows nothing with a single file in the session", () => {
+  // L24: the maintainer reversed the deliberate F5 null ("no oculto sino más
+  // bien apagado"). The bar is always there once the files read resolved; with
+  // fewer than two files the control is OFF and Datara explains the reason.
+  it("keeps the bar visible and off with a single file, and explains why", () => {
     useCrossingFilesMock.mockReturnValue({
       data: [leftFile],
       isLoading: false,
@@ -172,13 +175,65 @@ describe("CrossingPanel", () => {
       refetch: vi.fn(),
     });
     renderWithProviders(<CrossingPanel sessionId="ses-1" />);
-    expect(screen.queryByText("Cruzar archivos")).toBeNull();
+
+    const toggle = screen.getByRole("button", {
+      name: "Cruzar archivos",
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(
+      screen.getByText(
+        "Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta otro y se habilita.",
+      ),
+    ).toBeTruthy();
+    // The off state is neither a form nor a failure: no picker, no status and
+    // no alert region.
     expect(screen.queryByText("Archivo izquierdo")).toBeNull();
-    // F5 keeps this a deliberate null, not a state: with the data resolved and
-    // fewer than two files there is nothing to cross, so neither a loading
-    // notice nor an error card may appear.
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+    // Explaining is always useful, so the guide stays reachable while off.
+    fireEvent.click(screen.getByRole("button", { name: "¿Cómo funciona?" }));
+    expect(screen.getByText("Cómo cruzar dos archivos")).toBeTruthy();
+  });
+
+  it("keeps the bar visible and off with zero files, prompting for the first", () => {
+    useCrossingFilesMock.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    const toggle = screen.getByRole("button", {
+      name: "Cruzar archivos",
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    // The zero-file variant says "el primero": "adjunta otro" reads wrong when
+    // there is no file yet.
+    expect(
+      screen.getByText(
+        "Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta el primero y se habilita.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Archivo izquierdo")).toBeNull();
+  });
+
+  it("keeps the crossing control enabled with two files, and opens the form", () => {
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    const toggle = screen.getByRole("button", {
+      name: "Cruzar archivos",
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    openPanel();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText("Archivo izquierdo")).toBeTruthy();
   });
 
   it("says it is loading while the session's files are on their way", () => {
@@ -491,7 +546,7 @@ describe("CrossingPanel", () => {
     ).toBeTruthy();
   });
 
-  it("reveals the toggle when a file mutation invalidates the files family", async () => {
+  it("enables the crossing control when a file mutation invalidates the files family", async () => {
     // The network answers "zero files" first and "two files" after the
     // invalidation every file mutation performs (upload/delete/rename/sheet).
     const fetchMock = vi
@@ -510,7 +565,18 @@ describe("CrossingPanel", () => {
     const view = renderWithProviders(<CrossingPanel sessionId="ses-1" />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Cruzar archivos")).toBeNull();
+    // With zero files the bar is present but OFF (L24); the invalidation is
+    // what flips the control on. Wait for the first read to resolve, since the
+    // bar only exists once it has.
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Cruzar archivos",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true),
+    );
 
     // The real contract the file mutations use (useFiles.ts).
     await act(async () => {
@@ -518,7 +584,13 @@ describe("CrossingPanel", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByText("Cruzar archivos")).toBeTruthy(),
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Cruzar archivos",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
