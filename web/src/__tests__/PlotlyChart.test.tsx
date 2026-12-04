@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import PlotlyChart from "../components/PlotlyChart";
+import { font, palette } from "../design/tokens";
 
 // The component lazy-imports plotly.js-dist-min; intercept the dynamic import
 // with a lightweight fake PlotlyStatic so no real plotly runs in jsdom.
@@ -125,6 +126,87 @@ describe("PlotlyChart expand affordance", () => {
     });
     fireEvent.click(expand);
     expect(onExpand).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("PlotlyChart Dark Cockpit theme", () => {
+  beforeEach(() => {
+    plotly.newPlot.mockClear();
+    plotly.react.mockClear();
+  });
+
+  it("paints the chrome the design system requires around the figure", async () => {
+    render(<PlotlyChart plotlyJson={FIGURE} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const layout = plotly.newPlot.mock.calls[0][2] as Record<string, unknown>;
+
+    // Without this layer Plotly draws its own defaults: a light paper and the
+    // browser font, i.e. a white box inside a dark app. Every value here comes
+    // from `tokens.ts` through `design/plotlyTheme.ts`.
+    expect(layout.paper_bgcolor).toBe("transparent");
+    expect(layout.plot_bgcolor).toBe("transparent");
+    expect(layout.xaxis).toMatchObject({
+      gridcolor: palette.gridline,
+      tickfont: { family: font.mono, color: palette.inkDim },
+    });
+    expect(layout.yaxis).toMatchObject({ gridcolor: palette.gridline });
+    // The tooltip and the modebar are chrome too, and both default to light.
+    expect(layout.hoverlabel).toMatchObject({ bgcolor: palette.surfaceRaised });
+    expect(layout.modebar).toMatchObject({ bgcolor: "transparent" });
+    // No invented chart colour: the system has no multi-series ramp, so the
+    // theme must not ship a `colorway` of its own.
+    expect(layout.colorway).toBeUndefined();
+    // `responsive` still rides along: the container refit depends on it.
+    expect(layout.responsive).toBe(true);
+  });
+
+  it("keeps the figure's own values and still themes the axes it declares", async () => {
+    const figure = {
+      data: FIGURE.data,
+      layout: {
+        title: { text: "Importe por región" },
+        colorway: ["#2E7DFF", "#3FB68B"],
+        xaxis: { title: { text: "Región" }, gridcolor: "#ff0000" },
+      },
+    };
+    render(<PlotlyChart plotlyJson={figure} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const layout = plotly.newPlot.mock.calls[0][2] as Record<string, unknown>;
+
+    // A figure that styles itself is never overruled by the theme: a repaint
+    // does not get to decide what the model's figure says.
+    expect(layout.title).toEqual({ text: "Importe por región" });
+    expect(layout.colorway).toEqual(["#2E7DFF", "#3FB68B"]);
+    expect((layout.xaxis as Record<string, unknown>).gridcolor).toBe("#ff0000");
+    // …but the keys it leaves unset still inherit the system, which a shallow
+    // merge of `xaxis` would have silently dropped.
+    expect(layout.xaxis).toMatchObject({
+      title: { text: "Región" },
+      tickfont: { family: font.mono },
+    });
+    expect(layout.yaxis).toMatchObject({ gridcolor: palette.gridline });
+  });
+
+  it("themes the update path too, and keeps the figure's layout on it", async () => {
+    const { rerender } = render(<PlotlyChart plotlyJson={FIGURE} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+
+    const second = {
+      data: [{ type: "line", x: ["b"], y: [2] }],
+      layout: { title: { text: "Segundo cuadro" } },
+    };
+    rerender(<PlotlyChart plotlyJson={second} />);
+    await waitFor(() => expect(plotly.react).toHaveBeenCalled());
+
+    const [el, data, layout] = plotly.react.mock.calls[0] as [
+      Element,
+      unknown,
+      Record<string, unknown>,
+    ];
+    expect(el).toBe(screen.getByTestId("plotly-chart"));
+    expect(data).toEqual(second.data);
+    expect(layout.paper_bgcolor).toBe("transparent");
+    expect(layout.title).toEqual({ text: "Segundo cuadro" });
   });
 });
 
