@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ErrorCard } from "./ErrorCard";
 import { useSelectFileSheet, type SheetSelectResult } from "../queries/useFiles";
+import { palette, space } from "../design/tokens";
 
 export interface SheetPickerProps {
   /** The upload the picker re-profiles. */
@@ -62,20 +63,27 @@ export function SheetPicker({
       <div
         style={{
           display: "flex",
-          gap: 8,
+          gap: space.sm,
           alignItems: "center",
           flexWrap: "wrap",
         }}
       >
-        <label htmlFor={`sheet-picker-${fileId}`} style={{ color: "#555" }}>
+        <label
+          htmlFor={`sheet-picker-${fileId}`}
+          style={{ color: palette.inkDim, fontSize: 13 }}
+        >
           Hoja:
         </label>
+        {/* Chrome (surface, border, hover and focus) comes from the shared
+            `.d-select` class; only the width is local geometry, because the
+            class fills its container. */}
         <select
           id={`sheet-picker-${fileId}`}
+          className="d-select"
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
           disabled={pending}
-          style={{ padding: "6px 12px", minWidth: 160 }}
+          style={{ width: "auto", minWidth: 170 }}
         >
           {sheets.map((sheet) => (
             <option key={sheet} value={sheet}>
@@ -83,7 +91,12 @@ export function SheetPicker({
             </option>
           ))}
         </select>
-        <button onClick={handleApply} disabled={pending || !selected}>
+        <button
+          type="button"
+          className="d-btn d-btn-secondary"
+          onClick={handleApply}
+          disabled={pending || !selected}
+        >
           {pending ? "Aplicando…" : "Analizar esta hoja"}
         </button>
       </div>

@@ -57,6 +57,25 @@ describe("SheetPicker", () => {
     await waitFor(() => expect(onSelected).toHaveBeenCalled());
   });
 
+  it("skins the controls with the shared Dark Cockpit classes", () => {
+    useSelectFileSheetMock.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+      isError: false,
+    });
+
+    renderWithProviders(
+      <SheetPicker fileId={1} sheets={["Data", "Meta"]} currentSheet="Data" />
+    );
+
+    // The select and the apply button wear the shared cockpit chrome; the
+    // picker contributes no private skin of its own.
+    expect(screen.getByRole("combobox").className).toBe("d-select");
+    expect(
+      screen.getByRole("button", { name: "Analizar esta hoja" }).className
+    ).toBe("d-btn d-btn-secondary");
+  });
+
   it("disables the apply button while the switch is pending", () => {
     useSelectFileSheetMock.mockReturnValue({
       mutateAsync: vi.fn(),
