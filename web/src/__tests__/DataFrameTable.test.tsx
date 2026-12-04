@@ -62,6 +62,50 @@ describe("DataFrameTable display", () => {
     render(<DataFrameTable columns={["monto"]} rows={[[1234.5]]} />);
     expect(screen.getByText("1.234,5")).toBeTruthy();
   });
+
+  it("marks a numeric column for the board's right-aligned mono treatment", () => {
+    render(
+      <DataFrameTable
+        columns={["region", "monto"]}
+        rows={[
+          ["Centro", 1284930.55],
+          ["Litoral", 908117],
+        ]}
+      />,
+    );
+    // The board draws its amount column with `class="num"` and leaves the text
+    // column alone (01-shell-and-chat.html).
+    expect(screen.getByText("monto").className).toContain("d-table-num");
+    expect(screen.getByText("1.284.930,55").className).toContain("d-table-num");
+    expect(screen.getByText("region").className).not.toContain("d-table-num");
+    expect(screen.getByText("Centro").className).not.toContain("d-table-num");
+  });
+
+  it("keeps a mixed column, and a column with no evidence, out of the numeric treatment", () => {
+    render(<DataFrameTable columns={["v", "w"]} rows={[[1, null], ["n/d", null]]} />);
+    expect(screen.getByText("v").className).not.toContain("d-table-num");
+    // All cells null: unknown is not numeric.
+    expect(screen.getByText("w").className).not.toContain("d-table-num");
+  });
+});
+
+describe("DataFrameTable expand affordance", () => {
+  it("renders only Descargar CSV when no expand handler is passed", () => {
+    render(<DataFrameTable columns={["n"]} rows={[[1]]} />);
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["Descargar CSV"]);
+    expect(screen.queryByText("Expandir")).toBeNull();
+  });
+
+  it("renders Expandir and calls onExpand when provided", () => {
+    const onExpand = vi.fn();
+    render(<DataFrameTable columns={["n"]} rows={[[1]]} onExpand={onExpand} />);
+    const expand = screen.getByRole("button", {
+      name: "Expandir la tabla a todo el ancho",
+    });
+    fireEvent.click(expand);
+    expect(onExpand).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("DataFrameTable CSV download", () => {

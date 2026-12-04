@@ -109,7 +109,7 @@ describe("Navigation smoke (R-TestWall-3)", () => {
       .filter((link) => link.getAttribute("aria-current") === "page");
 
     expect(current).toHaveLength(1);
-    expect(current[0].textContent).toBe("Files");
+    expect(current[0].textContent).toBe("Archivos");
   });
 
   it("renders Profile view at /app/profile", async () => {

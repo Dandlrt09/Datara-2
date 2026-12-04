@@ -16,6 +16,10 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
   /** Disables both actions while a request is in flight. */
   pending?: boolean;
+  /** Failure copy shown inside the dialog so the user can retry with the
+   * confirm button or cancel. Optional: consumers that never fail render
+   * exactly as before. */
+  errorMessage?: string | null;
 }
 
 /**
@@ -39,6 +43,7 @@ function ConfirmDialogContent({
   onConfirm,
   onCancel,
   pending = false,
+  errorMessage = null,
 }: Omit<ConfirmDialogProps, "open">) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -79,6 +84,14 @@ function ConfirmDialogContent({
           {title}
         </h2>
         <p style={{ margin: "0 0 24px", color: "#444" }}>{message}</p>
+        {errorMessage && (
+          <p
+            role="alert"
+            style={{ margin: "0 0 16px", color: "#c62828", fontSize: "0.9em" }}
+          >
+            {errorMessage}
+          </p>
+        )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button ref={cancelRef} onClick={onCancel} disabled={pending}>
             {cancelLabel}

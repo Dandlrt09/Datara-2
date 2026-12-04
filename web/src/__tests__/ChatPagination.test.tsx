@@ -100,6 +100,12 @@ vi.mock("../stores/useWizardStore", () => ({
 }));
 
 vi.mock("../components/ChatMessage", () => ({
+  // ChatView imports the shared labelled status alongside the default export.
+  StreamingStatus: () => (
+    <span role="status" aria-live="polite">
+      Respuesta en curso
+    </span>
+  ),
   default: ({ role, content }: { role: string; content: string }) => (
     <div data-testid={`msg-${role}`}>{content}</div>
   ),

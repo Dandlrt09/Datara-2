@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Config, Data, Layout, PlotlyStatic } from "plotly.js-dist-min";
 import { ErrorCard } from "./ErrorCard";
+import { themedLayout } from "../design/plotlyTheme";
+
+/** The Plotly config both render paths share. */
+const CONFIG = { displayModeBar: true, responsive: true } as unknown as Partial<Config>;
 
 /**
  * Lazy import of plotly.js-dist-min. Only loaded when a chart renders.
@@ -16,9 +20,13 @@ async function getPlotly(): Promise<PlotlyStatic> {
 
 interface PlotlyChartProps {
   plotlyJson: Record<string, unknown>;
+  /** Optional expand affordance. When provided, a real `Expandir` control is
+   * rendered next to `Descargar PNG`; when absent (every non-chat consumer)
+   * the controls stay exactly as they were. */
+  onExpand?: () => void;
 }
 
-export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
+export default function PlotlyChart({ plotlyJson, onExpand }: PlotlyChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rendered = useRef(false);
   // Last width we re-fitted to: a ResizeObserver re-report at the same width
@@ -47,24 +55,20 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
         return;
       }
       if (cancelled || !containerRef.current) return;
+      // Both paths go through the same theme layer, so a chart cannot look
+      // themed on its first paint and untamed after an update.
+      const data = (plotlyJson.data as Data[]) ?? [];
+      const layout = {
+        ...themedLayout(plotlyJson.layout),
+        responsive: true,
+      } as unknown as Partial<Layout>;
       if (rendered.current) {
-        // Already rendered: use Plotly.react for updates
-        p.react(containerRef.current, plotlyJson as unknown as Data[], {
-          responsive: true,
-        } as unknown as Partial<Layout>);
+        // Already rendered: use Plotly.react for updates. It must receive the
+        // new `data` and the figure's layout: passing the whole payload as
+        // `data` and an empty layout used to drop both on the floor.
+        p.react(containerRef.current, data, layout, CONFIG);
       } else {
-        // First render
-        const data = (plotlyJson.data as Data[]) ?? [];
-        const layout = (plotlyJson.layout as Partial<Layout>) ?? {};
-        p.newPlot(
-          containerRef.current,
-          data,
-          { ...layout, responsive: true } as Partial<Layout>,
-          {
-            displayModeBar: true,
-            responsive: true,
-          } as unknown as Partial<Config>,
-        );
+        p.newPlot(containerRef.current, data, layout, CONFIG);
         rendered.current = true;
         setReady(true);
       }
@@ -133,29 +137,32 @@ export default function PlotlyChart({ plotlyJson }: PlotlyChartProps) {
 
   return (
     <div style={{ width: "100%" }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          marginBottom: 4,
-        }}
-      >
+      <div className="d-artifact-tools">
         <button
+          type="button"
           onClick={handleDownloadPng}
           disabled={!ready || exporting}
-          style={{
-            background: "#fff",
-            color: "#555",
-            border: "1px solid #ccc",
-            borderRadius: 4,
-            cursor: ready && !exporting ? "pointer" : "default",
-            fontSize: "0.75em",
-            padding: "2px 8px",
-          }}
+          className="d-btn d-btn-secondary d-btn-sm"
           title="Descarga el gráfico como imagen PNG"
         >
           Descargar PNG
         </button>
+        {onExpand && (
+          <button
+            type="button"
+            className="d-btn d-btn-secondary d-btn-sm"
+            onClick={(event) => {
+              // Move focus to the trigger before opening: the dialog returns
+              // focus here when it closes.
+              event.currentTarget.focus();
+              onExpand();
+            }}
+            aria-label="Expandir el gráfico a todo el ancho"
+            title="Saca el gráfico de la columna de 760px y lo muestra a todo el ancho"
+          >
+            Expandir
+          </button>
+        )}
       </div>
       <div
         ref={containerRef}

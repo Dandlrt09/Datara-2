@@ -81,13 +81,13 @@ export const TOUR_STEPS: TourStep[] = [
   {
     anchor: "nav-files",
     route: "/app/files",
-    title: "Files",
+    title: "Archivos",
     body: "Aquí subes y ordenas los archivos que después analizas desde el Chat.",
   },
   {
     anchor: "nav-archives",
     route: "/app/archives",
-    title: "Archives",
+    title: "Historial",
     body: "Aquí quedan guardados los análisis que marcas como importantes, listos para volver a consultarlos.",
   },
   {

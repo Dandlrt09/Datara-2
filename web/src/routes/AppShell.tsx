@@ -484,7 +484,7 @@ function AppShellContent({ user }: { user: User }) {
           </NavLink>
           <NavLink to="/app/files" data-tour="nav-files" className="d-nav-item">
             <NavIcon name="files" />
-            Files
+            Archivos
           </NavLink>
           <NavLink
             to="/app/archives"
@@ -492,7 +492,7 @@ function AppShellContent({ user }: { user: User }) {
             className="d-nav-item"
           >
             <NavIcon name="archives" />
-            Archives
+            Historial
           </NavLink>
           <NavLink
             to="/app/settings"
@@ -500,7 +500,7 @@ function AppShellContent({ user }: { user: User }) {
             className="d-nav-item"
           >
             <NavIcon name="settings" />
-            Settings
+            Ajustes
           </NavLink>
           <div className="d-nav-spacer">
             <Link to="/app/profile" data-tour="nav-profile" className="d-user">
