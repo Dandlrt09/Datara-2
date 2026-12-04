@@ -553,6 +553,7 @@ describe("PrivacySelect variant", () => {
       expect(select.getAttribute("style")).toBeNull();
       expect(select.parentElement?.tagName).toBe("DIV");
     });
+    expect(container.querySelector(".d-select-wrap")).toBeNull();
     expect(container.querySelector("svg")).toBeNull();
   });
 
@@ -570,5 +571,40 @@ describe("PrivacySelect variant", () => {
     expect(select?.className).toBe("d-select");
     expect(select?.parentElement?.tagName).toBe("SPAN");
     expect(container.querySelector("svg")).toBeTruthy();
+  });
+
+  it("frames the session select full width in the shared wrapper (T2i)", () => {
+    const { container } = renderWithProviders(
+      <PrivacyLevelSelect
+        value="full"
+        onChange={() => {}}
+        label="Nivel de privacidad de la sesión"
+        variant="cockpit"
+      />,
+    );
+
+    const wrap = container.querySelector(".d-select-wrap") as HTMLElement;
+    expect(wrap?.tagName).toBe("SPAN");
+    // Full-width mode carries the base class only, with no inline modifier.
+    expect(wrap.className).toBe("d-select-wrap");
+    expect(wrap.querySelector("select")?.className).toBe("d-select");
+    expect(wrap.querySelector("svg")).toBeTruthy();
+  });
+
+  it("frames the per-file select in inline mode in the shared wrapper (T2i)", () => {
+    const { container } = renderWithProviders(
+      <FilePrivacySelect
+        fileId={1}
+        sessionId={null}
+        filename="ventas.csv"
+        variant="cockpit"
+      />,
+    );
+
+    const wrap = container.querySelector(".d-select-wrap") as HTMLElement;
+    // Inline mode carries the base class plus the inline modifier, so the
+    // control sizes to the row instead of the panel.
+    expect(wrap.className).toBe("d-select-wrap d-select-wrap-inline");
+    expect(wrap.querySelector("svg")).toBeTruthy();
   });
 });

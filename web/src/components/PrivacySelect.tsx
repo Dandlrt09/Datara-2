@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   INHERIT_LEVEL,
   INHERIT_LEVEL_LABEL,
@@ -10,7 +9,7 @@ import {
   useSessionPrivacy,
   useUpdateFilePrivacy,
 } from "../queries/usePrivacy";
-import { palette, space } from "../design/tokens";
+import { SelectFrame } from "./SelectFrame";
 
 /**
  * Opt-in skin for the privacy selects. Absent, the components render the
@@ -19,54 +18,6 @@ import { palette, space } from "../design/tokens";
  * already adopted Dark Cockpit pass `"cockpit"`.
  */
 export type PrivacySelectVariant = "cockpit";
-
-/**
- * Dark Cockpit select shell: positions the system chevron over the control.
- * The control's own chrome (including its `:hover` and focus border) comes
- * from the `.d-select` class, because a class is the only place a pseudo-class
- * can live.
- */
-function CockpitSelectFrame({
-  fullWidth,
-  children,
-}: {
-  fullWidth?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <span
-      style={{
-        position: "relative",
-        display: fullWidth ? "block" : "inline-block",
-        width: fullWidth ? "100%" : undefined,
-        minWidth: fullWidth ? undefined : 170,
-      }}
-    >
-      {children}
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        style={{
-          position: "absolute",
-          right: space.md,
-          top: "50%",
-          width: 16,
-          height: 16,
-          marginTop: -8,
-          pointerEvents: "none",
-          color: palette.inkDim,
-        }}
-      >
-        <path d="m6 9 6 6 6-6" />
-      </svg>
-    </span>
-  );
-}
 
 /** Select over the four levels. Used by the session control (no inherit). */
 export function PrivacyLevelSelect({
@@ -98,7 +49,7 @@ export function PrivacyLevelSelect({
     </select>
   );
   if (variant === "cockpit") {
-    return <CockpitSelectFrame fullWidth>{select}</CockpitSelectFrame>;
+    return <SelectFrame fullWidth>{select}</SelectFrame>;
   }
   return select;
 }
@@ -149,7 +100,7 @@ export function FilePrivacySelect({
     </select>
   );
   if (variant === "cockpit") {
-    return <CockpitSelectFrame>{select}</CockpitSelectFrame>;
+    return <SelectFrame>{select}</SelectFrame>;
   }
   return select;
 }

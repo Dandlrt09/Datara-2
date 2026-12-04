@@ -76,6 +76,29 @@ describe("SheetPicker", () => {
     ).toBe("d-btn d-btn-secondary");
   });
 
+  it("frames the sheet select with the shared chevron wrapper (T2i)", () => {
+    useSelectFileSheetMock.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+      isError: false,
+    });
+
+    renderWithProviders(
+      <SheetPicker fileId={1} sheets={["Data", "Meta"]} currentSheet="Data" />
+    );
+
+    const select = screen.getByRole("combobox");
+    const wrap = select.parentElement as HTMLElement;
+    expect(wrap.tagName).toBe("SPAN");
+    // A control inside a row uses the shared inline mode.
+    expect(wrap.className).toBe("d-select-wrap d-select-wrap-inline");
+    const chevron = wrap.querySelector("svg");
+    expect(chevron).toBeTruthy();
+    expect(chevron?.getAttribute("aria-hidden")).toBe("true");
+    // The shared wrapper owns the width; no inline geometry is left behind.
+    expect(select.getAttribute("style")).toBeNull();
+  });
+
   it("disables the apply button while the switch is pending", () => {
     useSelectFileSheetMock.mockReturnValue({
       mutateAsync: vi.fn(),

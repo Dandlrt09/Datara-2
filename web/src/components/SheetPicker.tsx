@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ErrorCard } from "./ErrorCard";
 import { useSelectFileSheet, type SheetSelectResult } from "../queries/useFiles";
 import { palette, space } from "../design/tokens";
+import { SelectFrame } from "./SelectFrame";
 
 export interface SheetPickerProps {
   /** The upload the picker re-profiles. */
@@ -75,22 +76,24 @@ export function SheetPicker({
           Hoja:
         </label>
         {/* Chrome (surface, border, hover and focus) comes from the shared
-            `.d-select` class; only the width is local geometry, because the
-            class fills its container. */}
-        <select
-          id={`sheet-picker-${fileId}`}
-          className="d-select"
-          value={selected}
-          onChange={(e) => setSelected(e.target.value)}
-          disabled={pending}
-          style={{ width: "auto", minWidth: 170 }}
-        >
-          {sheets.map((sheet) => (
-            <option key={sheet} value={sheet}>
-              {sheet}
-            </option>
-          ))}
-        </select>
+            `.d-select` class, and the outer geometry plus the system chevron
+            from the shared `SelectFrame`; the picker contributes no private
+            skin. */}
+        <SelectFrame>
+          <select
+            id={`sheet-picker-${fileId}`}
+            className="d-select"
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+            disabled={pending}
+          >
+            {sheets.map((sheet) => (
+              <option key={sheet} value={sheet}>
+                {sheet}
+              </option>
+            ))}
+          </select>
+        </SelectFrame>
         <button
           type="button"
           className="d-btn d-btn-secondary"

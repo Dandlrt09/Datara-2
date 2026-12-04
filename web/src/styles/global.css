@@ -916,3 +916,36 @@ already say which conversation is open. */
   cursor: not-allowed;
   opacity: 1;
 }
+
+/* ---------------------------------------------------------------------- *
+ * Shared select frame (T2i)                                              *
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Shared frame for a cockpit `.d-select`. It owns the outer geometry and the
+ * system chevron so every surface positions them the same way: full width by
+ * default (a stacked field), `-inline` for a control inside a row. Additive:
+ * no existing rule is modified or removed.
+ */
+.d-select-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.d-select-wrap-inline {
+  display: inline-block;
+  width: auto;
+  min-width: 170px;
+}
+
+.d-select-chev {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  pointer-events: none;
+  color: var(--d-ink-dim);
+}
