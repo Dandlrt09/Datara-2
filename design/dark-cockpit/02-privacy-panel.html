@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Datara — panel de privacidad</title>
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:980px}
+
+  /* ---------- background: the chat screen, dimmed behind the modal ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600}
+  .user-name{font-size:13px;font-weight:500}
+  .user-meta{font-size:12px;color:var(--dim)}
+  .main{flex:1;display:flex;min-width:0}
+  .chats{flex:none;width:260px;border-right:1px solid var(--bsub);padding:12px}
+  .chat-item{padding:8px 12px;margin-bottom:4px;border-radius:8px;color:var(--dim);font-size:14px}
+  .chat-item.active{background:var(--accsub)}
+  .chat-item.active .chat-title{color:var(--ink)}
+  .chat-view{flex:1;min-width:0;display:flex;flex-direction:column}
+  .chat-scroll{flex:1;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px}
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .ask{max-width:760px;margin:0 auto;background:var(--surf);border:1px solid var(--bsub);border-radius:8px;padding:12px 16px;color:var(--dim)}
+
+  /* ---------- modal: PrivacyPanel.tsx (role=dialog, maxWidth 560) ---------- */
+  .overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px}
+  .scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);animation:scrim-in var(--d-base) var(--ease)}
+  .panel{position:relative;z-index:1;width:90%;max-width:560px;max-height:85vh;overflow-y:auto;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.55);padding:24px;animation:panel-in var(--d-slow) var(--ease-dec)}
+  .panel h2{margin:0 0 12px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em}
+  .lead{margin:0 0 20px;color:var(--dim);font-size:13px;line-height:20px}
+
+  .field-label{display:block;margin-bottom:6px;font-size:13px;color:var(--dim)}
+  .select-wrap{position:relative;display:block}
+  .select-wrap select{appearance:none;-webkit-appearance:none;width:100%;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 32px 8px 12px;font:inherit;font-size:14px;cursor:pointer}
+  .select-wrap select:hover{border-color:var(--bhover)}
+  .select-wrap select:focus-visible{border-color:var(--accent);outline:2px solid var(--ring);outline-offset:0}
+  .select-wrap .chev{position:absolute;right:10px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;color:var(--dim)}
+  .level-desc{margin:8px 0 20px;color:var(--dim);font-size:12px;line-height:18px}
+  .level-desc strong{color:var(--ink);font-weight:500}
+
+  .section-label{margin:0 0 8px;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  /* Exposure meter: one glyph family, monochrome (the system allows one accent
+     and forbids status colour as decoration), so degree reads from shape, not
+     from a traffic light. 4 dots = everything is sent, 1 = masked. */
+  .dots{display:inline-flex;gap:3px;align-items:center;flex:none}
+  .dots i{width:5px;height:5px;border-radius:9999px;background:var(--dim)}
+  .dots i.off{background:transparent;box-shadow:inset 0 0 0 1px var(--bsub)}
+  .legend{margin:0 0 4px;font-size:12px;color:var(--dim)}
+  .files{list-style:none;padding:0;margin:0 0 20px}
+  .file-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--grid)}
+  .file-row:last-child{border-bottom:0}
+  .file-id{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+  .file-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:13px}
+  .inherits{flex:none;color:var(--dim);font-size:11px}
+  .file-row .select-wrap{width:auto;min-width:170px;flex:none}
+
+  .disclosure{display:inline-flex;align-items:center;gap:8px;background:var(--raised);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;transition:border-color var(--d-fast) var(--ease)}
+  .disclosure:hover{border-color:var(--bhover)}
+  .disclosure svg{width:16px;height:16px;transition:transform var(--d-fast) var(--ease);color:var(--dim)}
+  .disclosure[aria-expanded="true"] svg{transform:rotate(90deg)}
+  .disclosure.small{background:transparent;border-color:transparent;padding:4px 0;color:var(--dim);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+  .disclosure.small:hover{color:var(--ink)}
+
+  /* The human layer: what leaves the machine, in Spanish, before any JSON. */
+  .summary{margin-top:12px;border:1px solid var(--bsub);border-radius:10px;padding:16px;animation:reveal var(--d-base) var(--ease-dec)}
+  .summary-lead{margin:0 0 12px;font-size:14px}
+  .summary-lead strong{color:var(--ink)}
+  .sum-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+  .sum-row{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:19px}
+  .sum-row .dots{margin-top:7px}
+  .sum-row .sum-body{min-width:0}
+  .sum-row .sum-title{color:var(--ink)}
+  .sum-row .sum-desc{color:var(--dim);font-size:12px}
+  /* A level that ships raw values is the one thing a privacy notice must not
+     bury: warning tokens, small area only. */
+  .sum-row.warn{border-left:2px solid var(--warn);padding-left:10px;margin-left:-12px}
+  .sum-row.warn .sum-title{color:var(--warn-text)}
+  .json{margin-top:14px;padding-top:12px;border-top:1px solid var(--grid)}
+  .preview{margin-top:10px;background:var(--sunken);border:1px solid var(--bsub);border-radius:8px;max-height:260px;overflow:auto;animation:reveal var(--d-base) var(--ease-dec)}
+  .preview pre{margin:0;padding:12px 16px;font-family:var(--mono);font-size:13px;line-height:18px;white-space:pre}
+
+  .footer{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid var(--grid)}
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:border-color var(--d-fast) var(--ease)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .is-focused{border-color:var(--accent);outline:2px solid var(--ring);outline-offset:0}
+
+  @keyframes panel-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes scrim-in{from{opacity:0}to{opacity:1}}
+  @keyframes reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="shell" aria-hidden="true">
+  <nav class="sidebar">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item active" href="#chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+    <a class="nav-item" href="#archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+    <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+    <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+    <a class="user" href="#perfil"><span class="avatar">D</span><span><span class="user-name">Daniel</span><span class="user-meta"><br>daniel@datara.app</span></span></a>
+  </nav>
+  <div class="main">
+    <aside class="chats">
+      <div class="chat-item active"><span class="chat-title">Ventas 2026</span></div>
+      <div class="chat-item"><span class="chat-title">¿Qué región creció más este trimestre?</span></div>
+      <div class="chat-item"><span class="chat-title">Comparar márgenes por región</span></div>
+    </aside>
+    <div class="chat-view">
+      <div class="chat-scroll">
+        <div class="col">
+          <div class="msg-user">¿Qué región creció más este trimestre y cuánto pesa sobre el total?</div>
+          <div class="msg-bot"><p>Centro creció <strong>12,4%</strong> y concentra el <strong>62%</strong> del importe total.</p></div>
+        </div>
+      </div>
+      <div class="composer"><div class="ask">Escribe una pregunta sobre tus datos…</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay">
+  <div class="scrim"></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="privacy-title" tabindex="-1">
+    <h2 id="privacy-title">Privacidad</h2>
+    <p class="lead">Elige qué se envía al proveedor del modelo. Cada archivo puede heredar la configuración de la sesión o usar la suya.</p>
+
+    <label class="field">
+      <span class="field-label">Nivel de la sesión</span>
+      <span class="select-wrap">
+        <select aria-label="Nivel de privacidad de la sesión">
+          <option>Completo</option>
+          <option selected>Agregados</option>
+          <option>Solo esquema</option>
+          <option>Enmascarado</option>
+        </select>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </span>
+    </label>
+    <p class="level-desc"><strong>Agregados</strong>: Se envían los agregados por columna, sin valores ni filas de muestra.</p>
+
+    <p class="section-label" id="privacy-files-label">Archivos</p>
+    <p class="legend">Los puntos muestran cuánto se envía: más puntos, más detalle. <span style="color:var(--dim)">El nombre con «según la sesión» no tiene nivel propio y sigue al de arriba.</span></p>
+    <ul class="files" aria-labelledby="privacy-files-label">
+      <li class="file-row">
+        <span class="file-id">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i class="off"></i></span>
+          <span class="file-name" title="ventas_2026.xlsx">ventas_2026.xlsx</span>
+          <span class="inherits">según la sesión</span>
+        </span>
+        <span class="select-wrap">
+          <select aria-label="Privacidad de ventas_2026.xlsx">
+            <option selected>Heredar de la sesión</option>
+            <option>Completo</option>
+            <option>Agregados</option>
+            <option>Solo esquema</option>
+            <option>Enmascarado</option>
+          </select>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </li>
+      <li class="file-row">
+        <span class="file-id">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="file-name" title="precios_proveedores_2025.csv">precios_proveedores_2025.csv</span>
+        </span>
+        <span class="select-wrap">
+          <select aria-label="Privacidad de precios_proveedores_2025.csv">
+            <option>Heredar de la sesión</option>
+            <option selected>Completo</option>
+            <option>Agregados</option>
+            <option>Solo esquema</option>
+            <option>Enmascarado</option>
+          </select>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </li>
+      <li class="file-row">
+        <span class="file-id">
+          <span class="dots" aria-hidden="true"><i></i><i class="off"></i><i class="off"></i><i class="off"></i></span>
+          <span class="file-name" title="stock_depositos_2026.xlsx">stock_depositos_2026.xlsx</span>
+        </span>
+        <span class="select-wrap">
+          <select aria-label="Privacidad de stock_depositos_2026.xlsx">
+            <option>Heredar de la sesión</option>
+            <option>Completo</option>
+            <option>Agregados</option>
+            <option>Solo esquema</option>
+            <option selected>Enmascarado</option>
+          </select>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </li>
+    </ul>
+
+    <button class="disclosure" type="button" id="preview-btn" aria-expanded="true" aria-controls="preview-panel">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      <span>Ocultar qué se envía</span>
+    </button>
+
+    <div class="summary" id="preview-panel">
+      <p class="summary-lead">Se enviarán <strong>3 archivos</strong> al proveedor del modelo.</p>
+      <ul class="sum-list">
+        <li class="sum-row">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="sum-body"><span class="sum-title">Completo · 1 archivo</span><br><span class="sum-desc">Se envía todo el perfil: nombres de columna, estadísticas y valores de muestra.</span></span>
+        </li>
+        <li class="sum-row">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i class="off"></i></span>
+          <span class="sum-body"><span class="sum-title">Agregados · 1 archivo</span><br><span class="sum-desc">Se envían los agregados por columna, sin valores ni filas de muestra.</span></span>
+        </li>
+        <li class="sum-row">
+          <span class="dots" aria-hidden="true"><i></i><i class="off"></i><i class="off"></i><i class="off"></i></span>
+          <span class="sum-body"><span class="sum-title">Enmascarado · 1 archivo</span><br><span class="sum-desc">Los valores y las filas se envían enmascarados, sin medias ni extremos.</span></span>
+        </li>
+        <li class="sum-row warn">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="sum-body"><span class="sum-title">Un archivo se envía completo</span><br><span class="sum-desc">precios_proveedores_2025.csv incluye valores de muestra y filas. Cámbialo a Agregados o Enmascarado si no lo quieres enviar así.</span></span>
+        </li>
+      </ul>
+      <div class="json">
+        <button class="disclosure small" type="button" id="json-btn" aria-expanded="false" aria-controls="json-panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <span>Ver como JSON</span>
+        </button>
+        <div class="preview" id="json-panel" hidden>
+          <pre data-testid="privacy-preview">{
+  "session_id": "s-8f21",
+  "privacy_level": "aggregates",
+  "files": [
+    {
+      "file_id": "f-1042", "name": "ventas_2026.xlsx",
+      "privacy_level": "aggregates", "effective_level": "aggregates",
+      "sheets": [ { "name": "Ventas", "rows": 4820,
+        "columns": [ { "name": "region", "dtype": "object", "nulls": 0, "unique": 8 },
+                     { "name": "importe", "dtype": "float64", "nulls": 12, "mean": 402118.7 } ] } ]
+    },
+    {
+      "file_id": "f-1090", "name": "precios_proveedores_2025.csv",
+      "privacy_level": "full", "effective_level": "full",
+      "columns": [ { "name": "proveedor", "dtype": "object" },
+                   { "name": "precio", "dtype": "float64" } ],
+      "sample": [ { "proveedor": "ACME SA", "precio": 1284.9 },
+                  { "proveedor": "Delta SRL", "precio": 973.2 } ]
+    }
+  ]
+}</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <button class="btn btn-secondary is-focused" type="button" id="close-btn">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<p class="caption">Panel de privacidad, versión con las cuatro decisiones aplicadas. Arriba, cada fila lleva un medidor de exposición (4 puntos = se envía todo, 1 = enmascarado) y el archivo que no tiene nivel propio dice «según la sesión», para que no se confunda con uno fijado. Abajo, «Ver qué se envía» abre primero la explicación en castellano —cuántos archivos salen, con qué nivel cada uno y cuánto detalle— y destaca en ámbar el archivo que viaja completo; el JSON crudo queda detrás de «Ver como JSON» (hacé clic). Todo lo que se ve en las filas existe hoy en el código; el resumen y el medidor son las decisiones nuevas que confirmaste.</p>
+
+<script>
+  (function () {
+    function bind(btnId, panelId, labelId, openText, closedText) {
+      var btn = document.getElementById(btnId);
+      var panel = document.getElementById(panelId);
+      var text = btn.querySelector("span");
+      btn.addEventListener("click", function () {
+        var expanded = btn.getAttribute("aria-expanded") === "true";
+        btn.setAttribute("aria-expanded", String(!expanded));
+        text.textContent = expanded ? openText : closedText;
+        panel.hidden = expanded;
+      });
+    }
+    bind("preview-btn", "preview-panel", null, "Ver qué se envía", "Ocultar qué se envía");
+    bind("json-btn", "json-panel", null, "Ver como JSON", "Ocultar el JSON");
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Datara — selector de hoja</title>
+<!--
+  Board 05 · SheetPicker (web/src/components/SheetPicker.tsx, 92 lines).
+  NOT a modal: it renders inline in the chat's notice strip above the composer,
+  next to the "Subiendo archivo…" + "Cancelar" strip and the attach notice
+  (ChatView.tsx:936-967). Every control exists in the code; every string is
+  quoted from the code with its `path:line`. Design-only artboard.
+-->
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:760px}
+
+  /* ---------- chat screen chrome (same language as boards 01/02) ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px}
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink)}
+  .user-meta{font-size:12px;color:var(--dim)}
+  .main{flex:1;display:flex;min-width:0}
+  .chats{flex:none;width:260px;border-right:1px solid var(--bsub);padding:12px}
+  .chat-item{padding:8px 12px;margin-bottom:4px;border-radius:8px;color:var(--dim);font-size:14px}
+  .chat-item.active{background:var(--accsub)}
+  .chat-item.active .chat-title{color:var(--ink)}
+  .chat-view{flex:1;min-width:0;display:flex;flex-direction:column}
+  .chat-scroll{flex:1;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px}
+
+  /* ---------- notice strip: the picker's real home, above the composer ---------- */
+  .notice{flex:none;padding:0 16px}
+  /* ChatView.tsx:955-957 attach notice, real green repainted to --ok, small area. */
+  .notice-ok{margin:0 0 8px;color:var(--ok);font-size:13px}
+  /* ChatView.tsx:939-948 upload strip, role="status" (:939). */
+  .upload-strip{display:flex;align-items:center;gap:8px;margin:0;color:var(--dim);font-size:13px}
+
+  /* ---------- SheetPicker card: ErrorCard warning variant ---------- */
+  .card{border-radius:8px;padding:16px;margin:0 0 8px}
+  .card.warning{border:1px solid var(--warn);background:var(--warn-surf)}
+  .card.error{border:1px solid var(--err);background:var(--err-surf)}
+  .card h3{margin:0 0 8px;font-size:16px;font-weight:500;line-height:24px}
+  .card.warning h3{color:var(--warn-text)}
+  .card.error h3{color:var(--err-text)}
+  .card p{margin:0 0 12px;color:var(--ink)}
+  .sheet-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .sheet-row label{color:var(--dim);font-size:13px}
+  .select-wrap{position:relative;display:inline-block}
+  .select-wrap select{appearance:none;-webkit-appearance:none;min-width:170px;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 32px 8px 12px;font:inherit;font-size:14px;cursor:pointer}
+  .select-wrap select:hover{border-color:var(--bhover)}
+  .select-wrap select:focus-visible{border-color:var(--accent);outline:2px solid var(--ring);outline-offset:0}
+  .select-wrap select:disabled{color:var(--dim);cursor:not-allowed;opacity:1}
+  .select-wrap .chev{position:absolute;right:10px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;color:var(--dim)}
+
+  /* ---------- composer ---------- */
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .composer-row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .composer-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--raised);border:1px solid var(--bsub);border-radius:9999px;color:var(--ink)}
+  .composer-trigger svg{width:16px;height:16px}
+  .ask{flex:1;min-width:0;background:var(--surf);color:var(--dim);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;font-size:14px;min-height:40px}
+
+  /* ---------- buttons (board 02 language) ---------- */
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),box-shadow var(--d-fast) var(--ease)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn:disabled{background:var(--raised);color:var(--dim);border-color:var(--bsub);cursor:not-allowed}
+
+  /* ---------- states section ---------- */
+  .states{padding:28px}
+  .states h1{margin:0 0 4px;font-size:20px;font-weight:500;letter-spacing:-.01em}
+  .page-lead{margin:0 0 24px;color:var(--dim);font-size:13px;max-width:1144px}
+  .grid{display:grid;grid-template-columns:repeat(3,440px);gap:24px}
+  .state-label{margin:0 0 8px;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<!-- The chat screen with the picker in place: inline in the notice strip, just
+     above the composer, beside the attach notice. -->
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item active" href="#chat" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+    <a class="nav-item" href="#archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+    <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+    <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+    <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+  </nav>
+
+  <div class="main">
+    <aside class="chats" aria-label="Tus chats">
+      <div class="chat-item active"><span class="chat-title">Ventas 2026</span></div>
+      <div class="chat-item"><span class="chat-title">¿Qué región creció más este trimestre?</span></div>
+      <div class="chat-item"><span class="chat-title">Comparar márgenes por región</span></div>
+    </aside>
+
+    <div class="chat-view">
+      <div class="chat-scroll">
+        <div class="col">
+          <div class="msg-user">¿Qué región creció más este trimestre y cuánto pesa sobre el total?</div>
+          <div class="msg-bot"><p>Centro creció <strong>12,4%</strong> y concentra el <strong>62%</strong> del importe total.</p></div>
+        </div>
+      </div>
+
+      <!-- The notice strip. Siblings in the real DOM (ChatView.tsx:936-967):
+           the attach notice first, then the picker. -->
+      <div class="notice">
+        <!-- ChatView.tsx:406 sets this text; ChatView.tsx:955-957 renders it with role="status". -->
+        <p class="notice-ok" role="status">ventas_2026.xlsx adjuntado a esta sesión.</p>
+
+        <!-- SheetPicker.tsx:58-59 (variant="warning", title). Copy from :54 and :71; controls from :77-88. -->
+        <div class="card warning" role="alert">
+          <h3>Este libro tiene 3 hojas</h3>
+          <p>Datara analizó la primera hoja. Elige qué hoja analizar.</p>
+          <div class="sheet-row">
+            <label for="sheet-picker-42">Hoja:</label>
+            <span class="select-wrap">
+              <select id="sheet-picker-42">
+                <option selected>Ventas</option>
+                <option>Devoluciones</option>
+                <option>Stock</option>
+              </select>
+              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+            <button class="btn btn-secondary" type="button">Analizar esta hoja</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="composer-row">
+          <!-- ChatView.tsx:995 ActionMenu label="Más opciones"; the glyph keeps its real meaning. -->
+          <button type="button" class="composer-trigger" aria-label="Más opciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <div class="ask">Escribe una pregunta sobre tus datos…</div>
+          <button class="btn btn-primary" type="button" disabled>Enviar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- the picker's other states, in its real strip width ---------- -->
+<section class="states">
+  <h1>Selector de hoja — estados</h1>
+  <p class="page-lead">El mismo aviso, en sus otros tres estados. No tiene shell propio: es una tarjeta de advertencia dentro de la tira de avisos, así que se dibuja a lo ancho de la columna de chat, no como modal.</p>
+
+  <div class="grid">
+    <section>
+      <p class="state-label">1 · Aplicando la hoja</p>
+      <div class="card warning" role="alert">
+        <h3>Este libro tiene 3 hojas</h3>
+        <p>Datara analizó la primera hoja. Elige qué hoja analizar.</p>
+        <div class="sheet-row">
+          <label for="sheet-pending">Hoja:</label>
+          <span class="select-wrap">
+            <!-- disabled={pending} (SheetPicker.tsx:83). -->
+            <select id="sheet-pending" disabled>
+              <option selected>Devoluciones</option>
+              <option>Ventas</option>
+              <option>Stock</option>
+            </select>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+          <!-- disabled={pending || !selected} and text "Aplicando…" (SheetPicker.tsx:86-88). -->
+          <button class="btn btn-secondary" type="button" disabled>Aplicando…</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">2 · No se pudo cambiar la hoja</p>
+      <div class="card warning" role="alert">
+        <h3>Este libro tiene 3 hojas</h3>
+        <!-- selectSheet.isError branch: message = the error's own message or the
+             fallback at SheetPicker.tsx:53 ("the server's message stays verbatim",
+             the test pins Error("Sheet 'X' not found")). -->
+        <p>No se pudo cambiar la hoja. Prueba de nuevo.</p>
+        <div class="sheet-row">
+          <label for="sheet-error">Hoja:</label>
+          <span class="select-wrap">
+            <select id="sheet-error">
+              <option selected>Ventas</option>
+              <option>Devoluciones</option>
+              <option>Stock</option>
+            </select>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+          <button class="btn btn-secondary" type="button">Analizar esta hoja</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">3 · La tira vecina: subiendo el archivo</p>
+      <div class="card">
+        <!-- ChatView.tsx:939-948: role="status", "Subiendo archivo…" and the
+             Cancelar button that aborts the upload (:940, :947). -->
+        <div class="upload-strip" role="status">
+          <span>Subiendo archivo…</span>
+          <button class="btn btn-secondary" type="button">Cancelar</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<p class="caption">Selector de hoja (<code>SheetPicker.tsx</code>, 92 líneas): no es un modal, se renderiza inline en la tira de avisos sobre el compositor, al lado de la tira «Subiendo archivo…» + «Cancelar» y del aviso de adjuntado (<code>ChatView.tsx:936-967</code>). Arriba, el estado normal con su título real y su mensaje por defecto: «Este libro tiene 3 hojas» y «Datara analizó la primera hoja. Elige qué hoja analizar.» (<code>:59</code>, <code>:54</code>), el <code>&lt;select&gt;</code> con las hojas del libro y «Analizar esta hoja» (<code>:88</code>). Abajo, los otros caminos: aplicando (el select queda deshabilitado y el botón dice «Aplicando…»), el error del cambio de hoja (el mensaje es el del servidor, con el texto de reserva <code>:53</code>) y, al lado, la tira de subida que comparte el mismo lugar de la pantalla. La tarjeta reusa la familia de advertencia de <code>ErrorCard</code> (<code>role="alert"</code>) con el borde y el título en <code>warning</code>/<code>warning-text</code>, y el select adopta la envoltura <code>.select-wrap</code> de los demás boards para que tenga la misma flecha y el mismo foco que el resto de la app. El aviso de adjuntado, que antes era un verde de material (<code>#2e7d32</code>), ahora usa <code>success</code> en un área chica.</p>
+</body>
+</html>

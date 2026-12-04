@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Datara — panel de cruce de archivos</title>
+<!--
+  Board 06 · CrossingPanel (web/src/components/CrossingPanel.tsx, 494 lines).
+  Mounted unconditionally at ChatView.tsx:976, just above the composer — this is
+  the surface the maintainer flagged as a light island inside the repainted chat.
+  Every control and every state the component renders is drawn here; the legacy
+  light hex is repainted to tokens. Design-only artboard.
+-->
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+
+  /* ---------- chat screen chrome (same language as boards 01/02/05) ---------- */
+  .shell{display:flex;min-height:760px}
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px}
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink)}
+  .user-meta{font-size:12px;color:var(--dim)}
+  .main{flex:1;display:flex;min-width:0}
+  .chats{flex:none;width:260px;border-right:1px solid var(--bsub);padding:12px}
+  .chat-item{padding:8px 12px;margin-bottom:4px;border-radius:8px;color:var(--dim);font-size:14px}
+  .chat-item.active{background:var(--accsub)}
+  .chat-item.active .chat-title{color:var(--ink)}
+  .chat-view{flex:1;min-width:0;display:flex;flex-direction:column}
+  .chat-scroll{flex:1;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px}
+
+  /* ---------- CrossingPanel: the strip itself ---------- */
+  /* PANEL_STYLE was { borderTop: "1px solid #ddd", padding: "8px 16px" } (:66):
+     the legacy #ddd becomes the system hairline; the strip spans the full chat
+     width, not the 760px column. */
+  .crossing{border-top:1px solid var(--bsub);padding:8px 16px}
+  .crossing-bar{display:flex;gap:16px;align-items:center}
+  /* Resting bar: ONE quiet row, not two boxed buttons. A small monochrome merge
+     icon leads, "Cruzar archivos" is a quiet control and "¿Cómo funciona?" is a
+     ghost text link. The chevron points DOWN when closed and rotates 180deg when
+     open, so it reads as a disclosure and never as a "go" arrow. */
+  .crossing-icon{flex:none;width:16px;height:16px;color:var(--dim)}
+  .crossing-toggle{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid transparent;border-radius:6px;padding:4px 6px;color:var(--dim);font:inherit;font-size:13px;cursor:pointer;transition:color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease)}
+  .crossing-toggle:hover{color:var(--ink);background:var(--raised)}
+  .crossing-toggle svg{width:14px;height:14px;transition:transform var(--d-fast) var(--ease);color:inherit}
+  .crossing-toggle[aria-expanded="true"] svg{transform:rotate(180deg)}
+  /* Off state (< 2 files): disabled treatment from design/system.md -- raised
+     fill, ink-dim text (never ink-faint), not-allowed. The hook is kept in the
+     DOM as a real <button disabled>; the leading icon and the "¿Cómo funciona?"
+     link stay usable because the explanation is always useful. */
+  .crossing-toggle:disabled{background:var(--raised);color:var(--dim);border-color:var(--bsub);cursor:not-allowed}
+  .crossing-toggle:disabled:hover{background:var(--raised);color:var(--dim)}
+  .crossing-link{background:none;border:0;padding:0;color:var(--dim);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:transparent;transition:color var(--d-fast) var(--ease),text-decoration-color var(--d-fast) var(--ease)}
+  .crossing-link:hover{color:var(--ink);text-decoration-color:var(--ink)}
+  .crossing-hint{margin:6px 0 0;color:var(--dim);font-size:12.5px;line-height:18px}
+  /* Stepper: a decided step collapses to a ONE-LINE summary and only the active
+     step stays expanded (one step at a time, mirroring the setup wizard). */
+  .steps{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;max-width:640px}
+  .step{border:1px solid var(--bsub);border-radius:10px;background:var(--surf)}
+  .step-head{display:flex;align-items:center;gap:8px;width:100%;min-width:0;background:none;border:0;padding:10px 12px;font:inherit;font-size:13px;color:var(--ink);text-align:left;cursor:pointer}
+  .step-num{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:9999px;border:1px solid var(--bsub);font-size:11px;color:var(--dim)}
+  .step.active .step-num{border-color:var(--accent);color:var(--accent)}
+  .step-label{flex:none;font-weight:500}
+  .step-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12.5px;color:var(--dim)}
+  .step-head .chev{flex:none;width:14px;height:14px;color:var(--dim);transition:transform var(--d-fast) var(--ease)}
+  .step-head[aria-expanded="true"] .chev{transform:rotate(180deg)}
+  .step.pending{border-style:dashed}
+  .step.pending .step-label{color:var(--dim)}
+  .step.pending .step-num{opacity:.6}
+  .step-body{padding:0 12px 12px}
+  /* The four join choices: each keeps its literal label and gets a small
+     monochrome Venn beside it. The icon never replaces the text. */
+  .venn-choices{border:0;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}
+  .venn-option{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--bsub);border-radius:8px;color:var(--ink);font-size:13px;cursor:pointer}
+  .venn-option:hover{border-color:var(--bhover)}
+  .venn-option input{flex:none;margin:0;accent-color:var(--accent)}
+  .venn{flex:none;width:22px;height:14px;color:var(--dim)}
+  .venn-option input:checked~.venn{color:var(--ink)}
+  /* Result bar: a success segment for the matches and muted segments for the
+     rows that stayed out. The aria-hidden bar is visual; the role="status"
+     sentence below is the accessible answer and keeps the exact numbers. */
+  .result{margin-top:12px}
+  .result-bar{display:flex;height:8px;border-radius:9999px;overflow:hidden;background:var(--grid);margin-bottom:8px}
+  .result-bar .seg{display:block}
+  .seg-ok{background:var(--ok)}
+  .seg-out{background:var(--dim)}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  /* The guide that "¿Cómo funciona?" opens. Legacy #f8f9fa / #e0e0e0 (:308-315)
+     became raised + border-subtle. */
+  .guide{margin-top:8px;max-width:640px;background:var(--raised);border:1px solid var(--bsub);border-radius:10px;padding:8px 12px}
+  .guide-title{margin:0 0 8px;font-weight:500;font-size:16px}
+  .guide ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+  .guide-note{margin:8px 0;color:var(--dim);font-size:13px}
+
+  .active{margin-top:8px}
+  .active p{margin:0}
+
+  .form{margin-top:8px;display:flex;flex-direction:column;gap:8px;max-width:640px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .row label{font-size:13px;color:var(--dim)}
+  .proposal{margin:0}
+  /* The model's why is English server prose: secondary detail only (:228). */
+  .reason{margin:0;color:var(--dim);font-size:12.5px}
+  .imbalance{margin:0;color:var(--ink)}
+  .error-text{margin:0;color:var(--err-text)}
+  .loading{margin:0;padding:24px 0;color:var(--dim);font-size:12.6px}
+
+  /* ---------- controls: select / buttons ---------- */
+  .select-wrap{position:relative;display:inline-block}
+  .select-wrap select{appearance:none;-webkit-appearance:none;min-width:170px;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 32px 8px 12px;font:inherit;font-size:14px;cursor:pointer}
+  .select-wrap select:hover{border-color:var(--bhover)}
+  .select-wrap select:focus-visible{border-color:var(--accent);outline:2px solid var(--ring);outline-offset:0}
+  .select-wrap .chev{position:absolute;right:10px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;color:var(--dim)}
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),box-shadow var(--d-fast) var(--ease)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-primary:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .btn:disabled{background:var(--raised);color:var(--dim);border-color:var(--bsub);cursor:not-allowed}
+
+  /* ---------- ErrorCard: the shared warning / error family ---------- */
+  .card{border-radius:8px;padding:16px;margin-bottom:16px}
+  .card.warning{border:1px solid var(--warn);background:var(--warn-surf)}
+  .card.error{border:1px solid var(--err);background:var(--err-surf)}
+  .card h3{margin:0 0 8px;font-size:16px;font-weight:500;line-height:24px}
+  .card.warning h3{color:var(--warn-text)}
+  .card.error h3{color:var(--err-text)}
+  .card p{margin:0 0 12px;color:var(--ink)}
+
+  /* ---------- composer ---------- */
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .composer-row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .composer-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--raised);border:1px solid var(--bsub);border-radius:9999px;color:var(--ink)}
+  .composer-trigger svg{width:16px;height:16px}
+  .ask{flex:1;min-width:0;background:var(--surf);color:var(--dim);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;font-size:14px;min-height:40px}
+
+  /* ---------- sections ---------- */
+  .section{padding:28px}
+  .section h1{margin:0 0 4px;font-size:20px;font-weight:500;letter-spacing:-.01em}
+  .page-lead{margin:0 0 24px;color:var(--dim);font-size:13px;max-width:1144px}
+  .wide{background:var(--surf);border:1px solid var(--bsub);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.55);overflow:hidden}
+  .grid{display:grid;grid-template-columns:repeat(2,560px);gap:24px}
+  .state-label{margin:0 0 8px;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .frame{background:var(--surf);border:1px solid var(--bsub);border-radius:10px;overflow:hidden}
+  .frame .crossing{border-top:0;border-bottom:1px solid var(--grid)}
+  .frame .crossing:last-child{border-bottom:0}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<!-- One shared clip so the intersection lens is fillable without per-icon ids. -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs><clipPath id="venn-left-clip"><circle cx="7" cy="7" r="5"/></clipPath></defs></svg>
+<!-- The chat screen with the panel at rest: one quiet row, directly above the
+     composer. This is where the light island showed through. -->
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item active" href="#chat" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+    <a class="nav-item" href="#archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+    <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+    <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+    <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+  </nav>
+
+  <div class="main">
+    <aside class="chats" aria-label="Tus chats">
+      <div class="chat-item active"><span class="chat-title">Ventas 2026</span></div>
+      <div class="chat-item"><span class="chat-title">Precios de proveedores 2025</span></div>
+    </aside>
+
+    <div class="chat-view">
+      <div class="chat-scroll">
+        <div class="col">
+          <div class="msg-user">¿Cuántas filas quedaron al cruzar ventas con precios de proveedores?</div>
+          <div class="msg-bot"><p>Primero elige los dos archivos y propón el cruce con el panel de abajo.</p></div>
+        </div>
+      </div>
+
+      <!-- At rest: one quiet row (CrossingPanel.tsx:289-303). The small monochrome
+           merge icon leads, "Cruzar archivos" is a quiet control and "¿Cómo
+           funciona?" is a ghost text link -- no boxed buttons. -->
+      <div class="crossing" data-testid="crossing-panel">
+        <div class="crossing-bar">
+          <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+          <button class="crossing-toggle" type="button" aria-expanded="false">
+            <span>Cruzar archivos</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <button class="crossing-link" type="button">¿Cómo funciona?</button>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="composer-row">
+          <button type="button" class="composer-trigger" aria-label="Más opciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <div class="ask">Escribe una pregunta sobre tus datos…</div>
+          <button class="btn btn-primary" type="button" disabled>Enviar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- the panel fully deployed as sequential steps ---------- -->
+<section class="section">
+  <h1>El panel desplegado</h1>
+  <p class="page-lead">El formulario se reordena como pasos: un paso resuelto se colapsa a una sola línea con los valores elegidos y solo el paso activo queda abierto —uno por vez, como el asistente de configuración—. Abajo, un estado por cada paso activo, más la guía en su estado abierto. La barra y la guía arrancan colapsadas.</p>
+
+  <p class="state-label">A · Paso 1 activo: elegir los archivos</p>
+  <div class="wide">
+    <div class="crossing" data-testid="crossing-panel">
+      <!-- Bar (CrossingPanel.tsx:291-303); the guide starts collapsed. -->
+      <div class="crossing-bar">
+        <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+        <button class="crossing-toggle" type="button" aria-expanded="true">
+          <span>Cruzar archivos</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="crossing-link" type="button" aria-expanded="false">¿Cómo funciona?</button>
+      </div>
+
+      <!-- Active crossing (CrossingPanel.tsx:343-351). The stored recipe carries
+           no counts and they are never re-measured, so no numbers here. -->
+      <div class="active">
+        <p>Cruce activo: «ventas_2026.xlsx» y «precios_proveedores_2025.csv» por «region» = «region»</p>
+        <button class="btn btn-secondary" type="button">Quitar cruce</button>
+      </div>
+
+      <!-- Steps: a decided step collapses to a summary, the active one stays open. -->
+      <ol class="steps">
+        <li class="step active">
+          <button class="step-head" type="button" aria-expanded="true">
+            <span class="step-num">1</span><span class="step-label">Archivos</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="step-body">
+            <div class="row">
+              <label for="crossing-left-file">Archivo izquierdo</label>
+              <span class="select-wrap">
+                <select id="crossing-left-file">
+                  <option value="">Elige un archivo</option>
+                  <option selected>ventas_2026.xlsx</option>
+                  <option>precios_proveedores_2025.csv</option>
+                  <option>stock_depositos_2026.xlsx</option>
+                </select>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+              <label for="crossing-right-file">Archivo derecho</label>
+              <span class="select-wrap">
+                <select id="crossing-right-file">
+                  <option value="">Elige un archivo</option>
+                  <option>ventas_2026.xlsx</option>
+                  <option selected>precios_proveedores_2025.csv</option>
+                  <option>stock_depositos_2026.xlsx</option>
+                </select>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+            <!-- disabled={!filesPicked} (:406-411). -->
+            <div class="row"><button class="btn btn-secondary" type="button">Proponer cruce</button></div>
+            <!-- Proposal line (built :234-236, rendered :414) and the model's
+                 English reason, secondary detail (:239, rendered :415-419). -->
+            <p class="proposal">El modelo propone cruzar por «region» = «region».</p>
+            <p class="reason">Both datasets share a region column.</p>
+          </div>
+        </li>
+        <li class="step pending">
+          <div class="step-head"><span class="step-num">2</span><span class="step-label">Columnas</span></div>
+        </li>
+        <li class="step pending">
+          <div class="step-head"><span class="step-num">3</span><span class="step-label">Tipo de cruce</span></div>
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <p class="state-label" style="margin-top:24px">B · Paso 2 activo: elegir las columnas</p>
+  <div class="wide">
+    <div class="crossing" data-testid="crossing-panel">
+      <div class="crossing-bar">
+        <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+        <button class="crossing-toggle" type="button" aria-expanded="true">
+          <span>Cruzar archivos</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="crossing-link" type="button" aria-expanded="false">¿Cómo funciona?</button>
+      </div>
+
+      <ol class="steps">
+        <li class="step">
+          <button class="step-head" type="button" aria-expanded="false">
+            <span class="step-num">1</span><span class="step-label">Archivos</span>
+            <span class="step-summary">ventas_2026.xlsx ↔ precios_proveedores_2025.csv</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </li>
+        <li class="step active">
+          <button class="step-head" type="button" aria-expanded="true">
+            <span class="step-num">2</span><span class="step-label">Columnas</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="step-body">
+            <div class="row">
+              <label for="crossing-left-key">Columna del archivo izquierdo</label>
+              <span class="select-wrap">
+                <select id="crossing-left-key">
+                  <option value="">Elige una columna</option>
+                  <option selected>region</option>
+                  <option>importe</option>
+                  <option>fecha</option>
+                </select>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+              <label for="crossing-right-key">Columna del archivo derecho</label>
+              <span class="select-wrap">
+                <select id="crossing-right-key">
+                  <option value="">Elige una columna</option>
+                  <option selected>region</option>
+                  <option>proveedor</option>
+                  <option>precio</option>
+                </select>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+          </div>
+        </li>
+        <li class="step pending">
+          <div class="step-head"><span class="step-num">3</span><span class="step-label">Tipo de cruce</span></div>
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <p class="state-label" style="margin-top:24px">C · Paso 3 activo: elegir el tipo de cruce y confirmar</p>
+  <div class="wide">
+    <div class="crossing" data-testid="crossing-panel">
+      <div class="crossing-bar">
+        <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+        <button class="crossing-toggle" type="button" aria-expanded="true">
+          <span>Cruzar archivos</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="crossing-link" type="button" aria-expanded="false">¿Cómo funciona?</button>
+      </div>
+
+      <ol class="steps">
+        <li class="step">
+          <button class="step-head" type="button" aria-expanded="false">
+            <span class="step-num">1</span><span class="step-label">Archivos</span>
+            <span class="step-summary">ventas_2026.xlsx ↔ precios_proveedores_2025.csv</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </li>
+        <li class="step">
+          <button class="step-head" type="button" aria-expanded="false">
+            <span class="step-num">2</span><span class="step-label">Columnas</span>
+            <span class="step-summary">region = region</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        </li>
+        <li class="step active">
+          <button class="step-head" type="button" aria-expanded="true">
+            <span class="step-num">3</span><span class="step-label">Tipo de cruce</span>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="step-body">
+            <fieldset class="venn-choices">
+              <legend class="sr-only">Tipo de cruce</legend>
+              <label class="venn-option"><input type="radio" name="crossing-how" checked> <svg class="venn" viewBox="0 0 20 14" aria-hidden="true"><circle cx="13" cy="7" r="5" fill="currentColor" fill-opacity=".45" clip-path="url(#venn-left-clip)"/><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="13" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg> <span>Solo las coincidencias</span></label>
+              <label class="venn-option"><input type="radio" name="crossing-how"> <svg class="venn" viewBox="0 0 20 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="currentColor" fill-opacity=".45"/><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="13" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg> <span>Todas las filas de la izquierda</span></label>
+              <label class="venn-option"><input type="radio" name="crossing-how"> <svg class="venn" viewBox="0 0 20 14" aria-hidden="true"><circle cx="13" cy="7" r="5" fill="currentColor" fill-opacity=".45"/><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="13" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg> <span>Todas las filas de la derecha</span></label>
+              <label class="venn-option"><input type="radio" name="crossing-how"> <svg class="venn" viewBox="0 0 20 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="currentColor" fill-opacity=".45"/><circle cx="13" cy="7" r="5" fill="currentColor" fill-opacity=".45"/><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="13" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg> <span>Todas las filas de ambos</span></label>
+            </fieldset>
+            <!-- disabled={!keysPicked} (:472-478). -->
+            <div class="row"><button class="btn btn-primary" type="button">Confirmar cruce</button></div>
+            <!-- Result bar (new): an aria-hidden visual above the role="status"
+                 sentence that keeps the exact numbers (:481-483). -->
+            <div class="result">
+              <div class="result-bar" aria-hidden="true">
+                <span class="seg seg-ok" style="flex:4190"></span>
+                <span class="seg seg-out" style="flex:430"></span>
+                <span class="seg seg-out" style="flex:200"></span>
+              </div>
+              <p class="imbalance" role="status">4.820 filas en el resultado · 4.190 coincidencias · 430 quedaron afuera de «ventas_2026.xlsx» · 200 quedaron afuera de «precios_proveedores_2025.csv».</p>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </div>
+
+  <p class="state-label" style="margin-top:24px">D · La guía, cuando se abre «¿Cómo funciona?»</p>
+  <div class="wide">
+    <div class="crossing" data-testid="crossing-panel">
+      <div class="crossing-bar">
+        <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+        <button class="crossing-toggle" type="button" aria-expanded="true">
+          <span>Cruzar archivos</span>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="crossing-link" type="button" aria-expanded="true">¿Cómo funciona?</button>
+      </div>
+      <!-- Guide, opened by "¿Cómo funciona?" (CrossingPanel.tsx:305-341).
+           Title :319, the four steps :45-48 (rendered :328-332), the note :52
+           (rendered :333), "Cerrar" :336. It starts collapsed; this is the
+           opened state, and there is no persistence of the dismissal. -->
+      <div class="guide">
+        <p class="guide-title">Cómo cruzar dos archivos</p>
+        <ol>
+          <li>Elige el archivo izquierdo y el archivo derecho: son los dos que quieres cruzar.</li>
+          <li>Pulsa «Proponer cruce» y Datara propone por qué columna cruzarlos. Puedes cambiar la columna cuando quieras.</li>
+          <li>Elige el tipo de cruce: «Solo las coincidencias» deja únicamente las filas que existen en los dos archivos, y «Todas las filas…» conserva las de uno o de los dos lados.</li>
+          <li>Pulsa «Confirmar cruce»: Datara te dice cuántas filas quedaron en el resultado y cuántas afuera de cada lado. Desde ahí puedes preguntar sobre el cruce.</li>
+        </ol>
+        <p class="guide-note">Siempre hay un cruce activo por sesión: puedes cambiarlo o quitarlo cuando quieras.</p>
+        <button class="btn btn-secondary" type="button">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ---------- every other state the component renders ---------- -->
+<section class="section">
+  <h1>Estados del panel</h1>
+  <p class="page-lead">Los ocho caminos que no son el panel desplegado. Los dos últimos son el estado apagado que pidió el maintainer: con 0 o 1 archivo la barra queda visible y el control «Cruzar archivos» va deshabilitado, con la explicación de Datara al lado. La franja tiene <code>role</code> propio: una lectura lenta avisa con <code>role="status"</code> y una fallida con <code>role="alert"</code>, así un fallo nunca se lee como «no hay cruce».</p>
+
+  <div class="grid">
+    <section>
+      <p class="state-label">1 · Cargando los archivos</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <!-- Loading label LOADING_FILES (:61), rendered through Loading (role="status", Loading.tsx:18). -->
+          <p class="loading" role="status">Cargando archivos del cruce…</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">2 · Cargando el cruce activo</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <!-- Loading label LOADING_CROSSING (:62). -->
+          <p class="loading" role="status">Cargando cruce…</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">3 · Falló la lectura de archivos</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <!-- ErrorCard error variant (CrossingPanel.tsx:126-138): title
+               QUERY_ERROR_TITLE (:63), the server's message verbatim, Reintentar. -->
+          <div class="card error" role="alert">
+            <h3>No se pudo cargar el cruce</h3>
+            <p>No se pudo listar los archivos</p>
+            <button class="btn btn-secondary" type="button">Reintentar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">4 · Sin conexión</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <!-- ErrorCard warning variant, "paused" (CrossingPanel.tsx:141-153 and
+               :191-203): title + the offline message + Reintentar. -->
+          <div class="card warning" role="alert">
+            <h3>Sin conexión</h3>
+            <p>No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red.</p>
+            <button class="btn btn-secondary" type="button">Reintentar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">5 · Solo falló la lectura del cruce</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <div class="crossing-bar">
+            <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+            <button class="crossing-toggle" type="button" aria-expanded="false"><span>Cruzar archivos</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button class="crossing-link" type="button">¿Cómo funciona?</button>
+          </div>
+          <!-- crossingWarning (CrossingPanel.tsx:167-187): the picker survives and
+               the card explains it. -->
+          <div class="card warning" role="alert" style="margin-top:8px">
+            <h3>No se pudo cargar el cruce</h3>
+            <p>No se pudo leer el cruce activo</p>
+            <p>Puedes seguir eligiendo archivos y proponer un cruce. El cruce activo se leerá cuando reintentes.</p>
+            <button class="btn btn-secondary" type="button">Reintentar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">6 · Falló el pedido de guardar</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <div class="crossing-bar">
+            <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+            <button class="crossing-toggle" type="button" aria-expanded="true"><span>Cruzar archivos</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button class="crossing-link" type="button">¿Cómo funciona?</button>
+          </div>
+          <div class="form">
+            <div class="row"><button class="btn btn-secondary" type="button">Proponer cruce</button></div>
+            <!-- REQUEST_ERROR, one refusal copy for every failed request (:35),
+                 role="alert" (:486-488). The controls stay for a retry. -->
+            <p class="error-text" role="alert">No se pudo guardar el cruce. Prueba de nuevo.</p>
+            <div class="row"><button class="btn btn-primary" type="button">Confirmar cruce</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">7 · Un solo archivo en la sesión</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <!-- NEW behaviour: CrossingPanel.tsx:168-170 returns null with fewer
+               than two files. The board keeps the bar visible and OFF: a real
+               <button disabled> with the system's disabled treatment, plus one
+               dim line where Datara explains the reason and the next action. -->
+          <div class="crossing-bar">
+            <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+            <button class="crossing-toggle" type="button" aria-expanded="false" disabled><span>Cruzar archivos</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button class="crossing-link" type="button">¿Cómo funciona?</button>
+          </div>
+          <!-- PROPOSAL COPY (not in the code): no such line exists today because
+               the panel renders nothing. Neutral Spanish, tuteo. -->
+          <p class="crossing-hint">Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta otro y se habilita.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <p class="state-label">8 · Sin archivos en la sesión</p>
+      <div class="frame">
+        <div class="crossing" data-testid="crossing-panel">
+          <!-- Same off state for zero files; only the next action changes, so the
+               copy differs from state 7 on purpose. -->
+          <div class="crossing-bar">
+            <svg class="crossing-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M8.5 6.8 15.5 11M8.5 17.2 15.5 13"/></svg>
+            <button class="crossing-toggle" type="button" aria-expanded="false" disabled><span>Cruzar archivos</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button class="crossing-link" type="button">¿Cómo funciona?</button>
+          </div>
+          <p class="crossing-hint">Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta el primero y se habilita.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<p class="caption">Panel de cruce de archivos (<code>CrossingPanel.tsx</code>, 494 líneas), montado sin condición en <code>ChatView.tsx:976</code>, justo arriba del compositor. <strong>Dos cambios sobre la versión anterior, pedidos por el maintainer.</strong> <strong>(1) La barra en reposo deja de ser dos botones en caja:</strong> pasa a una fila callada con un icono monocromo chico, «Cruzar archivos» como control discreto y «¿Cómo funciona?» como enlace de texto (<code>dim</code>, subrayado al pasar el mouse). El chevron sigue marcando expandido/colapsado, pero ahora apunta hacia abajo y gira 180°, así no se lee como una flecha de «ir». <strong>(2) Se suma el estado que faltaba: con menos de dos archivos el panel ya no desaparece.</strong> Hoy <code>CrossingPanel.tsx:168-170</code> hace <code>if (files.length &lt; 2) return null;</code> y el panel entero —barra incluida— no renderiza nada con 0 o 1 archivo; es el «diseño F5 deliberado» que el propio comentario del código nombra, y el test <code>CrossingPanel.test.tsx:163</code> («shows nothing with a single file in the session») lo pinea. El board pide lo contrario: cuando la lectura de archivos resolvió, la barra queda visible y apagada. El control «Cruzar archivos» va <code>&lt;button disabled&gt;</code> con el tratamiento del sistema (relleno <code>raised</code>, texto <code>ink-dim</code> —nunca <code>ink-faint</code>— y cursor <code>not-allowed</code>), «¿Cómo funciona?» sigue usable porque la explicación siempre sirve, y al lado una línea <code>dim</code> donde Datara dice por qué está apagado y qué hacer. <strong>Es un cambio de comportamiento, no solo de piel: el test de <code>:163</code> tiene que cambiar con la implementación.</strong> Arriba, dónde vive la franja; en el medio, un estado por cada paso activo (con la guía abierta una vez, solo para documentar su contenido); abajo, los ocho estados del panel. <strong>Tres cambios de esta pasada son propuestas que todavía NO están en el código:</strong> <strong>(A) los pasos</strong>: el formulario se reordena como pasos donde un paso resuelto se colapsa a una línea con los valores elegidos (<code>ventas_2026.xlsx ↔ precios_proveedores_2025.csv</code>, <code>region = region</code>) y solo el paso activo queda abierto —un paso por vez, la convención del asistente de configuración (<code>GuidedFlow.tsx:30-33</code> y <code>:56-104</code>), que hoy vive en el flujo de <code>/app/setup</code>—; <strong>(B) los Venn</strong>: cada una de las cuatro opciones de tipo de cruce suma un ícono monocromo, con el texto al lado (el ícono no reemplaza la etiqueta), lo que obliga a cambiar el <code>&lt;select id="crossing-how"&gt;</code> del código por un grupo de radios; y <strong>(C) la barra de resultado</strong>: una barra apilada <code>aria-hidden</code> arriba de la oración, que sigue siendo el <code>role="status"</code> con los números exactos. Además, <strong>la guía arranca colapsada</strong> (el board la mostraba abierta), sin persistir el descarte. Lo que sí es real y se conserva: la barra callada de la pasada anterior, el cruce activo con «Quitar cruce» (<code>:343-351</code>), cada control con su copy literal —«Archivo izquierdo», «Archivo derecho», «Proponer cruce», «Columna del archivo izquierdo», «Columna del archivo derecho», «Tipo de cruce», «Confirmar cruce», las cuatro etiquetas (<code>:28-31</code>) y la oración de resultado (<code>:481-483</code>)— y la guía con su título, sus cuatro pasos y su nota (<code>:319-337</code>), copiada literal en el panel D. Los rótulos de los pasos («Archivos», «Columnas», «Tipo de cruce») y las líneas de resumen son copy nuevo de la propuesta. <strong>Los tres cambios son UX, no repintado: van en su propio commit, T2h, separados del repintado y del estado apagado (T2g).</strong> La piel sigue siendo la de la pasada anterior: la guía deja los hex claros (<code>#f8f9fa</code>, <code>#e0e0e0</code>, <code>#555</code>, <code>#666</code>, <code>#c62828</code>) por <code>raised</code>, <code>border-subtle</code>, <code>dim</code> y <code>error-text</code>; el borde superior <code>#ddd</code> pasa a <code>border-subtle</code>; los chevrones rotan con <code>duration-fast</code> y se colapsan con <code>prefers-reduced-motion</code>.</p>
+</body>
+</html>
