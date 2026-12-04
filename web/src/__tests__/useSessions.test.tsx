@@ -74,6 +74,11 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => navigateMock,
   useSearchParams: () => [new URLSearchParams(""), vi.fn()],
   Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  // The sidebar paints its current page with `NavLink` (repintado T1.5). This
+  // file exercises the SSE cache wiring, not navigation, so an inert
+  // passthrough is enough — and without it the mock module has no `NavLink`
+  // to hand to AppShell.
+  NavLink: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
 // Mock the lazy-loaded views so AppShell can render without pulling in

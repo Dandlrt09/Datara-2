@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Dark Cockpit — shell y chat</title>
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF; --soft:#afc6ff;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B; --warn:#D9A03F; --err:#E5625E;
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;height:900px}
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px;transition:color 120ms cubic-bezier(.2,0,0,1),background-color 120ms cubic-bezier(.2,0,0,1)}
+  .nav-item:hover{background:var(--raised);color:var(--ink)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600}
+  .user-name{font-size:13px;font-weight:500}
+  .user-meta{font-size:12px;color:var(--dim)}
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .topbar{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--grid)}
+  .topbar h1{margin:0;font-size:16px;font-weight:500;letter-spacing:-.01em}
+  .eyebrow{font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .canvas{flex:1;overflow:hidden;padding:24px;display:flex;justify-content:center}
+  .col{width:100%;max-width:760px;display:flex;flex-direction:column;gap:16px}
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 16px;font:inherit;cursor:pointer;transition:background-color 120ms cubic-bezier(.2,0,0,1),border-color 120ms cubic-bezier(.2,0,0,1)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-primary:hover{background:#3f89ff}
+  .msg-user{align-self:flex-end;max-width:78%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:10px 14px}
+  .msg-bot{align-self:flex-start;max-width:88%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:14px 16px}
+  .msg-bot p{margin:0 0 10px}
+  .msg-bot p:last-child{margin-bottom:0}
+  .meta{margin-top:10px;font-size:12px;color:var(--faint);font-family:var(--mono)}
+  .code{border:1px solid var(--bsub);border-radius:8px;overflow:hidden;margin:10px 0}
+  .code-head{display:flex;align-items:center;justify-content:space-between;background:var(--raised);padding:6px 10px;font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .code-head button{background:var(--raised);border:1px solid var(--bsub);border-radius:4px;color:var(--ink);font-family:var(--mono);font-size:12px;padding:2px 8px;cursor:pointer}
+  .code pre{margin:0;padding:12px;background:var(--sunken);font-family:var(--mono);font-size:13px;line-height:18px;color:var(--ink);overflow:hidden}
+  .artifact{border:1px solid var(--bsub);border-radius:10px;overflow:hidden;background:var(--surf);margin:10px 0}
+  .artifact-head{padding:8px 12px;border-bottom:1px solid var(--grid);display:flex;align-items:center;justify-content:space-between}
+  .pill{font-family:var(--mono);font-size:12px;padding:2px 8px;border-radius:4px;border:1px solid var(--bsub);color:var(--dim)}
+  .pill.ok{color:var(--ok);border-color:rgba(63,182,139,.35)}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border-bottom:1px solid var(--bsub)}
+  th.num,td.num{text-align:right;font-family:var(--mono);font-size:13px}
+  td{padding:8px 12px;border-bottom:1px solid var(--grid);font-size:13px}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:var(--raised)}
+  .bars{display:flex;align-items:flex-end;gap:14px;height:96px;padding:12px}
+  .bar{flex:1;background:var(--accent);opacity:.85;border-radius:4px 4px 0 0}
+  .thinking{display:inline-flex;gap:5px;align-items:center}
+  .thinking i{width:6px;height:6px;border-radius:9999px;background:var(--accent);animation:think 1.2s cubic-bezier(.2,0,0,1) infinite}
+  .thinking i:nth-child(2){animation-delay:120ms}
+  .thinking i:nth-child(3){animation-delay:240ms}
+  @keyframes think{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+  .note{position:fixed;right:16px;bottom:16px;max-width:330px;background:rgba(22,24,29,.75);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:12px 14px;font-size:12px;color:var(--dim)}
+  .note strong{color:var(--ink);font-weight:500}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item active" href="#chat" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg>
+      Chat
+    </a>
+    <a class="nav-item" href="#archivos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+      Archivos
+    </a>
+    <a class="nav-item" href="#historial">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg>
+      Historial
+    </a>
+    <a class="nav-item" href="#ajustes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>
+      Ajustes
+    </a>
+    <a class="user" href="#perfil">
+      <span class="avatar" aria-hidden="true">D</span>
+      <span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span>
+    </a>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">Conversación</div>
+        <h1>Ventas 2026</h1>
+      </div>
+      <button class="btn btn-primary" type="button">Nuevo análisis</button>
+    </header>
+
+    <div class="canvas">
+      <div class="col">
+        <div class="msg-user">¿Qué región creció más este trimestre y cuánto pesa sobre el total?</div>
+
+        <div class="msg-bot">
+          <p>Centro creció <strong>12,4%</strong> y es la única región con alza sostenida en los tres trimestres. Concentra el <strong>62%</strong> del importe total.</p>
+          <div class="code">
+            <div class="code-head">
+              <span>python</span>
+              <button type="button">Copiar</button>
+            </div>
+            <pre>df_ventas = df.groupby("region", as_index=False)["importe"].sum()
+df_ventas = df_ventas.sort_values("importe", ascending=False)</pre>
+          </div>
+          <div class="artifact">
+            <div class="artifact-head">
+              <span class="eyebrow">df_ventas</span>
+              <span class="pill ok">listo</span>
+            </div>
+            <table>
+              <thead><tr><th>Región</th><th class="num">Importe</th><th class="num">Var.</th></tr></thead>
+              <tbody>
+                <tr><td>Centro</td><td class="num">1.284.930,55</td><td class="num">+12,4%</td></tr>
+                <tr><td>Litoral</td><td class="num">908.117,00</td><td class="num">-2,1%</td></tr>
+                <tr><td>Patagonia</td><td class="num">412.550,20</td><td class="num">+7,8%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="artifact">
+            <div class="artifact-head">
+              <span class="eyebrow">Importe por región</span>
+              <span class="pill">gráfico</span>
+            </div>
+            <div class="bars" role="img" aria-label="Importe por región: Centro 1,28M, Litoral 908 mil, Patagonia 412 mil">
+              <div class="bar" style="height:96%"></div>
+              <div class="bar" style="height:68%"></div>
+              <div class="bar" style="height:31%"></div>
+            </div>
+          </div>
+          <div class="meta">1.842 tokens · US$ 0,0041 · 2,3 s</div>
+        </div>
+
+        <div class="msg-bot">
+          <span class="thinking" role="status" aria-label="Analizando"><i></i><i></i><i></i></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside class="note">
+  <strong>Board 1 de 3 — shell y chat.</strong> Dirección para T2: burbujas, bloque de código y artifacts dejan
+  los grises claros y heredan la superficie oscura. El ancho de columna (760px) y la nav de 240px ya están
+  implementados en T1. Las etiquetas en español son las que nombra el design system; hoy el código dice
+  <span style="font-family:var(--mono)">Files / Archives / Settings</span> — decisión pendiente tuya.
+</aside>
+</body>
+</html>

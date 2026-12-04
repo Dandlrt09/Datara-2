@@ -1,0 +1,10 @@
+{
+  "title": "Dark Cockpit — repintado de Datara",
+  "brief": "Repaint the Datara frontend onto the Dark Cockpit design system: dark surfaces, one accent, real motion. Directions for the chat, data and motion surfaces reviewed before each is implemented.",
+  "feature": "odd/tasks/repintado-dark-cockpit.md",
+  "artboards": [
+    { "file": "01-shell-and-chat.html", "title": "Shell y chat", "tradeoff": "This direction gives up the light canvas readers already have and pins the chat column at 760px, so wide tables must live inside their own artifacts instead of stretching the conversation.", "width": 1440, "height": 900 },
+    { "file": "02-data-surface.html", "title": "Archivos y análisis", "tradeoff": "This direction gives up zebra striping and every chrome color except the single accent, so dense tables must carry their hierarchy with hairlines, mono alignment and whitespace alone.", "width": 1440, "height": 900 },
+    { "file": "03-motion-and-states.html", "title": "Movimiento y estados", "tradeoff": "This direction gives up decorative animation: nothing loops on an idle surface, only transform and opacity are allowed to move, and every demo collapses to its final frame under reduced motion.", "width": 1440, "height": 900 }
+  ]
+}
