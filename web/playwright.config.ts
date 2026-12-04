@@ -1,0 +1,48 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Real-browser layout guard (odd/tasks/repintado-dark-cockpit.md, T4b).
+ *
+ * Chromium only, one worker, a fixed port and a Vite dev server the runner
+ * owns: `reuseExistingServer: false` means a stale dev server on the port can
+ * never make the guard pass against the wrong bundle. The spec-loading page is
+ * `web/visual-check.html`, which `vite build` does not include in the app.
+ *
+ * The spec file is matched as `*.e2e.ts` on purpose: this repo runs the web
+ * suite with vitest, whose default include also matches `*.spec.ts`, and
+ * `vite.config.ts` (where vitest is configured) is out of this unit's edit
+ * surface. A `.spec.ts` here would be picked up by `npm test` and fail.
+ */
+const PORT = 5199;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+export default defineConfig({
+  testDir: "./e2e",
+  testMatch: "**/*.e2e.ts",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  forbidOnly: !!process.env.CI,
+  reporter: [["list"]],
+  timeout: 30_000,
+  expect: { timeout: 10_000 },
+  use: {
+    baseURL: BASE_URL,
+    viewport: { width: 1280, height: 800 },
+    trace: "off",
+    screenshot: "off",
+    video: "off",
+  },
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
+    },
+  ],
+  webServer: {
+    command: `npx vite --port ${PORT} --strictPort`,
+    url: `${BASE_URL}/visual-check.html`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+  },
+});
