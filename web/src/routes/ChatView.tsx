@@ -14,7 +14,9 @@ import { isKnownErrorCode, resolveErrorPresentation } from "../lib/errorCodes";
 // Composer attach control: accepted formats come from the shared client source
 // of truth, which mirrors the server allow-list (`.tab` is deliberately out).
 import { SUPPORTED_UPLOAD_EXTENSIONS, UPLOAD_ACCEPT_ATTR } from "../lib/uploadFormats";
-import ChatMessage from "../components/ChatMessage";
+import ChatMessage, { StreamingStatus } from "../components/ChatMessage";
+import { ActionMenu } from "../components/ActionMenu";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
 // F7 (S3/T10): the shared state pieces for this screen.
 import { queryUiState } from "../lib/queryState";
@@ -24,6 +26,7 @@ import { SheetPicker } from "../components/SheetPicker";
 import { SaveAnalysisDialog } from "../components/SaveAnalysisDialog";
 // F6 (T6): session/file privacy controls and the outgoing-payload viewer.
 import { PrivacyPanel } from "../components/PrivacyPanel";
+import { palette } from "../design/tokens";
 // F5 (S5): the crossing panel of the open session. It renders nothing until
 // the session holds at least two files, and owns its own reads.
 import CrossingPanel from "../components/CrossingPanel";
@@ -96,6 +99,11 @@ export default function ChatView() {
   // value currently in its input. Null renamingId = no row in edit mode.
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
+  // Session awaiting confirmation before the irreversible delete.
+  const [sessionToDelete, setSessionToDelete] = useState<{ id: string; title: string } | null>(null);
+  // Failure copy shown inside the confirmation dialog: the dialog stays open
+  // so the user can retry or cancel instead of losing the feedback.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const store = useChatStore();
   const tourStore = useGuidedTourStore();
@@ -162,6 +170,9 @@ export default function ChatView() {
     setSaveError(null);
     setSaveNotice(false);
     setPrivacyOpen(false);
+    // A pending delete confirmation belongs to the session it opened in.
+    setSessionToDelete(null);
+    setDeleteError(null);
   }, [sessionId]);
 
   // Populate the composer from a wizard handoff. Keyed on `location.state`:
@@ -233,6 +244,32 @@ export default function ChatView() {
       { onSuccess: () => cancelRename() },
     );
   };
+
+  // The DELETE request only fires after the user confirms in the dialog. The
+  // dialog stays open while the request is pending and after a failure: it only
+  // closes on success, so a failed delete is always visible.
+  const handleConfirmDeleteSession = useCallback(() => {
+    if (!sessionToDelete) return;
+    const { id } = sessionToDelete;
+    setDeleteError(null);
+    deleteSession.mutate(id, {
+      onSuccess: () => {
+        setSessionToDelete(null);
+        setDeleteError(null);
+        // If we just deleted the open session, leave cleanly instead of
+        // staying on a ghost chat.
+        if (id === sessionId) navigate("/app/chat");
+      },
+      onError: () => {
+        setDeleteError("No se pudo eliminar el chat. Inténtalo de nuevo.");
+      },
+    });
+  }, [sessionToDelete, deleteSession, sessionId, navigate]);
+
+  const handleCancelDeleteSession = useCallback(() => {
+    setSessionToDelete(null);
+    setDeleteError(null);
+  }, []);
 
   const runTurn = useCallback(
     async (q: string, retry: boolean, editMessageId?: number) => {
@@ -577,16 +614,15 @@ export default function ChatView() {
 
   return (
     <div style={{ display: "flex", height: "100%" }}>
-      {/* Sessions sidebar. */}
-      <div
-        style={{
-          width: 260,
-          borderRight: "1px solid #ddd",
-          padding: 12,
-          overflowY: "auto",
-        }}
-      >
-        <button onClick={handleNewSession} style={{ width: "100%", marginBottom: 12 }}>
+      {/* Sessions sidebar: Dark Cockpit surface, 260px, hairline border and
+          its own scroll. Each row keeps its title and streaming dot; the row
+          actions live behind one `⋯` menu. */}
+      <aside className="d-chats" aria-label="Tus chats">
+        <button
+          type="button"
+          className="d-btn d-btn-secondary d-chats-new"
+          onClick={handleNewSession}
+        >
           Nuevo chat
         </button>
         <QueryError
@@ -609,113 +645,91 @@ export default function ChatView() {
               message="Crea uno para empezar a preguntar por tus datos."
             />
           )}
-          {sessions?.map((s) => (
-            <div
-              key={s.id}
-              style={{
-                padding: "8px 12px",
-                cursor: "pointer",
-                background: s.id === sessionId ? "#e3f2fd" : "transparent",
-                borderRadius: 6,
-                marginBottom: 4,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              {renamingId === s.id ? (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    submitRename();
-                  }}
-                  style={{ display: "flex", gap: 4, flex: 1, alignItems: "center" }}
-                >
-                  <input
-                    value={renameTitle}
-                    onChange={(e) => setRenameTitle(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") cancelRename();
+          <ul className="d-chat-list">
+            {sessions?.map((s) => (
+              <li
+                key={s.id}
+                className="d-chat-item"
+                data-active={s.id === sessionId}
+              >
+                {renamingId === s.id ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submitRename();
                     }}
-                    autoFocus
-                    maxLength={200}
-                    aria-label="Nuevo nombre de la sesión"
-                    style={{ flex: 1, minWidth: 0, padding: "2px 6px", fontSize: "inherit" }}
-                  />
-                  <button type="submit" disabled={!renameTitle.trim() || renameSession.isPending}>
-                    Guardar
-                  </button>
-                  <button type="button" onClick={cancelRename}>
-                    Cancelar
-                  </button>
-                </form>
-              ) : (
-                <>
-                  <Link
-                    to={`/app/chat/${s.id}`}
-                    style={{ textDecoration: "none", color: "inherit", flex: 1, display: "flex", alignItems: "center", gap: 6 }}
+                    style={{ display: "flex", gap: 4, flex: 1, alignItems: "center" }}
                   >
-                    <span style={{ flex: 1 }}>{s.title}</span>
-                    {s.is_streaming && (
-                      <span
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: "50%",
-                          background: "#4caf50",
-                          display: "inline-block",
-                          animation: "pulse 1.5s ease-in-out infinite",
-                          flexShrink: 0,
-                        }}
-                        title="Respuesta en curso"
-                      />
-                    )}
-                  </Link>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      startRename(s.id, s.title);
-                    }}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "#999",
-                      fontSize: "1.1em",
-                    }}
-                    title="Renombrar"
-                    aria-label="Renombrar"
-                  >
-                    ✎
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteSession.mutate(s.id, {
-                        onSuccess: () => {
-                          // If we just deleted the open session, leave cleanly
-                          // instead of staying on a ghost chat.
-                          if (s.id === sessionId) navigate("/app/chat");
+                    <input
+                      value={renameTitle}
+                      onChange={(e) => setRenameTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") cancelRename();
+                      }}
+                      autoFocus
+                      maxLength={200}
+                      aria-label="Nuevo nombre de la sesión"
+                      style={{ flex: 1, minWidth: 0, padding: "2px 6px", fontSize: "inherit" }}
+                    />
+                    <button
+                      type="submit"
+                      className="d-btn d-btn-primary d-btn-sm"
+                      disabled={!renameTitle.trim() || renameSession.isPending}
+                    >
+                      Guardar
+                    </button>
+                    <button
+                      type="button"
+                      className="d-btn d-btn-secondary d-btn-sm"
+                      onClick={cancelRename}
+                    >
+                      Cancelar
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <Link
+                      to={`/app/chat/${s.id}`}
+                      className="d-chat-title"
+                      aria-current={s.id === sessionId ? "true" : undefined}
+                    >
+                      <span className="d-chat-name">{s.title}</span>
+                      {s.is_streaming && (
+                        <span
+                          className="d-chat-dot d-pulse"
+                          role="img"
+                          aria-label="Respuesta en curso"
+                          title="Respuesta en curso"
+                        />
+                      )}
+                    </Link>
+                    <ActionMenu
+                      label="Opciones de la sesión"
+                      placement="down"
+                      triggerClassName="d-icon-btn"
+                      items={[
+                        {
+                          label: "Renombrar",
+                          onSelect: () => startRename(s.id, s.title),
                         },
-                      });
-                    }}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "#999",
-                      fontSize: "1.1em",
-                    }}
-                    title="Eliminar"
-                  >
-                    ×
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
+                        {
+                          label: "Eliminar",
+                          onSelect: () => {
+                            setDeleteError(null);
+                            setSessionToDelete({ id: s.id, title: s.title });
+                          },
+                        },
+                      ]}
+                    >
+                      ⋯
+                    </ActionMenu>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
         </QueryError>
-      </div>
+      </aside>
 
       {/* Chat area.
           `minWidth: 0` is required: a flex item's automatic minimum size is
@@ -735,7 +749,7 @@ export default function ChatView() {
           }}
           style={{ flex: 1, overflowY: "auto", padding: 16 }}
         >
-          <div ref={contentRef}>
+          <div ref={contentRef} className="d-chat-column">
           {!sessionId && (
             <div style={{ marginTop: 80, maxWidth: 420, marginInline: "auto" }}>
               <EmptyState
@@ -758,16 +772,8 @@ export default function ChatView() {
               <button
                 type="button"
                 onClick={() => tourStore.openTour()}
-                style={{
-                  marginTop: "16px",
-                  padding: "6px 14px",
-                  fontSize: "0.9em",
-                  backgroundColor: "#f1f3f5",
-                  color: "#333",
-                  border: "1px solid #ccc",
-                  borderRadius: "4px",
-                  cursor: "pointer",
-                }}
+                className="d-btn d-btn-secondary"
+                style={{ marginTop: "16px" }}
               >
                 Ver el recorrido guiado
               </button>
@@ -795,7 +801,11 @@ export default function ChatView() {
                 {loadOlderError && (
                   <p
                     role="alert"
-                    style={{ color: "#c62828", margin: "0 0 8px", fontSize: "0.9em" }}
+                    style={{
+                      color: palette.errorText,
+                      margin: "0 0 8px",
+                      fontSize: "0.9em",
+                    }}
                   >
                     No se pudieron cargar los mensajes anteriores.
                   </p>
@@ -848,11 +858,22 @@ export default function ChatView() {
             {/* Streaming message — only while a turn is actually streaming.
                 No code prop on purpose: the executed Python is only persisted
                 with the finished message (persist-then-emit); the refetched
-                list renders it right after done. */}
+                list renders it right after done. Before the first token there
+                is nothing to answer with yet, so the plain `...` placeholder
+                is a labelled live status instead. The standalone status and
+                the message below are exact complements: the status shows only
+                with no text AND no pending artifact; otherwise the message
+                renders, and it shows the arriving text or the same labelled
+                status (never blank) — including when an artifact arrived
+                before any token. */}
+            {store.isStreaming && !store.streamingText && !store.pendingArtifacts && (
+              <StreamingStatus />
+            )}
             {store.isStreaming && (store.streamingText || store.pendingArtifacts) && (
               <ChatMessage
                 role="assistant"
-                content={store.streamingText || "..."}
+                content={store.streamingText}
+                liveStatus
                 artifacts={
                   store.pendingArtifacts
                     ? [
@@ -898,7 +919,7 @@ export default function ChatView() {
         )}
         {!chatError && retryAvailable && (
           <div style={{ marginBottom: 8 }}>
-            <span style={{ color: "#555", marginRight: 8 }}>
+            <span style={{ color: palette.inkDim, marginRight: 8 }}>
               El último turno quedó sin respuesta.
             </span>
             <button
@@ -912,7 +933,7 @@ export default function ChatView() {
         {(uploadFileMut.isPending || attachError || attachNotice) && (
           <div style={{ marginBottom: 8 }}>
             {uploadFileMut.isPending ? (
-              <div role="status" style={{ color: "#555" }}>
+              <div role="status" style={{ color: palette.inkDim }}>
                 <span style={{ marginRight: 8 }}>Subiendo archivo…</span>
                 <button
                   onClick={() => {
@@ -924,11 +945,11 @@ export default function ChatView() {
                 </button>
               </div>
             ) : attachError ? (
-              <p role="alert" style={{ color: "#c62828", margin: 0 }}>
+              <p role="alert" style={{ color: palette.errorText, margin: 0 }}>
                 {attachError}
               </p>
             ) : (
-              <p role="status" style={{ color: "#2e7d32", margin: 0 }}>
+              <p role="status" style={{ color: palette.success, margin: 0 }}>
                 {attachNotice}
               </p>
             )}
@@ -944,112 +965,127 @@ export default function ChatView() {
         )}
         {saveNotice && (
           <div style={{ marginBottom: 8 }}>
-            <p role="status" style={{ color: "#2e7d32", margin: 0 }}>
+            <p role="status" style={{ color: palette.success, margin: 0 }}>
               Análisis guardado. <Link to="/app/archives">Ver análisis</Link>
             </p>
           </div>
         )}
         <CrossingPanel sessionId={sessionId ?? null} />
-        {/* Composer. */}
-        <div
-          style={{
-            borderTop: "1px solid #ddd",
-            padding: 16,
-            display: "flex",
-            gap: 8,
-          }}
-        >
-          <input
-            type="file"
-            ref={fileInputRef}
-            accept={UPLOAD_ACCEPT_ATTR}
-            aria-label="Adjuntar archivo"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              // Reset so re-selecting the same file fires `change` again.
-              e.target.value = "";
-              if (file) void handleAttachFile(file);
-            }}
-          />
-          <button
-            type="button"
-            aria-label="Adjuntar archivo"
-            onClick={() => {
-              setAttachError(null);
-              fileInputRef.current?.click();
-            }}
-            disabled={!sessionId || store.isStreaming || uploadFileMut.isPending}
-            title={
-              !sessionId
-                ? "Crea o selecciona una sesión para adjuntar archivos"
-                : "Adjuntar archivo (CSV, TSV, XLSX o JSON)"
-            }
-            style={{ padding: "8px 12px" }}
-          >
-            {uploadFileMut.isPending ? "…" : "Adjuntar"}
-          </button>
-          <button
-            type="button"
-            aria-label="Guardar análisis"
-            onClick={() => {
-              setSaveError(null);
-              setSaveNotice(false);
-              setSaveDialogOpen(true);
-            }}
-            disabled={!canSaveAnalysis}
-            title={saveGateTitle}
-            style={{ padding: "8px 12px" }}
-          >
-            Guardar análisis
-          </button>
-          <button
-            type="button"
-            aria-label="Privacidad"
-            onClick={() => setPrivacyOpen(true)}
-            disabled={!sessionId}
-            title={
-              !sessionId
-                ? "Crea o selecciona una sesión para configurar la privacidad"
-                : "Privacidad de los datos que se envían"
-            }
-            style={{ padding: "8px 12px" }}
-          >
-            Privacidad
-          </button>
-          <textarea
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              sessionId
-                ? "Escribe una pregunta sobre tus datos…"
-                : "Crea o selecciona una sesión primero"
-            }
-            disabled={!sessionId || store.isStreaming}
-            style={{ flex: 1, padding: 8, resize: "none", minHeight: 40 }}
-            rows={2}
-          />
-          {/* While a turn is streaming the send slot becomes the stop
-              button — they can never act at the same time. */}
-          {store.isStreaming ? (
-            <button
-              onClick={handleStop}
-              style={{ padding: "8px 16px" }}
-              title="Detener la respuesta en curso"
+        {/* Composer: the secondary actions collapse behind the `+` menu; the
+            field and the send/stop slot keep their state and copy. */}
+        <div className="d-composer">
+          <div className="d-composer-row">
+            <input
+              type="file"
+              ref={fileInputRef}
+              accept={UPLOAD_ACCEPT_ATTR}
+              aria-label="Adjuntar archivo"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                // Reset so re-selecting the same file fires `change` again.
+                e.target.value = "";
+                if (file) void handleAttachFile(file);
+              }}
+            />
+            <ActionMenu
+              label="Más opciones"
+              placement="up"
+              triggerClassName="d-composer-trigger"
+              items={[
+                {
+                  label: "Adjuntar archivo",
+                  title: !sessionId
+                    ? "Crea o selecciona una sesión para adjuntar archivos"
+                    : "Adjuntar archivo (CSV, TSV, XLSX o JSON)",
+                  disabled:
+                    !sessionId || store.isStreaming || uploadFileMut.isPending,
+                  onSelect: () => {
+                    setAttachError(null);
+                    fileInputRef.current?.click();
+                  },
+                },
+                {
+                  label: "Guardar análisis",
+                  title: saveGateTitle,
+                  disabled: !canSaveAnalysis,
+                  onSelect: () => {
+                    setSaveError(null);
+                    setSaveNotice(false);
+                    setSaveDialogOpen(true);
+                  },
+                },
+                {
+                  label: "Privacidad",
+                  title: !sessionId
+                    ? "Crea o selecciona una sesión para configurar la privacidad"
+                    : "Privacidad de los datos que se envían",
+                  disabled: !sessionId,
+                  onSelect: () => setPrivacyOpen(true),
+                },
+              ]}
             >
-              Detener
-            </button>
-          ) : (
-            <button
-              onClick={handleSend}
-              disabled={!sessionId || !question.trim()}
-              style={{ padding: "8px 16px" }}
-            >
-              Enviar
-            </button>
-          )}
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </ActionMenu>
+            <textarea
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                sessionId
+                  ? "Escribe una pregunta sobre tus datos…"
+                  : "Crea o selecciona una sesión primero"
+              }
+              disabled={!sessionId || store.isStreaming}
+              className="d-ask"
+              rows={2}
+            />
+            {/* While a turn is streaming the send slot becomes the stop
+                button — they can never act at the same time. */}
+            {store.isStreaming ? (
+              <button
+                className="d-btn d-btn-secondary"
+                onClick={handleStop}
+                title="Detener la respuesta en curso"
+              >
+                Detener
+              </button>
+            ) : (
+              <button
+                className="d-btn d-btn-primary"
+                onClick={handleSend}
+                disabled={!sessionId || !question.trim()}
+              >
+                Enviar
+              </button>
+            )}
+          </div>
         </div>
+
+        <ConfirmDialog
+          open={sessionToDelete !== null}
+          title="Eliminar chat"
+          message={
+            sessionToDelete
+              ? `¿Eliminar "${sessionToDelete.title}"? Esta acción no se puede deshacer.`
+              : ""
+          }
+          confirmLabel="Eliminar chat"
+          cancelLabel="Cancelar"
+          onConfirm={handleConfirmDeleteSession}
+          onCancel={handleCancelDeleteSession}
+          pending={deleteSession.isPending}
+          errorMessage={deleteError}
+        />
 
         <SaveAnalysisDialog
           open={saveDialogOpen}

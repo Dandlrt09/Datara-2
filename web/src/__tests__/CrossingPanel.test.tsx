@@ -160,7 +160,10 @@ describe("CrossingPanel", () => {
     deleteMock.mockReset();
   });
 
-  it("shows nothing with a single file in the session", () => {
+  // L24: the maintainer reversed the deliberate F5 null ("no oculto sino más
+  // bien apagado"). The bar is always there once the files read resolved; with
+  // fewer than two files the control is OFF and Datara explains the reason.
+  it("keeps the bar visible and off with a single file, and explains why", () => {
     useCrossingFilesMock.mockReturnValue({
       data: [leftFile],
       isLoading: false,
@@ -172,13 +175,65 @@ describe("CrossingPanel", () => {
       refetch: vi.fn(),
     });
     renderWithProviders(<CrossingPanel sessionId="ses-1" />);
-    expect(screen.queryByText("Cruzar archivos")).toBeNull();
+
+    const toggle = screen.getByRole("button", {
+      name: "Cruzar archivos",
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    expect(
+      screen.getByText(
+        "Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta otro y se habilita.",
+      ),
+    ).toBeTruthy();
+    // The off state is neither a form nor a failure: no picker, no status and
+    // no alert region.
     expect(screen.queryByText("Archivo izquierdo")).toBeNull();
-    // F5 keeps this a deliberate null, not a state: with the data resolved and
-    // fewer than two files there is nothing to cross, so neither a loading
-    // notice nor an error card may appear.
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+    // Explaining is always useful, so the guide stays reachable while off.
+    fireEvent.click(screen.getByRole("button", { name: "¿Cómo funciona?" }));
+    expect(screen.getByText("Cómo cruzar dos archivos")).toBeTruthy();
+  });
+
+  it("keeps the bar visible and off with zero files, prompting for the first", () => {
+    useCrossingFilesMock.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    const toggle = screen.getByRole("button", {
+      name: "Cruzar archivos",
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(true);
+    // The zero-file variant says "el primero": "adjunta otro" reads wrong when
+    // there is no file yet.
+    expect(
+      screen.getByText(
+        "Necesitas al menos dos archivos en esta sesión para cruzar. Adjunta el primero y se habilita.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Archivo izquierdo")).toBeNull();
+  });
+
+  it("keeps the crossing control enabled with two files, and opens the form", () => {
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    const toggle = screen.getByRole("button", {
+      name: "Cruzar archivos",
+    }) as HTMLButtonElement;
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    openPanel();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText("Archivo izquierdo")).toBeTruthy();
   });
 
   it("says it is loading while the session's files are on their way", () => {
@@ -318,17 +373,16 @@ describe("CrossingPanel", () => {
     );
     // The model's reason is secondary detail, allowed next to the proposal.
     expect(screen.getByText("Both datasets share a customer id.")).toBeTruthy();
+    // The proposed keys collapse into the Columnas step's summary once the
+    // decision is made, so its body (the two selects) is no longer mounted.
+    expect(screen.getByText("id = customer_id")).toBeTruthy();
+    // The proposal's join kind ("left") is the checked radio of the Tipo de
+    // cruce step, which is the active one now that both keys are set.
     expect(
-      (screen.getByLabelText("Columna del archivo izquierdo") as HTMLSelectElement)
-        .value,
-    ).toBe("id");
-    expect(
-      (screen.getByLabelText("Columna del archivo derecho") as HTMLSelectElement)
-        .value,
-    ).toBe("customer_id");
-    expect(
-      (screen.getByLabelText("Tipo de cruce") as HTMLSelectElement).value,
-    ).toBe("left");
+      (screen.getByRole("radio", {
+        name: "Todas las filas de la izquierda",
+      }) as HTMLInputElement).checked,
+    ).toBe(true);
   });
 
   it("writes its own copy when the model finds no column", async () => {
@@ -491,7 +545,7 @@ describe("CrossingPanel", () => {
     ).toBeTruthy();
   });
 
-  it("reveals the toggle when a file mutation invalidates the files family", async () => {
+  it("enables the crossing control when a file mutation invalidates the files family", async () => {
     // The network answers "zero files" first and "two files" after the
     // invalidation every file mutation performs (upload/delete/rename/sheet).
     const fetchMock = vi
@@ -510,7 +564,18 @@ describe("CrossingPanel", () => {
     const view = renderWithProviders(<CrossingPanel sessionId="ses-1" />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(screen.queryByText("Cruzar archivos")).toBeNull();
+    // With zero files the bar is present but OFF (L24); the invalidation is
+    // what flips the control on. Wait for the first read to resolve, since the
+    // bar only exists once it has.
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Cruzar archivos",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true),
+    );
 
     // The real contract the file mutations use (useFiles.ts).
     await act(async () => {
@@ -518,9 +583,136 @@ describe("CrossingPanel", () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByText("Cruzar archivos")).toBeTruthy(),
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Cruzar archivos",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
     );
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  // T2h-A: a decided step collapses to a one-line summary carrying the real
+  // values, and only the next decision stays open (one step at a time).
+  it("collapses a decided step to its summary and opens only the next one", () => {
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    openPanel();
+    pickFiles();
+
+    // Archivos is decided: its summary carries the pair, its body is gone.
+    expect(screen.getByText("a.csv ↔ b.csv")).toBeTruthy();
+    expect(screen.queryByLabelText("Archivo izquierdo")).toBeNull();
+    // Columnas is the active step, so it is the only expanded one.
+    expect(
+      screen.getByTestId("crossing-step-files").getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(
+      screen.getByTestId("crossing-step-columns").getAttribute("aria-expanded"),
+    ).toBe("true");
+    expect(
+      document.querySelectorAll(
+        '[data-testid^="crossing-step-"][aria-expanded="true"]',
+      ).length,
+    ).toBe(1);
+    expect(screen.getByLabelText("Columna del archivo izquierdo")).toBeTruthy();
+  });
+
+  // Every step stays revisit-able: a decided step can be reopened and changed.
+  it("reopens a decided step so its decision can be changed", () => {
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    openPanel();
+    pickFiles();
+    expect(screen.queryByLabelText("Archivo derecho")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("crossing-step-files"));
+    expect(screen.getByLabelText("Archivo derecho")).toBeTruthy();
+  });
+
+  // T2h-B1: the join kind is a radio group, each option reachable by its label.
+  it("reaches every join kind by its label", () => {
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    openPanel();
+    pickFiles();
+    fireEvent.change(screen.getByLabelText("Columna del archivo izquierdo"), {
+      target: { value: "name" },
+    });
+    fireEvent.change(screen.getByLabelText("Columna del archivo derecho"), {
+      target: { value: "amount" },
+    });
+
+    expect(
+      (screen.getByRole("radio", {
+        name: "Solo las coincidencias",
+      }) as HTMLInputElement).checked,
+    ).toBe(true);
+    for (const label of [
+      "Todas las filas de la izquierda",
+      "Todas las filas de la derecha",
+      "Todas las filas de ambos",
+    ]) {
+      const radio = screen.getByRole("radio", { name: label });
+      // The icon accompanies the label and is decorative, never a name.
+      expect(
+        radio.closest("label")?.querySelector('svg[aria-hidden="true"]'),
+      ).toBeTruthy();
+    }
+
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Todas las filas de ambos" }),
+    );
+    expect(
+      (screen.getByRole("radio", {
+        name: "Todas las filas de ambos",
+      }) as HTMLInputElement).checked,
+    ).toBe(true);
+  });
+
+  // T2h-C: the bar is the visual summary; the role="status" sentence keeps the
+  // exact numbers as the accessible answer.
+  it("draws the result bar above the exact sentence", async () => {
+    confirmMock.mockResolvedValue({
+      ...activeCrossing,
+      diagnostics: {
+        left_rows: 5,
+        right_rows: 4,
+        matched_rows: 3,
+        left_only_rows: 2,
+        right_only_rows: 1,
+        result_rows: 6,
+      },
+    } as unknown);
+    renderWithProviders(<CrossingPanel sessionId="ses-1" />);
+
+    openPanel();
+    pickFiles();
+    fireEvent.change(screen.getByLabelText("Columna del archivo izquierdo"), {
+      target: { value: "name" },
+    });
+    fireEvent.change(screen.getByLabelText("Columna del archivo derecho"), {
+      target: { value: "amount" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cruce" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("crossing-result-bar")).toBeTruthy(),
+    );
+    const bar = screen.getByTestId("crossing-result-bar");
+    expect(bar.getAttribute("aria-hidden")).toBe("true");
+    const segments = bar.querySelectorAll<HTMLElement>(".d-crossing-seg");
+    expect(segments.length).toBe(3);
+    // The raw counts size the segments: matches, left-only, right-only.
+    expect(segments[0].style.flexGrow).toBe("3");
+    expect(segments[1].style.flexGrow).toBe("2");
+    expect(segments[2].style.flexGrow).toBe("1");
+    // The sentence stays with its exact numbers, as the accessible answer.
+    expect(screen.getByRole("status").textContent).toContain(
+      "6 filas en el resultado · 3 coincidencias · 2 quedaron afuera de «a.csv» · 1 quedaron afuera de «b.csv».",
+    );
   });
 
   it("shows the crossing guide only after the help button is pressed", () => {

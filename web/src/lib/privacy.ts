@@ -33,6 +33,18 @@ export const PRIVACY_LEVEL_DESCRIPTIONS: Record<PrivacyLevel, string> = {
     "Los valores y las filas se envían enmascarados, sin medias ni extremos.",
 };
 
+/**
+ * Filled dots in the per-file exposure meter: 4 = `full`, 1 = `masked`.
+ * The meter is decorative (the select keeps the semantics), so it encodes
+ * degree by shape and fill only, never by colour.
+ */
+export const PRIVACY_LEVEL_EXPOSURE: Record<PrivacyLevel, number> = {
+  full: 4,
+  aggregates: 3,
+  schema: 2,
+  masked: 1,
+};
+
 /** Sentinel used by the select controls for "no override". */
 export const INHERIT_LEVEL = "inherit";
 

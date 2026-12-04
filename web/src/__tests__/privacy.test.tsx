@@ -19,6 +19,11 @@ import {
   useUpdateSessionPrivacy,
 } from "../queries/usePrivacy";
 import { PrivacyPanel } from "../components/PrivacyPanel";
+import {
+  FilePrivacySelect,
+  PrivacyLevelSelect,
+} from "../components/PrivacySelect";
+import { PRIVACY_LEVEL_DESCRIPTIONS } from "../lib/privacy";
 
 /** QueryClient wrapper for the hook-level tests (mirrors useFiles.test.tsx). */
 function makeWrapper() {
@@ -54,6 +59,36 @@ const sessionPrivacy = {
     {
       file_id: 42,
       filename: "ventas.csv",
+      privacy_level: "masked",
+      effective_level: "masked",
+      column_aliases: null,
+    },
+  ],
+};
+
+/** T2e fixture: a session level plus files whose effective levels differ. */
+const mixedPrivacy = {
+  session_id: "ses-1",
+  privacy_level: "aggregates",
+  levels: ["full", "aggregates", "schema", "masked"],
+  files: [
+    {
+      file_id: 1,
+      filename: "ventas.csv",
+      privacy_level: "full",
+      effective_level: "full",
+      column_aliases: null,
+    },
+    {
+      file_id: 2,
+      filename: "stock.xlsx",
+      privacy_level: null,
+      effective_level: "schema",
+      column_aliases: null,
+    },
+    {
+      file_id: 3,
+      filename: "precios.csv",
       privacy_level: "masked",
       effective_level: "masked",
       column_aliases: null,
@@ -234,17 +269,50 @@ describe("PrivacyPanel", () => {
     });
   });
 
-  it("renders the outgoing preview the server returns", async () => {
+  it("keeps the raw payload behind a second 'Ver como JSON' disclosure", async () => {
     renderWithProviders(
       <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
     );
 
-    // The preview is lazy until the viewer is opened.
+    // R4-001: the viewer is offered only once the panel has data, so the
+    // first read has to resolve before the disclosure exists.
+    await screen.findByLabelText("Nivel de privacidad de la sesión");
+    // The human summary is the first layer: opening it must not expose JSON.
     fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+    const jsonButton = await screen.findByRole("button", {
+      name: "Ver como JSON",
+    });
+    expect(jsonButton.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("privacy-preview")).toBeNull();
 
+    fireEvent.click(jsonButton);
     const pre = await screen.findByTestId("privacy-preview");
     expect(pre.textContent).toContain("clientes-2026.xlsx");
     expect(pre.textContent).toContain("dataset_1.xlsx");
+  });
+
+  it("asks for the outgoing payload only where its result is shown (R4-002)", async () => {
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Nivel de privacidad de la sesión");
+    const previewCalls = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith("/preview"),
+      );
+
+    // The human summary is derived from the session privacy payload, so
+    // opening it must not fire the preview request at all (R4-003).
+    fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+    await screen.findByRole("button", { name: "Ver como JSON" });
+    expect(previewCalls()).toHaveLength(0);
+
+    // The request now fires in the layer that shows its loading, error and
+    // offline cards, so a degraded preview endpoint can never be silent
+    // (R4-002).
+    fireEvent.click(screen.getByRole("button", { name: "Ver como JSON" }));
+    await screen.findByTestId("privacy-preview");
+    expect(previewCalls()).toHaveLength(1);
   });
 
   it("says it is loading while the session privacy is on its way", () => {
@@ -263,6 +331,20 @@ describe("PrivacyPanel", () => {
     );
     // A pending query is not "this session has no files" (D3).
     expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+    // T2e consistency: while the first read is in flight the level is just as
+    // unknown as it is after a failed first read, so the panel must not
+    // assert one. It used to read the absent value as "full" and render
+    // "Completo" with its description, which is a claim it cannot back.
+    expect(
+      screen.queryByLabelText("Nivel de privacidad de la sesión"),
+    ).toBeNull();
+    expect(screen.queryByText(/Se envía todo el perfil/)).toBeNull();
+    // R4-001: the same rule covers the outgoing summary. With no data the
+    // file list falls back to empty, so opening the summary would claim
+    // "Se enviarán 0 archivos al proveedor del modelo" — telling the analyst
+    // nothing leaves the machine when the truth is unknown.
+    expect(screen.queryByText("Ver qué se envía")).toBeNull();
+    expect(screen.queryByText(/Se enviarán 0 archivos/)).toBeNull();
   });
 
   it("says it is loading while the outgoing preview is on its way", async () => {
@@ -280,6 +362,9 @@ describe("PrivacyPanel", () => {
     await screen.findByLabelText("Privacidad de ventas.csv");
 
     fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ver como JSON" }),
+    );
 
     expect(screen.getByRole("status").textContent).toBe(
       "Cargando vista previa…",
@@ -297,6 +382,10 @@ describe("PrivacyPanel", () => {
 
       expect(screen.getByText("Sin conexión")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
+      // T2e: without data the panel must not assert a session level.
+      expect(
+        screen.queryByLabelText("Nivel de privacidad de la sesión"),
+      ).toBeNull();
       expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
     } finally {
       onlineManager.setOnline(true);
@@ -324,10 +413,10 @@ describe("PrivacyPanel", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("hides the cached rows when a revalidation fails (R3-suggestion-2)", async () => {
-    // The exact pre-existing shape: the first read succeeded, so the file rows
-    // are cached; the next revalidation fails. The error card must not render
-    // next to rows that may be stale.
+  it("keeps the level and rows and shows StaleDataNotice when a revalidation fails (T2e)", async () => {
+    // The repo's stale rule (F7): a failed revalidation over data that is
+    // already on screen is NOT an error. The old data stays and one line says
+    // it is old. Pinned before the T2e fix as "the error card hides rows".
     let fail = false;
     vi.stubGlobal(
       "fetch",
@@ -350,8 +439,98 @@ describe("PrivacyPanel", () => {
       focusManager.setFocused(true);
     });
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.queryByLabelText("Privacidad de ventas.csv")).toBeNull();
+    expect(
+      await screen.findByText(
+        "Sin actualizar: no se pudieron consultar datos nuevos.",
+      ),
+    ).toBeTruthy();
+    // The cached level and rows stay visible next to the notice.
+    expect(
+      screen.getByLabelText("Nivel de privacidad de la sesión"),
+    ).toBeTruthy();
+    expect(screen.getByLabelText("Privacidad de ventas.csv")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("derives the human summary from the level mix in privacy.data (T2e)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        "GET /api/sessions/ses-1/privacy": () => mixedPrivacy,
+        "GET /api/sessions/ses-1/privacy/preview": () => preview,
+      }),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Privacidad de ventas.csv");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+
+    expect(screen.getByText(/Se enviarán/).textContent).toBe(
+      "Se enviarán 3 archivos al proveedor del modelo.",
+    );
+    // One row per level present, with its count and the board's literal copy.
+    expect(screen.getByText("Completo · 1 archivo")).toBeTruthy();
+    expect(screen.getByText("Solo esquema · 1 archivo")).toBeTruthy();
+    expect(screen.getByText("Enmascarado · 1 archivo")).toBeTruthy();
+    expect(
+      screen.getByText(PRIVACY_LEVEL_DESCRIPTIONS.full),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(PRIVACY_LEVEL_DESCRIPTIONS.schema),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(PRIVACY_LEVEL_DESCRIPTIONS.masked),
+    ).toBeTruthy();
+  });
+
+  it("flags a file that ships full with a warning row (T2e)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        "GET /api/sessions/ses-1/privacy": () => mixedPrivacy,
+        "GET /api/sessions/ses-1/privacy/preview": () => preview,
+      }),
+    );
+
+    renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Privacidad de ventas.csv");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver qué se envía" }));
+
+    expect(screen.getByText("Un archivo se envía completo")).toBeTruthy();
+    expect(
+      screen.getByText(/ventas\.csv incluye valores de muestra y filas\./),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Cámbialo a Agregados o Enmascarado/),
+    ).toBeTruthy();
+  });
+
+  it("shows a decorative exposure meter per row and marks inherited files (T2e)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      mockFetch({
+        "GET /api/sessions/ses-1/privacy": () => mixedPrivacy,
+        "GET /api/sessions/ses-1/privacy/preview": () => preview,
+      }),
+    );
+
+    const { container } = renderWithProviders(
+      <PrivacyPanel sessionId="ses-1" open onClose={() => {}} />,
+    );
+    await screen.findByLabelText("Privacidad de ventas.csv");
+
+    // 4 dots = full, 2 = schema, 1 = masked; each meter is `aria-hidden`.
+    expect(container.querySelectorAll('[data-filled="4"]').length).toBe(1);
+    expect(container.querySelectorAll('[data-filled="2"]').length).toBe(1);
+    expect(container.querySelectorAll('[data-filled="1"]').length).toBe(1);
+    // Only the file with `privacy_level: null` inherits.
+    expect(screen.getAllByText("según la sesión").length).toBe(1);
   });
 
   it("shows an error card with a retry when the privacy query fails", async () => {
@@ -373,15 +552,100 @@ describe("PrivacyPanel", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText("No se pudo cargar la privacidad de la sesión.")).toBeTruthy();
+    // T2e: no data on screen, so the card owns the surface and no level is
+    // asserted (the old code fabricated "Completo" here).
+    expect(
+      screen.queryByLabelText("Nivel de privacidad de la sesión"),
+    ).toBeNull();
     // A failed query is never an empty session.
     expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
-    // The retry re-runs the query: the loaded rows appear.
+    // The retry re-runs the query: the loaded rows appear and the field returns.
     expect(
       await screen.findByLabelText("Privacidad de ventas.csv"),
     ).toBeTruthy();
+    expect(
+      screen.getByLabelText("Nivel de privacidad de la sesión"),
+    ).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("PrivacySelect variant", () => {
+  it("renders the bare select when no variant is passed (legacy light screens)", () => {
+    const { container } = renderWithProviders(
+      <>
+        <PrivacyLevelSelect
+          value="full"
+          onChange={() => {}}
+          label="Nivel de privacidad de la sesión"
+        />
+        <FilePrivacySelect fileId={1} sessionId={null} filename="ventas.csv" />
+      </>,
+    );
+
+    const selects = container.querySelectorAll("select");
+    expect(selects.length).toBe(2);
+    selects.forEach((select) => {
+      // No wrapper span, no inline style, no chevron: FilesView is untouched.
+      expect(select.className).toBe("");
+      expect(select.getAttribute("style")).toBeNull();
+      expect(select.parentElement?.tagName).toBe("DIV");
+    });
+    expect(container.querySelector(".d-select-wrap")).toBeNull();
+    expect(container.querySelector("svg")).toBeNull();
+  });
+
+  it("adds the Dark Cockpit shell only when the cockpit variant is requested", () => {
+    const { container } = renderWithProviders(
+      <PrivacyLevelSelect
+        value="full"
+        onChange={() => {}}
+        label="Nivel de privacidad de la sesión"
+        variant="cockpit"
+      />,
+    );
+
+    const select = container.querySelector("select");
+    expect(select?.className).toBe("d-select");
+    expect(select?.parentElement?.tagName).toBe("SPAN");
+    expect(container.querySelector("svg")).toBeTruthy();
+  });
+
+  it("frames the session select full width in the shared wrapper (T2i)", () => {
+    const { container } = renderWithProviders(
+      <PrivacyLevelSelect
+        value="full"
+        onChange={() => {}}
+        label="Nivel de privacidad de la sesión"
+        variant="cockpit"
+      />,
+    );
+
+    const wrap = container.querySelector(".d-select-wrap") as HTMLElement;
+    expect(wrap?.tagName).toBe("SPAN");
+    // Full-width mode carries the base class only, with no inline modifier.
+    expect(wrap.className).toBe("d-select-wrap");
+    expect(wrap.querySelector("select")?.className).toBe("d-select");
+    expect(wrap.querySelector("svg")).toBeTruthy();
+  });
+
+  it("frames the per-file select in inline mode in the shared wrapper (T2i)", () => {
+    const { container } = renderWithProviders(
+      <FilePrivacySelect
+        fileId={1}
+        sessionId={null}
+        filename="ventas.csv"
+        variant="cockpit"
+      />,
+    );
+
+    const wrap = container.querySelector(".d-select-wrap") as HTMLElement;
+    // Inline mode carries the base class plus the inline modifier, so the
+    // control sizes to the row instead of the panel.
+    expect(wrap.className).toBe("d-select-wrap d-select-wrap-inline");
+    expect(wrap.querySelector("svg")).toBeTruthy();
   });
 });

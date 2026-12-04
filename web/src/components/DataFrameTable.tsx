@@ -9,6 +9,13 @@ interface DataFrameTableProps {
    * "showing the first N of M" notice. `null`/absent (legacy artifacts) shows no
    * notice. */
   totalRows?: number | null;
+  /** Optional expand affordance. The table has two consumers: `ChatMessage`
+   * renders it inline in the 760px chat column and passes `onExpand`, while
+   * `ArtifactDialog` renders the same table inside the already-full-width
+   * modal and omits the prop so no `Expandir` control nests inside an
+   * expanded view. When provided, a real `Expandir` control renders next to
+   * `Descargar CSV`; when absent, the controls stay exactly as they were. */
+  onExpand?: () => void;
 }
 
 /** Escape a single CSV field: quote and double-quote fields that contain
@@ -51,6 +58,7 @@ export default function DataFrameTable({
   columns,
   rows,
   totalRows,
+  onExpand,
 }: DataFrameTableProps) {
   const { numberFormat } = usePreferences();
   const [sortKey, setSortKey] = useState<number | null>(null);
@@ -92,6 +100,7 @@ export default function DataFrameTable({
         style={{
           display: "flex",
           justifyContent: "flex-end",
+          gap: 8,
           marginBottom: 4,
         }}
       >
@@ -110,6 +119,22 @@ export default function DataFrameTable({
         >
           Descargar CSV
         </button>
+        {onExpand && (
+          <button
+            type="button"
+            className="d-btn d-btn-secondary d-btn-sm"
+            onClick={(event) => {
+              // Move focus to the trigger before opening: the dialog returns
+              // focus here when it closes.
+              event.currentTarget.focus();
+              onExpand();
+            }}
+            aria-label="Expandir la tabla a todo el ancho"
+            title="Saca la tabla de la columna de 760px y la muestra a todo el ancho"
+          >
+            Expandir
+          </button>
+        )}
       </div>
       <div style={{ overflowX: "auto" }}>
       <table style={{ borderCollapse: "collapse", width: "100%" }}>

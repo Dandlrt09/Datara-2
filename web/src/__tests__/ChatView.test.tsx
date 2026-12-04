@@ -7,7 +7,7 @@ import {
   fireEvent,
   waitFor,
 } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useChatStore } from "../stores/useChatStore";
 import { renderWithProviders } from "./test-utils";
@@ -194,21 +194,35 @@ vi.mock("../lib/sse", () => ({
 import { streamChat } from "../lib/sse";
 
 vi.mock("../components/ChatMessage", () => ({
+  // ChatView imports the shared labelled status so it renders the same one
+  // standalone and inside the streaming message.
+  StreamingStatus: () => (
+    <span role="status" aria-live="polite">
+      Respuesta en curso
+    </span>
+  ),
   default: ({
     role,
     content,
     messageId,
     onEdit,
     onRegenerate,
+    liveStatus,
   }: {
     role: string;
     content: string;
     messageId?: number;
     onEdit?: (id: number, text: string) => void;
     onRegenerate?: () => void;
+    liveStatus?: boolean;
   }) => (
     <div data-testid={`msg-${role}`}>
-      {content}
+      {content ||
+        (liveStatus ? (
+          <span role="status" aria-live="polite">
+            Respuesta en curso
+          </span>
+        ) : null)}
       {onEdit && messageId != null && (
         // Text-free control: keeps renderedMessageTexts() assertions stable.
         <button
@@ -264,6 +278,16 @@ describe("ChatView component", () => {
       isPending: false,
     });
   });
+
+  /** Opens the per-row session `⋯` menu. */
+  function openRowMenu() {
+    fireEvent.click(screen.getByRole("button", { name: "Opciones de la sesión" }));
+  }
+
+  /** The named item of the currently open menu (`menuitem`, not `button`). */
+  function menuItem(name: string): HTMLButtonElement {
+    return screen.getByRole("menuitem", { name }) as HTMLButtonElement;
+  }
 
   it("renders the session sidebar heading", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
@@ -992,7 +1016,8 @@ describe("ChatView component", () => {
 
     renderWithProviders(<ChatView />, { route: "/app/chat/ses-1", path: "/app/chat/:sessionId" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu();
+    fireEvent.click(menuItem("Renombrar"));
 
     const input = screen.getByLabelText("Nuevo nombre de la sesión") as HTMLInputElement;
     expect(input.value).toBe("Chat 1");
@@ -1017,7 +1042,8 @@ describe("ChatView component", () => {
 
     renderWithProviders(<ChatView />, { route: "/app/chat/ses-1", path: "/app/chat/:sessionId" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu();
+    fireEvent.click(menuItem("Renombrar"));
     expect(screen.getByLabelText("Nuevo nombre de la sesión")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Guardar"));
@@ -1035,7 +1061,8 @@ describe("ChatView component", () => {
 
     renderWithProviders(<ChatView />, { route: "/app/chat/ses-1", path: "/app/chat/:sessionId" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu();
+    fireEvent.click(menuItem("Renombrar"));
     fireEvent.click(screen.getByText("Cancelar"));
 
     expect(screen.queryByLabelText("Nuevo nombre de la sesión")).toBeNull();
@@ -1048,12 +1075,172 @@ describe("ChatView component", () => {
 
     renderWithProviders(<ChatView />, { route: "/app/chat/ses-1", path: "/app/chat/:sessionId" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu();
+    fireEvent.click(menuItem("Renombrar"));
     const input = screen.getByLabelText("Nuevo nombre de la sesión");
     fireEvent.change(input, { target: { value: "   " } });
 
     expect((screen.getByText("Guardar") as HTMLButtonElement).disabled).toBe(true);
     expect(mutate).not.toHaveBeenCalled();
+  });
+
+  // ── Delete session confirmation ────────────────────────────────────────────
+
+  it("asks for confirmation before deleting a session", () => {
+    const mutate = vi.fn();
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(
+      screen.getByText('¿Eliminar "Chat 1"? Esta acción no se puede deshacer.'),
+    ).toBeTruthy();
+    // Opening the confirmation must not delete anything on its own.
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("cancelling the confirmation keeps the session", () => {
+    const mutate = vi.fn();
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
+  });
+
+  it("confirming the dialog deletes exactly the named session", () => {
+    // The dialog now closes only on success, so the mock drives onSuccess.
+    const mutate = vi.fn((_id: string, opts?: { onSuccess?: () => void }) =>
+      opts?.onSuccess?.(),
+    );
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar chat" }));
+
+    expect(mutate).toHaveBeenCalledWith("ses-1", expect.anything());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the dialog open while the delete is in flight", () => {
+    // The mock never settles: no onSuccess, no onError.
+    const mutate = vi.fn();
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar chat" }));
+
+    expect(mutate).toHaveBeenCalledWith("ses-1", expect.anything());
+    // Still up: a pending delete must not vanish behind a closed dialog.
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the dialog open and shows the failure when the delete fails", () => {
+    const mutate = vi.fn((_id: string, opts?: { onError?: () => void }) =>
+      opts?.onError?.(),
+    );
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar chat" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo eliminar el chat",
+    );
+    // Both a retry (confirm) and a cancel remain reachable.
+    expect(screen.getByRole("button", { name: "Eliminar chat" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeTruthy();
+  });
+
+  it("navigates to /app/chat after the open session's deletion succeeds", async () => {
+    // The mutation mock drives its onSuccess, which is where navigation lives.
+    const mutate = vi.fn((_id: string, opts?: { onSuccess?: () => void }) =>
+      opts?.onSuccess?.(),
+    );
+    useDeleteSessionMock.mockReturnValue({ mutate });
+
+    function LocationProbe() {
+      return <span data-testid="location">{useLocation().pathname}</span>;
+    }
+
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({
+            defaultOptions: {
+              queries: { retry: false },
+              mutations: { retry: false },
+            },
+          })
+        }
+      >
+        <MemoryRouter initialEntries={["/app/chat/ses-1"]}>
+          <Routes>
+            <Route
+              path="/app/chat/:sessionId"
+              element={
+                <>
+                  <ChatView />
+                  <LocationProbe />
+                </>
+              }
+            />
+            <Route
+              path="/app/chat"
+              element={
+                <>
+                  <ChatView />
+                  <LocationProbe />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    openRowMenu();
+    fireEvent.click(menuItem("Eliminar"));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar chat" }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("location").textContent).toBe("/app/chat");
+    });
   });
 
   // ── Composer attach control ────────────────────────────────────────────────
@@ -1064,12 +1251,13 @@ describe("ChatView component", () => {
     return input as HTMLInputElement;
   }
 
-  it("renders the attach control and disables it when there is no session", () => {
+  it("renders the attach action inside the composer menu and disables it when there is no session", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
-    const btn = screen.getByRole("button", {
+    fireEvent.click(screen.getByRole("button", { name: "Más opciones" }));
+    const item = screen.getByRole("menuitem", {
       name: "Adjuntar archivo",
     }) as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
+    expect(item.disabled).toBe(true);
   });
 
   it("attaching a supported file uploads it to the session and shows the notice", async () => {
@@ -1250,6 +1438,77 @@ describe("ChatView component", () => {
     expect(dots.length).toBe(1);
   });
 
+  // ── Streaming status ───────────────────────────────────────────────────────
+
+  it("shows a labelled live status before any streaming text arrives", () => {
+    act(() => {
+      useChatStore.setState({ isStreaming: true, streamingText: "" });
+    });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Respuesta en curso");
+    expect(status.getAttribute("aria-live")).toBe("polite");
+    // The bare "..." placeholder is gone: no assistant text renders yet.
+    expect(screen.queryByTestId("msg-assistant")).toBeNull();
+  });
+
+  it("swaps the streaming status for the arriving text", () => {
+    act(() => {
+      useChatStore.setState({ isStreaming: true, streamingText: "" });
+    });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "Respuesta en curso",
+    );
+
+    act(() => {
+      useChatStore.setState({ streamingText: "Respuesta parcial" });
+    });
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByTestId("msg-assistant").textContent).toContain(
+      "Respuesta parcial",
+    );
+  });
+
+  it("renders one thing, not two, when an artifact arrives before any text", () => {
+    act(() => {
+      useChatStore.setState({
+        isStreaming: true,
+        streamingText: "",
+        pendingArtifacts: {
+          figures: [],
+          tables: [{ name: "df_ventas", columns: ["n"], rows: [[1]] }],
+          texts: [],
+        },
+      });
+    });
+
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    // The labelled status and the assistant message are complements now: the
+    // one status lives INSIDE the one assistant message, so the bubble is
+    // never blank and nothing renders twice.
+    const messages = screen.getAllByTestId("msg-assistant");
+    expect(messages.length).toBe(1);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("Respuesta en curso");
+    expect(messages[0].contains(status)).toBe(true);
+  });
+
   // ── Edit question (truncate) ───────────────────────────────────────────────
 
   it("offers Edit on a user message and posts edit_message_id with the question", async () => {
@@ -1406,10 +1665,14 @@ describe("ChatView component", () => {
 
   // ── Save analysis (A2) ─────────────────────────────────────────────────────
 
-  function saveButton(): HTMLButtonElement {
-    return screen.getByRole("button", {
-      name: "Guardar análisis",
-    }) as HTMLButtonElement;
+  /** Opens the composer `+` menu; the save action lives behind it now. */
+  function openComposerMenu() {
+    fireEvent.click(screen.getByRole("button", { name: "Más opciones" }));
+  }
+
+  /** The named item of the currently open menu. */
+  function composerItem(name: string): HTMLButtonElement {
+    return screen.getByRole("menuitem", { name }) as HTMLButtonElement;
   }
 
   it("disables 'Guardar análisis' without an open session", () => {
@@ -1421,7 +1684,8 @@ describe("ChatView component", () => {
       }),
     );
     renderWithProviders(<ChatView />, { route: "/app/chat" });
-    const btn = saveButton();
+    openComposerMenu();
+    const btn = composerItem("Guardar análisis");
     expect(btn.disabled).toBe(true);
     expect(btn.title).toBe(
       "Crea o selecciona una sesión para guardar el análisis",
@@ -1434,7 +1698,8 @@ describe("ChatView component", () => {
       route: "/app/chat/ses-1",
       path: "/app/chat/:sessionId",
     });
-    expect(saveButton().disabled).toBe(true);
+    openComposerMenu();
+    expect(composerItem("Guardar análisis").disabled).toBe(true);
   });
 
   it("disables 'Guardar análisis' while this tab is streaming", () => {
@@ -1450,7 +1715,8 @@ describe("ChatView component", () => {
       route: "/app/chat/ses-1",
       path: "/app/chat/:sessionId",
     });
-    expect(saveButton().disabled).toBe(true);
+    openComposerMenu();
+    expect(composerItem("Guardar análisis").disabled).toBe(true);
   });
 
   it("disables 'Guardar análisis' while the open session streams elsewhere", () => {
@@ -1469,7 +1735,8 @@ describe("ChatView component", () => {
       route: "/app/chat/ses-1",
       path: "/app/chat/:sessionId",
     });
-    expect(saveButton().disabled).toBe(true);
+    openComposerMenu();
+    expect(composerItem("Guardar análisis").disabled).toBe(true);
   });
 
   it("disables 'Guardar análisis' while a create request is pending", () => {
@@ -1486,7 +1753,8 @@ describe("ChatView component", () => {
       route: "/app/chat/ses-1",
       path: "/app/chat/:sessionId",
     });
-    const btn = saveButton();
+    openComposerMenu();
+    const btn = composerItem("Guardar análisis");
     expect(btn.disabled).toBe(true);
     expect(btn.title).toBe("Guardando el análisis…");
   });
@@ -1501,9 +1769,11 @@ describe("ChatView component", () => {
       route: "/app/chat/ses-1",
       path: "/app/chat/:sessionId",
     });
-    expect(saveButton().disabled).toBe(false);
+    openComposerMenu();
+    const saveItem = composerItem("Guardar análisis");
+    expect(saveItem.disabled).toBe(false);
 
-    fireEvent.click(saveButton());
+    fireEvent.click(saveItem);
 
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(
@@ -1524,7 +1794,8 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.click(saveButton());
+    openComposerMenu();
+    fireEvent.click(composerItem("Guardar análisis"));
     fireEvent.change(screen.getByLabelText("Nombre del análisis"), {
       target: { value: "  Ventas Q3  " },
     });
@@ -1558,7 +1829,8 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.click(saveButton());
+    openComposerMenu();
+    fireEvent.click(composerItem("Guardar análisis"));
     fireEvent.change(screen.getByLabelText("Nombre del análisis"), {
       target: { value: "algo" },
     });
@@ -1583,7 +1855,8 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.click(saveButton());
+    openComposerMenu();
+    fireEvent.click(composerItem("Guardar análisis"));
     fireEvent.change(screen.getByLabelText("Nombre del análisis"), {
       target: { value: "algo" },
     });
@@ -1651,7 +1924,8 @@ describe("ChatView component", () => {
       path: "/app/chat/:sessionId",
     });
 
-    fireEvent.click(saveButton());
+    openComposerMenu();
+    fireEvent.click(composerItem("Guardar análisis"));
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => {
       expect(screen.getByRole("status").textContent).toContain("Análisis guardado.");

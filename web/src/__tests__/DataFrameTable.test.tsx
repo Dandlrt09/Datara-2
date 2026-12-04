@@ -64,6 +64,25 @@ describe("DataFrameTable display", () => {
   });
 });
 
+describe("DataFrameTable expand affordance", () => {
+  it("renders only Descargar CSV when no expand handler is passed", () => {
+    render(<DataFrameTable columns={["n"]} rows={[[1]]} />);
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual(["Descargar CSV"]);
+    expect(screen.queryByText("Expandir")).toBeNull();
+  });
+
+  it("renders Expandir and calls onExpand when provided", () => {
+    const onExpand = vi.fn();
+    render(<DataFrameTable columns={["n"]} rows={[[1]]} onExpand={onExpand} />);
+    const expand = screen.getByRole("button", {
+      name: "Expandir la tabla a todo el ancho",
+    });
+    fireEvent.click(expand);
+    expect(onExpand).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("DataFrameTable CSV download", () => {
   const createObjectURL = vi.fn((_blob: Blob) => "blob:mock-url");
   const revokeObjectURL = vi.fn();
