@@ -348,11 +348,13 @@ function PrivacyPanelContent({
   const sessionLevel = (privacy.data?.privacy_level ??
     "full") as PrivacyLevel;
   const files = privacy.data?.files ?? [];
-  // T2e: with no data, error and paused own the surface. The old panel read
-  // the absent level as "full" and rendered an asserted value next to the
-  // card, and mutating privacy blind must not be possible.
-  const hideSessionField =
-    !hasData && (privacyState === "error" || privacyState === "paused");
+  // T2e: with no data at all the level is unknown, so the panel must not
+  // assert one. That covers the first read still in flight, the failed first
+  // read and the offline one alike: the old panel read the absent value as
+  // "full" and rendered "Completo" with its description, which is a claim it
+  // cannot back, and mutating privacy blind must not be possible. Once there
+  // is data the field renders again, including on `stale`.
+  const hideSessionField = !hasData;
 
   const levelGroups = groupByEffectiveLevel(files);
   const fullFiles = files.filter((file) => file.effective_level === "full");

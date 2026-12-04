@@ -74,7 +74,7 @@
 </head>
 <body>
 <h1>Panel de privacidad — estados</h1>
-<p class="page-lead">Los cinco caminos que no son el caso normal. Acá está el arreglo del defecto que detectaste: cuando la lectura falla <em>sin</em> datos, el panel ya no inventa un «Completo» — la tarjeta es dueña de la superficie; y cuando falla una <em>revalidación</em> sobre datos que ya estaban en pantalla, el panel pasa a <code>stale</code>, deja los datos y avisa con el mismo <code>StaleDataNotice</code> que usan Archivos, Historial y Ajustes.</p>
+<p class="page-lead">Los cinco caminos que no son el caso normal. Acá está el arreglo del defecto que detectaste: <strong>mientras no hay datos el panel no afirma ningún nivel</strong> —ni con la primera lectura en vuelo, ni si falló, ni sin conexión— porque «Completo» sería una afirmación que no puede respaldar; la tarjeta es dueña de la superficie. Y cuando falla una <em>revalidación</em> sobre datos que ya estaban en pantalla, el panel pasa a <code>stale</code>, deja los datos y avisa con el mismo <code>StaleDataNotice</code> que usan Archivos, Historial y Ajustes.</p>
 
 <div class="grid">
   <section>
@@ -82,12 +82,6 @@
     <div class="panel" role="dialog" aria-modal="true" aria-labelledby="s1">
       <h2 id="s1">Privacidad</h2>
       <p class="lead">Elige qué se envía al proveedor del modelo. Cada archivo puede heredar la configuración de la sesión o usar la suya.</p>
-      <span class="field-label" id="s1l">Nivel de la sesión</span>
-      <span class="select-wrap">
-        <select aria-label="Nivel de privacidad de la sesión" aria-labelledby="s1l" disabled><option selected>Completo</option></select>
-        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </span>
-      <p class="level-desc"><strong>Completo</strong>: Se envía todo el perfil: nombres de columna, estadísticas y valores de muestra.</p>
       <p class="section-label">Archivos</p>
       <p class="loading" role="status">Cargando privacidad…</p>
     </div>
@@ -169,6 +163,6 @@
   </section>
 </div>
 
-<p class="caption">Cambios respecto de la versión anterior: <strong>(1)</strong> en los estados 2 y 3 el campo «Nivel de la sesión» ya no aparece — sin datos no se puede afirmar un nivel, y mutar privacidad a ciegas no corresponde; la tarjeta es dueña de la superficie. <strong>(2)</strong> nuevo estado 4: cuando falla una revalidación pero los datos ya estaban en pantalla, el panel queda en <code>stale</code>, deja el nivel y los archivos a la vista y avisa con el <code>StaleDataNotice</code> del repo («Sin actualizar: no se pudieron consultar datos nuevos.» + Reintentar). Los estados 1, 2, 3 y 5 usan los componentes compartidos <code>Loading</code>, <code>ErrorCard</code> y <code>EmptyState</code>; el texto de error bajo el título es el mensaje del error en ejecución, no copy fijo.</p>
+<p class="caption">Cambios respecto de la versión anterior: <strong>(1)</strong> en los estados 1, 2 y 3 el campo «Nivel de la sesión» ya no aparece — sin datos no se puede afirmar un nivel, ni mientras la primera lectura está en vuelo, y mutar privacidad a ciegas no corresponde; la tarjeta es dueña de la superficie. <strong>(2)</strong> nuevo estado 4: cuando falla una revalidación pero los datos ya estaban en pantalla, el panel queda en <code>stale</code>, deja el nivel y los archivos a la vista y avisa con el <code>StaleDataNotice</code> del repo («Sin actualizar: no se pudieron consultar datos nuevos.» + Reintentar). Los estados 1, 2, 3 y 5 usan los componentes compartidos <code>Loading</code>, <code>ErrorCard</code> y <code>EmptyState</code>; el texto de error bajo el título es el mensaje del error en ejecución, no copy fijo.</p>
 </body>
 </html>

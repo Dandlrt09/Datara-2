@@ -304,6 +304,14 @@ describe("PrivacyPanel", () => {
     );
     // A pending query is not "this session has no files" (D3).
     expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+    // T2e consistency: while the first read is in flight the level is just as
+    // unknown as it is after a failed first read, so the panel must not
+    // assert one. It used to read the absent value as "full" and render
+    // "Completo" with its description, which is a claim it cannot back.
+    expect(
+      screen.queryByLabelText("Nivel de privacidad de la sesión"),
+    ).toBeNull();
+    expect(screen.queryByText(/Se envía todo el perfil/)).toBeNull();
   });
 
   it("says it is loading while the outgoing preview is on its way", async () => {
