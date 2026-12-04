@@ -40,9 +40,16 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx vite --port ${PORT} --strictPort`,
+    // `--host 127.0.0.1` is not decoration: vite's default host is `localhost`,
+    // which on some runners resolves to `::1` only, so the guard would wait out
+    // its whole timeout for a server that is up but not on the address the URL
+    // asks for. That is exactly how this job failed its first CI run.
+    command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `${BASE_URL}/visual-check.html`,
     reuseExistingServer: false,
     timeout: 120_000,
+    // Without these the runner reports only the timeout, never what vite said.
+    stdout: "pipe",
+    stderr: "pipe",
   },
 });
