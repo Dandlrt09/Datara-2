@@ -133,14 +133,35 @@ describe("design tokens — Dark Cockpit", () => {
       contentMaxWidth: 760,
       breakpoint: { mobile: 768, desktop: 1024 },
     });
-    expect(text.h1).toEqual({ fontSize: 28, lineHeight: 36, fontWeight: 500, letterSpacing: "-0.02em" });
-    expect(text.body).toEqual({ fontSize: 14, lineHeight: 22.4, fontWeight: 400, letterSpacing: "0" });
-    expect(text.numeral).toEqual({ fontSize: 13, lineHeight: 18, fontWeight: 500, letterSpacing: "0" });
+    // `lineHeight` is pinned as a unit-carrying string on purpose: see the
+    // unitless guard below and the note in `design/tokens.ts`.
+    expect(text.h1).toEqual({ fontSize: 28, lineHeight: "36px", fontWeight: 500, letterSpacing: "-0.02em" });
+    expect(text.body).toEqual({ fontSize: 14, lineHeight: "22.4px", fontWeight: 400, letterSpacing: "0" });
+    expect(text.numeral).toEqual({ fontSize: 13, lineHeight: "18px", fontWeight: 500, letterSpacing: "0" });
     expect(elevation).toEqual({
       sm: "0 1px 2px rgba(0, 0, 0, 0.4)",
       lg: "0 12px 32px rgba(0, 0, 0, 0.55)",
     });
     expect(glass).toEqual({ fill: "rgba(22, 24, 29, 0.75)", blur: "blur(20px)" });
+  });
+
+  /**
+   * In CSS a bare `line-height: 22.4` is not 22.4 pixels: it is 22.4 TIMES the
+   * font size, so over 14px text that is 313px per line. React forwards the
+   * number untouched, and the type scale goes straight into inline styles
+   * (`PrivacyPanel`, `SaveAnalysisDialog` spread it), which is how a unitless
+   * value tore both dialogs apart with one text line per screen.
+   *
+   * jsdom cannot lay text out, so no behavioural test can see this: the only
+   * place that can is the token layer's own contract.
+   */
+  it("never lets the type scale emit a unitless line-height", () => {
+    for (const [name, style] of Object.entries(text)) {
+      expect(
+        String(style.lineHeight),
+        `${name}.lineHeight must carry a CSS unit`,
+      ).toMatch(/^\d+(\.\d+)?(px|em|rem)$/);
+    }
   });
 
   /**

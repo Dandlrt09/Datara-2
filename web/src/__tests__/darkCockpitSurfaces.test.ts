@@ -71,3 +71,46 @@ describe("Dark Cockpit surfaces", () => {
     expect(control.match(RAW_HEX)?.length ?? 0).toBeGreaterThan(0);
   });
 });
+
+/**
+ * A bare numeric `lineHeight` on its way into an inline style. In CSS that is
+ * not a pixel height: it is a MULTIPLIER of the font size, so `22.4` over 14px
+ * text is 313.6px per line. React forwards the number untouched, and that is
+ * what tore `PrivacyPanel` and `SaveAnalysisDialog` apart, one line of text per
+ * screen, in 0.2.0.
+ *
+ * Legitimate unitless line-heights are small multipliers (`1`, `1.4`, `1.5`),
+ * so everything at or above this bound is a pixel value written without its
+ * unit. jsdom cannot lay text out and this repo runs no browser, so this scan
+ * is the only thing that can notice the class of bug at all.
+ */
+const PIXEL_LINE_HEIGHT = 4;
+
+const NUMERIC_LINE_HEIGHT = /lineHeight:\s*(\d+(?:\.\d+)?)\s*[,}]/g;
+
+/** Every numeric `lineHeight` at or above {@link PIXEL_LINE_HEIGHT}. */
+function unitlessPixelLineHeights(source: string): number[] {
+  return [...source.matchAll(NUMERIC_LINE_HEIGHT)]
+    .map((match) => Number(match[1]))
+    .filter((value) => value >= PIXEL_LINE_HEIGHT);
+}
+
+describe("CSS values that need a unit", () => {
+  it("no source writes a pixel line-height without its unit", () => {
+    const offenders = Object.entries(SOURCES)
+      .map(([file, source]) => [file, unitlessPixelLineHeights(source)] as const)
+      .filter(([, values]) => values.length > 0);
+
+    expect(offenders).toEqual([]);
+  });
+
+  it("would still catch a pixel line-height, and leaves a multiplier alone", () => {
+    // The guard's own control, so a green run can never be a green that checks
+    // nothing: the bug shape matches, and this repo's deliberate multipliers do
+    // not.
+    expect(unitlessPixelLineHeights("style={{ lineHeight: 22.4 }}")).toEqual([
+      22.4,
+    ]);
+    expect(unitlessPixelLineHeights("style={{ lineHeight: 1.5 }}")).toEqual([]);
+  });
+});

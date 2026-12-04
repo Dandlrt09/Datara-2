@@ -134,19 +134,27 @@ export const layout = {
  * font is bundled or fetched: the stacks below resolve to the platform's
  * system font when the family is not installed, so the app never waits on a
  * network request. Bundling the woff2 files is a separate, costed decision.
+ *
+ * `lineHeight` carries its unit on purpose, and every entry is spread straight
+ * into inline styles. A bare `lineHeight: 22.4` in CSS is not 22.4 pixels: it
+ * is 22.4 TIMES the font size, so over 14px text that is 313px per line.
+ * React forwards the number untouched (it only appends `px` to `fontSize`),
+ * which is how a unitless value tore `PrivacyPanel` and `SaveAnalysisDialog`
+ * apart, one line of text per screen, in 0.2.0. Do not "simplify" these back
+ * to numbers: `tokens.test.ts` pins the unit.
  */
 export const text = {
-  display: { fontSize: 36, lineHeight: 44, fontWeight: 500, letterSpacing: "-0.02em" },
-  h1: { fontSize: 28, lineHeight: 36, fontWeight: 500, letterSpacing: "-0.02em" },
-  h1Mobile: { fontSize: 24, lineHeight: 32, fontWeight: 500, letterSpacing: "-0.02em" },
-  h2: { fontSize: 20, lineHeight: 28, fontWeight: 500, letterSpacing: "-0.01em" },
-  h3: { fontSize: 16, lineHeight: 24, fontWeight: 500, letterSpacing: "-0.01em" },
-  bodyLg: { fontSize: 16, lineHeight: 26, fontWeight: 400, letterSpacing: "0" },
-  body: { fontSize: 14, lineHeight: 22.4, fontWeight: 400, letterSpacing: "0" },
-  bodySm: { fontSize: 13, lineHeight: 20, fontWeight: 400, letterSpacing: "0" },
-  eyebrow: { fontSize: 12, lineHeight: 16, fontWeight: 500, letterSpacing: "0.04em" },
-  code: { fontSize: 13, lineHeight: 18, fontWeight: 400, letterSpacing: "0" },
-  numeral: { fontSize: 13, lineHeight: 18, fontWeight: 500, letterSpacing: "0" },
+  display: { fontSize: 36, lineHeight: "44px", fontWeight: 500, letterSpacing: "-0.02em" },
+  h1: { fontSize: 28, lineHeight: "36px", fontWeight: 500, letterSpacing: "-0.02em" },
+  h1Mobile: { fontSize: 24, lineHeight: "32px", fontWeight: 500, letterSpacing: "-0.02em" },
+  h2: { fontSize: 20, lineHeight: "28px", fontWeight: 500, letterSpacing: "-0.01em" },
+  h3: { fontSize: 16, lineHeight: "24px", fontWeight: 500, letterSpacing: "-0.01em" },
+  bodyLg: { fontSize: 16, lineHeight: "26px", fontWeight: 400, letterSpacing: "0" },
+  body: { fontSize: 14, lineHeight: "22.4px", fontWeight: 400, letterSpacing: "0" },
+  bodySm: { fontSize: 13, lineHeight: "20px", fontWeight: 400, letterSpacing: "0" },
+  eyebrow: { fontSize: 12, lineHeight: "16px", fontWeight: 500, letterSpacing: "0.04em" },
+  code: { fontSize: 13, lineHeight: "18px", fontWeight: 400, letterSpacing: "0" },
+  numeral: { fontSize: 13, lineHeight: "18px", fontWeight: 500, letterSpacing: "0" },
 } as const;
 
 /** Font families. Accent text never goes below 14px semibold. */
