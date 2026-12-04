@@ -817,3 +817,66 @@ already say which conversation is open. */
 .d-artifact-body {
   padding: var(--d-shift-lg);
 }
+
+/* ---------------------------------------------------------------------- *
+ * Privacy panel (T2e)                                                    *
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Opt-in cockpit select. The component applies it only when it receives the
+ * `variant="cockpit"` prop, so the legacy light screens (FilesView) keep the
+ * native control until their own repaint session adopts the variant. The base
+ * chrome lives here rather than inline because an inline border would outrank
+ * the `:hover` rule below.
+ */
+.d-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  background: var(--d-surface-raised);
+  color: var(--d-ink);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  padding: 8px 32px 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-select:hover {
+  border-color: var(--d-border-hover);
+}
+
+/* The global `:focus-visible` ring is reused as-is; this only mirrors the
+   board's accent border on the focused control. */
+.d-select:focus-visible {
+  border-color: var(--d-accent);
+}
+
+.d-select:disabled {
+  color: var(--d-ink-dim);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/** Quiet text control: the second `Ver como JSON` disclosure. */
+.d-link-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--d-shift-sm);
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--d-ink-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-link-quiet:hover {
+  color: var(--d-ink);
+}
