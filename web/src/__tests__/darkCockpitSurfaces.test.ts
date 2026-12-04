@@ -12,8 +12,7 @@ import { describe, expect, it } from "vitest";
  *
  * Scope note: a file joins the list when its own session takes it to zero.
  * Adding a surface that still carries legacy hex would only make this guard
- * lie, which is why `DataFrameTable.tsx` and `PlotlyChart.tsx` are still
- * absent — they are T3's, and the control case below leans on one of them.
+ * lie.
  */
 const SURFACES = [
   "../components/PrivacyPanel.tsx",
@@ -23,12 +22,17 @@ const SURFACES = [
   "../components/SaveAnalysisDialog.tsx",
   "../components/CrossingPanel.tsx",
   "../components/modalChrome.ts",
+  "../components/DataFrameTable.tsx",
+  "../components/PlotlyChart.tsx",
   "../routes/ChatView.tsx",
 ];
 
-/** The surface the guard's own control case reads: in scope for the repaint,
- * out of scope for now because it still carries legacy hex. */
-const OUT_OF_SCOPE = "../components/DataFrameTable.tsx";
+/** The file the guard's own control case reads. It is the design system itself:
+ * `tokens.ts` is where hex literals are *defined*, so it must keep them forever.
+ * Pinning the control there instead of on a surface still waiting for its
+ * repaint means the control can never stop being a control the day that surface
+ * joins the list above. */
+const CONTROL_SOURCE = "../design/tokens.ts";
 
 /**
  * The sources, read through the bundler as raw text. Not through `node:fs`:
@@ -36,7 +40,7 @@ const OUT_OF_SCOPE = "../components/DataFrameTable.tsx";
  * `process` or a `node:` import breaks `tsc -b` while vitest stays green — the
  * exact trap this guard was written to catch elsewhere.
  */
-const SOURCES = import.meta.glob("../{components,routes}/*.{ts,tsx}", {
+const SOURCES = import.meta.glob("../{components,routes,design}/*.{ts,tsx}", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -57,11 +61,13 @@ describe("Dark Cockpit surfaces", () => {
   });
 
   it("would still catch a raw hex literal", () => {
-    // The guard's own control: a file that HAS legacy hex must still match, so
-    // a green run above can never be a green that checks nothing.
-    const outOfScope = SOURCES[OUT_OF_SCOPE];
+    // The guard's own control: a file that HAS hex must still match, so a green
+    // run above can never be a green that checks nothing.
+    const control = SOURCES[CONTROL_SOURCE];
 
-    expect(outOfScope).toBeTypeOf("string");
-    expect(outOfScope.match(RAW_HEX)?.length ?? 0).toBeGreaterThan(0);
+    expect(control, `${CONTROL_SOURCE} was not picked up by the glob`).toBeTypeOf(
+      "string",
+    );
+    expect(control.match(RAW_HEX)?.length ?? 0).toBeGreaterThan(0);
   });
 });
