@@ -1076,3 +1076,198 @@ already say which conversation is open. */
   color: var(--d-ink-dim);
   font-size: 13px;
 }
+
+/* ---------------------------------------------------------------------- *
+ * Crossing panel: steps, Venn choices and result bar (T2h)               *
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The deployed form as sequential steps: a decided step collapses to a
+ * one-line summary carrying the real values and only the active decision
+ * stays open. Additive: no existing rule is modified or removed.
+ */
+.d-crossing-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--d-shift-md);
+}
+
+.d-crossing-step {
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 10px;
+  background: var(--d-surface);
+}
+
+.d-crossing-step-pending {
+  border-style: dashed;
+}
+
+.d-crossing-step-pending .d-crossing-step-head {
+  cursor: default;
+}
+
+.d-crossing-step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--d-shift-md);
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  color: var(--d-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.d-crossing-step-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 9999px;
+  color: var(--d-ink-dim);
+  font-size: 11px;
+}
+
+.d-crossing-step-active .d-crossing-step-num {
+  border-color: var(--d-accent);
+  color: var(--d-accent);
+}
+
+.d-crossing-step-pending .d-crossing-step-num {
+  opacity: 0.6;
+}
+
+.d-crossing-step-label {
+  flex: none;
+  font-weight: 500;
+}
+
+.d-crossing-step-pending .d-crossing-step-label {
+  color: var(--d-ink-dim);
+}
+
+.d-crossing-step-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--d-ink-dim);
+  font-family: var(--d-font-mono);
+  font-size: 12.5px;
+}
+
+.d-crossing-step-chev {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--d-ink-dim);
+  transition: transform var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-crossing-step-head[aria-expanded="true"] .d-crossing-step-chev {
+  transform: rotate(180deg);
+}
+
+.d-crossing-step-body {
+  padding: 0 12px 12px;
+}
+
+/* The four join choices: each keeps its literal label and gets a small
+   monochrome Venn beside it. The icon never replaces the text. */
+.d-crossing-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 var(--d-shift-md);
+  padding: 0;
+  border: 0;
+}
+
+.d-crossing-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.d-crossing-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--d-shift-md) 10px;
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  color: var(--d-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.d-crossing-choice:hover {
+  border-color: var(--d-border-hover);
+}
+
+.d-crossing-choice input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--d-accent);
+}
+
+.d-crossing-venn {
+  flex: none;
+  width: 22px;
+  height: 14px;
+  color: var(--d-ink-dim);
+}
+
+.d-crossing-choice input:checked ~ .d-crossing-venn {
+  color: var(--d-ink);
+}
+
+/* Result bar: a success segment for the matches and muted segments for the
+   rows that stayed out. The aria-hidden bar is visual; the role="status"
+   sentence is the accessible answer and keeps the exact numbers. */
+.d-crossing-result {
+  margin-top: var(--d-shift-md);
+}
+
+.d-crossing-result-bar {
+  display: flex;
+  height: 8px;
+  margin-bottom: var(--d-shift-md);
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--d-gridline);
+}
+
+.d-crossing-seg {
+  display: block;
+}
+
+.d-crossing-seg-ok {
+  background: var(--d-success);
+}
+
+.d-crossing-seg-out {
+  background: var(--d-ink-dim);
+}
+
+.d-crossing-imbalance {
+  margin: 0;
+}
