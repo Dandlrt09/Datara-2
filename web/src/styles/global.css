@@ -880,3 +880,39 @@ already say which conversation is open. */
 .d-link-quiet:hover {
   color: var(--d-ink);
 }
+
+/* ---------------------------------------------------------------------- *
+ * Save analysis dialog (T2f)                                             *
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Opt-in cockpit text input. The base chrome lives here rather than inline
+ * because an inline border would outrank the `:hover` rule below, and the
+ * `:focus-visible` state reuses the global focus ring instead of inventing a
+ * second one. Additive: no existing rule is modified or removed.
+ */
+.d-input {
+  width: 100%;
+  padding: 8px 12px;
+  background: var(--d-surface-raised);
+  color: var(--d-ink);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-input:hover {
+  border-color: var(--d-border-hover);
+}
+
+.d-input:focus-visible {
+  border-color: var(--d-accent);
+}
+
+.d-input:disabled {
+  color: var(--d-ink-dim);
+  cursor: not-allowed;
+  opacity: 1;
+}

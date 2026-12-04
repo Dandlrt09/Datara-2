@@ -1,5 +1,8 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState, type CSSProperties } from "react";
 import { useFocusTrap } from "./WizardOverlay/useFocusTrap";
+import { elevation, palette, radius, space, text } from "../design/tokens";
+import { duration, easing } from "../design/motion";
+import { useReducedMotion } from "../lib/useReducedMotion";
 
 export interface SaveAnalysisDialogProps {
   /** Whether the dialog is visible. When false, nothing is rendered. */
@@ -16,13 +19,67 @@ export interface SaveAnalysisDialogProps {
   error?: string | null;
 }
 
+/** Flat scrim behind the dialog. Dark Cockpit forbids glass on forms. */
+const SCRIM_FILL = "rgba(0, 0, 0, 0.5)";
+
+const overlayStyle: CSSProperties = {
+  position: "fixed",
+  inset: 0,
+  background: SCRIM_FILL,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: space.gutterLg,
+  zIndex: 1000,
+};
+
+const panelStyle: CSSProperties = {
+  position: "relative",
+  width: "90%",
+  maxWidth: 420,
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.lg,
+  boxShadow: elevation.lg,
+  padding: space.gutterLg,
+};
+
+const titleStyle: CSSProperties = {
+  margin: `0 0 ${space.lg}px`,
+  color: palette.ink,
+  ...text.h2,
+};
+
+const fieldLabelStyle: CSSProperties = {
+  display: "block",
+  marginBottom: 6,
+  color: palette.inkDim,
+  ...text.bodySm,
+};
+
+const errorStyle: CSSProperties = {
+  margin: `${space.sm}px 0 0`,
+  color: palette.errorText,
+  fontSize: 12,
+  lineHeight: "18px",
+};
+
+const footerStyle: CSSProperties = {
+  display: "flex",
+  justifyContent: "flex-end",
+  gap: space.sm,
+  marginTop: space.gutterLg,
+};
+
 /**
  * Small accessible dialog that names an análisis before saving it.
  *
  * Built on the repo's `useFocusTrap` (Escape, Tab wrap, focus save/restore)
- * and styled inline like `ConfirmDialog`. Default focus lands on the text
- * input so typing starts immediately. There is no backdrop click-to-close:
- * only Escape or an explicit button closes it.
+ * and painted with Dark Cockpit tokens (`web/src/design/tokens.ts`) like the
+ * privacy panel: a solid `surface` modal, 1px `border-subtle`, radius 12 and
+ * `shadow-lg`. Default focus lands on the text input so typing starts
+ * immediately. There is no backdrop click-to-close: only Escape or an explicit
+ * button closes it.
  */
 export function SaveAnalysisDialog({ open, ...props }: SaveAnalysisDialogProps) {
   if (!open) return null;
@@ -41,6 +98,7 @@ function SaveAnalysisDialogContent({
   const titleId = useId();
   const inputId = useId();
   const [name, setName] = useState(defaultName);
+  const reducedMotion = useReducedMotion();
 
   // Escape and Cancel both invoke onCancel without sending a request, except
   // while pending: D2 disables both actions, so Escape must not close either.
@@ -59,13 +117,10 @@ function SaveAnalysisDialogContent({
   return (
     <div
       style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.5)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
+        ...overlayStyle,
+        animation: reducedMotion
+          ? undefined
+          : `d-fade-in ${duration.base}ms ${easing.standard} both`,
       }}
     >
       <div
@@ -75,16 +130,13 @@ function SaveAnalysisDialogContent({
         aria-labelledby={titleId}
         tabIndex={-1}
         style={{
-          background: "white",
-          borderRadius: 8,
-          boxShadow: "0 4px 20px rgba(0, 0, 0, 0.15)",
-          maxWidth: 420,
-          width: "90%",
-          padding: 24,
-          position: "relative",
+          ...panelStyle,
+          animation: reducedMotion
+            ? undefined
+            : `d-rise ${duration.slow}ms ${easing.decelerate} both`,
         }}
       >
-        <h2 id={titleId} style={{ margin: "0 0 16px" }}>
+        <h2 id={titleId} style={titleStyle}>
           Guardar análisis
         </h2>
         <form
@@ -94,52 +146,36 @@ function SaveAnalysisDialogContent({
             onConfirm(trimmed);
           }}
         >
-          <label
-            htmlFor={inputId}
-            style={{ display: "block", marginBottom: 6, color: "#444" }}
-          >
+          <label htmlFor={inputId} style={fieldLabelStyle}>
             Nombre del análisis
           </label>
           <input
             id={inputId}
             ref={inputRef}
+            className="d-input"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={200}
             disabled={pending}
-            style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
           />
           {error && (
-            <p
-              role="alert"
-              style={{ color: "#c62828", margin: "8px 0 0", fontSize: "0.9em" }}
-            >
+            <p role="alert" style={errorStyle}>
               {error}
             </p>
           )}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              gap: 8,
-              marginTop: 24,
-            }}
-          >
-            <button type="button" onClick={onCancel} disabled={pending}>
+          <div style={footerStyle}>
+            <button
+              type="button"
+              className="d-btn d-btn-secondary"
+              onClick={onCancel}
+              disabled={pending}
+            >
               Cancelar
             </button>
             <button
               type="submit"
+              className="d-btn d-btn-primary"
               disabled={confirmDisabled}
-              style={{
-                background: "#007bff",
-                color: "white",
-                border: "none",
-                borderRadius: 4,
-                padding: "6px 12px",
-                cursor: confirmDisabled ? "not-allowed" : "pointer",
-                opacity: confirmDisabled ? 0.6 : 1,
-              }}
             >
               {pending ? "Guardando…" : "Guardar"}
             </button>
