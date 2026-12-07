@@ -110,7 +110,7 @@
      «Tamaño»/«Sesión» quedaban apretadas (el texto se partia en dos renglones) con
      un hueco grande antes de «Acciones». El tablero de 1440 con el sidebar de 240px
      y el padding horizontal de 24px deja 1152px, y el <colgroup> suma exactamente
-     esos 1152px (142/111/85/104/97/613): la tabla entra sin scroll y las cuatro
+     esos 1152px (142/95/85/104/97/629): la tabla entra sin scroll y las cuatro
      separaciones derechas de la cabecera quedan parejas (~49px, spread <1px). El
      padding horizontal de celda baja a 4px: con 12px el gap uniforme obligaba a un
      carril de «Sesión» de 112px y la tabla volvia a scrollear; 4px compra el ancho
@@ -119,11 +119,11 @@
      inside their card"). Nunca se parte un carril a un segundo renglon. */
   .table-scroll{overflow-x:auto}
   .table col.c-nombre{width:142px}
-  .table col.c-formato{width:111px}
+  .table col.c-formato{width:95px}
   .table col.c-filas{width:85px}
   .table col.c-tamano{width:104px}
   .table col.c-sesion{width:97px}
-  .table col.c-acciones{width:613px}
+  .table col.c-acciones{width:629px}
   .table th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;padding:8px 4px;border-bottom:1px solid var(--bsub);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
   .table td{padding:12px 4px;border-bottom:1px solid var(--grid);vertical-align:middle;transition:background-color var(--d-fast) var(--ease)}
   .table tbody tr:last-child td{border-bottom:0}
@@ -148,16 +148,17 @@
      fila no tiene deja su carril VACIO, y nada corre a la izquierda. Nunca flex y
      nunca wrap: un carril no puede caer a un segundo renglon. Los anchos salen del
      contenido real medido (boton ghost 13px, chevron de 14px, select compact
-     min-width 150px) y quedan apretados a proposito: 55/67/207/83/91/72 (Perfil
-     baja de 68 a 67 y el carril de privacidad de 208 a 207: son sus minimos
-     honestos, el control medido es 66.53 y 207). Suman 575px, que con los cinco
-     tramos de 6px y el padding horizontal de 4px de la celda dan 613px. */
-  .actions{display:grid;grid-template-columns:55px 67px 207px 83px 91px 72px;grid-template-rows:auto auto;column-gap:6px;justify-items:start;align-items:center}
+     min-width 150px) y quedan apretados a proposito: 55/67/223/83/91/72 (Perfil
+     baja de 68 a 67; el carril de privacidad sube de 207 a 223 para que el
+     medidor quede separado del <select> por 12px, que a 4px se leia pegado a su
+     borde). Suman 591px, que con los cinco tramos de 6px y el padding horizontal
+     de 4px de la celda dan 629px. */
+  .actions{display:grid;grid-template-columns:55px 67px 223px 83px 91px 72px;grid-template-rows:auto auto;column-gap:6px;justify-items:start;align-items:center}
   .actions > *{white-space:nowrap}
-  /* El unico carril que agrupa dos controles: el medidor va pegado al <select>
-     como su prefijo (4px, mas apretado que los 6px entre carriles), porque suelto
-     se lee como un boton de desborde que se puede clickear. */
-  .lane-privacy{display:flex;align-items:center;gap:4px;grid-column:3;grid-row:1}
+  /* El unico carril que agrupa dos controles: el medidor y el <select>. Van
+     separados 12px (antes 4px, que los pegaba): a esa distancia los puntos se
+     leen como el prefijo del control y no como parte de su borde. */
+  .lane-privacy{display:flex;align-items:center;gap:12px;grid-column:3;grid-row:1}
   /* Carril reservado: en csv y json la fila no tiene "Hojas", asi que el carril 1
      se ocupa con un elemento vacio para que los otros cinco no corran. Fila fija:
      en el DOM el span va despues del <details> de Perfil, y sin grid-row el coloque
@@ -662,9 +663,9 @@
   (6) Los <strong>iconos de formato</strong> de 14px, monocromos y en <code>currentColor</code>, delante del texto «csv», «xlsx» y «json» (<code>FilesView.test.tsx:77</code> fija el texto). El mapeo xlsx = grilla con pestaña de hoja, csv/tsv = grilla lisa, json = llaves, es una propuesta para ajustar con el maintainer: el texto manda.
   (7) El <strong>icono de la zona de subida</strong> (flecha hacia arriba dentro de una carpeta), centrado arriba del copy, en la pantalla y en los paneles «Sin sesiones» y «Arrastrando»; en el arrastre toma <code>accent</code>. Y la <strong>capa de motion</strong>: revelado de las filas de la tabla por índice (<code>row-in</code>, solo <code>transform</code> y <code>opacity</code>), hover en filas y controles, transición del arrastre y entrada de los dos diálogos, con <code>duration-fast</code> 120ms, <code>duration-base</code> 180ms y <code>duration-slow</code> 280ms; los enters usan <code>ease-decelerate</code> y los hovers <code>ease-standard</code>.
   <br>
-  <strong>La geometría de la tabla.</strong> Con <code>table-layout: fixed</code> y un <code>&lt;colgroup&gt;</code> de seis <code>&lt;col&gt;</code>, cada columna tiene un ancho decidido (142/111/85/104/97/613 px) en vez de uno emergente. El tablero de 1440 con el sidebar de 240px y el padding horizontal de 24px deja 1152px, y las seis columnas suman exactamente esos 1152px: la tabla entra sin scroll y las últimas acciones de la fila quedan a la vista. Las cuatro separaciones derechas de la cabecera —Formato→Filas, Filas→Tamaño, Tamaño→Sesión y Sesión→Acciones— quedan parejas a ~49px (48.55 / 49.36 / 49.52 / 49.33, spread 0.97px). La separación después de «Nombre» queda más grande (~86px) por necesidad: su columna aloja <code>devoluciones.json</code> (133px) y su etiqueta mide ~56px, y se dejó en el mínimo que permite ese contenido. Para que el encaje y las separaciones parejas convivieran hubo que bajar el padding horizontal de celda de 12px a 4px: con 12px la separación uniforme obligaba a un carril de «Sesión» de 112px, la tabla volvía a scrollear ~91px y el encaje no se cumplía; con 4px entra sin apretar ningún carril ni partir texto en dos renglones (se conserva <code>.table-scroll</code> para viewports más angostos).
+  <strong>La geometría de la tabla.</strong> Con <code>table-layout: fixed</code> y un <code>&lt;colgroup&gt;</code> de seis <code>&lt;col&gt;</code>, cada columna tiene un ancho decidido (142/95/85/104/97/629 px) en vez de uno emergente. El tablero de 1440 con el sidebar de 240px y el padding horizontal de 24px deja 1152px, y las seis columnas suman exactamente esos 1152px: la tabla entra sin scroll y las últimas acciones de la fila quedan a la vista. Las cuatro separaciones derechas de la cabecera —Formato→Filas, Filas→Tamaño, Tamaño→Sesión y Sesión→Acciones— quedan parejas a ~49px (48.55 / 49.36 / 49.52 / 49.33, spread 0.97px). La separación después de «Nombre» queda más grande (~86px) por necesidad: su columna aloja <code>devoluciones.json</code> (133px) y su etiqueta mide ~56px, y se dejó en el mínimo que permite ese contenido. Para que el encaje y las separaciones parejas convivieran hubo que bajar el padding horizontal de celda de 12px a 4px: con 12px la separación uniforme obligaba a un carril de «Sesión» de 112px, la tabla volvía a scrollear ~91px y el encaje no se cumplía; con 4px entra sin apretar ningún carril ni partir texto en dos renglones (se conserva <code>.table-scroll</code> para viewports más angostos).
   <br>
-  <strong>La columna «Acciones», arreglada.</strong> Los seis controles de la fila viven en una rejilla de seis carriles fijos (55/67/207/83/91/72 px), en el orden en que el código los renderiza (<code>:536-590</code>), y ningún carril se envuelve a un segundo renglón: un control que la fila no tiene deja su carril vacío y la izquierda de cada control cae en la misma <code>x</code> en las tres filas. El medidor de exposición no cambia de forma: sus cuatro puntos de 5px siguen igual, pero ahora viven en el mismo carril que el selector de privacidad, a 4px, para leerse como su prefijo y no como un botón suelto; el rediseño de esa marca queda pendiente del maintainer y no está en este board.
+  <strong>La columna «Acciones», arreglada.</strong> Los seis controles de la fila viven en una rejilla de seis carriles fijos (55/67/223/83/91/72 px), en el orden en que el código los renderiza (<code>:536-590</code>), y ningún carril se envuelve a un segundo renglón: un control que la fila no tiene deja su carril vacío y la izquierda de cada control cae en la misma <code>x</code> en las tres filas. El medidor de exposición no cambia de forma: sus cuatro puntos de 5px siguen igual, pero ahora viven en el mismo carril que el selector de privacidad, a 12px, para leerse como su prefijo y no como un botón suelto; el rediseño de esa marca queda pendiente del maintainer y no está en este board.
   <br>
   <strong>El perfil se abre inline, como en la app.</strong> El desplegable «Perfil» no se abre como capa sobre las filas de abajo: esa versión flotante tapaba el texto que pasaba por debajo. El <code>&lt;details&gt;</code> se vuelve transparente al grid (<code>display:contents</code>), así que su <code>&lt;summary&gt;</code> cae en su propio carril de la fila 1 y el panel ocupa la fila 2 de borde a borde, sobre una superficie opaca (<code>surface-raised</code> = <code>raised</code>, borde <code>border-subtle</code>, radio 8px y la sombra del modal) con scroll interno de 240px para que un perfil largo no estire la fila sin límite. La fila crece y el panel no se superpone a ninguna otra fila: es el mismo comportamiento que la app, donde <code>ProfileTable</code> vive dentro del <code>&lt;details&gt;</code> de la celda (<code>FilesView.tsx:542-546</code>) y abrirlo estira la fila.
   <br>

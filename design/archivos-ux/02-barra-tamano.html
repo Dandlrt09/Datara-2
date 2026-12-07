@@ -7,7 +7,7 @@
   Board 02 · Archivos — la barra de tamaño relativo al límite por archivo
   (Archivos UX, T3 / specs S3, S6, S7). Misma carpeta `design/archivos-ux/`.
   Design-only: reusa la geometría y el lenguaje del board 01
-  (`01-acciones-fila.html`), el <colgroup> 210/116/96/122/159/449 y la celda de
+  (`01-acciones-fila.html`), el <colgroup> 210/108/96/122/159/457 y la celda de
   acciones tal como está hoy. El ÚNICO elemento nuevo es la barra dentro de la
   celda `Tamaño`; todo lo demás existe en el código y cita su `path:linea`.
   El límite (100 MB por archivo) existe en `server/limits.py:18` pero NO viaja
@@ -86,17 +86,17 @@
 
   /* ---------- tabla (idéntica al board 01) ----------
      1440 - sidebar 240 - padding 24×2 = 1152px. El <colgroup> suma exacto:
-     210/116/96/122/159/449. `Tamaño` = 122px, con 4px de padding por lado
+     210/108/96/122/159/457. `Tamaño` = 122px, con 4px de padding por lado
      deja 114px útiles para el número y la barra. */
   .table{width:100%;border-collapse:collapse;table-layout:fixed}
   .table-scroll{overflow-x:auto}
   .table-scroll--noclip{overflow:visible}
   .table col.c-nombre{width:210px}
-  .table col.c-formato{width:116px}
+  .table col.c-formato{width:108px}
   .table col.c-filas{width:96px}
   .table col.c-tamano{width:122px}
   .table col.c-sesion{width:159px}
-  .table col.c-acciones{width:449px}
+  .table col.c-acciones{width:457px}
   .table th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;padding:8px 4px;border-bottom:1px solid var(--bsub);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
   .table td{padding:12px 4px;border-bottom:1px solid var(--grid);vertical-align:middle;transition:background-color var(--d-fast) var(--ease)}
   .table tbody tr:last-child td{border-bottom:0}
@@ -123,9 +123,9 @@
   .size-bar--unknown{background:repeating-linear-gradient(90deg,var(--faint) 0 3px,transparent 3px 9px)}
 
   /* ---------- .d-actions: los carriles de la fila (global.css:1644-1753) ---- */
-  .actions{display:grid;grid-template-columns:236px 83px 72px 32px;grid-template-rows:auto auto;column-gap:6px;justify-items:start;align-items:center}
+  .actions{display:grid;grid-template-columns:244px 83px 72px 32px;grid-template-rows:auto auto;column-gap:6px;justify-items:start;align-items:center}
   .actions > *{white-space:nowrap}
-  .actions > .d-privacy-lane{grid-column:1;grid-row:1;display:inline-flex;align-items:center;gap:var(--shift-sm)}
+  .actions > .d-privacy-lane{grid-column:1;grid-row:1;display:inline-flex;align-items:center;gap:12px}
   .actions > .d-lane-download{grid-column:2;grid-row:1}
   .actions > .d-lane-delete{grid-column:3;grid-row:1}
   .actions > .d-menu-wrap{grid-column:4;grid-row:1}
@@ -182,7 +182,7 @@
   <div class="main">
     <div class="page">
       <h1 class="page-title">Archivos</h1>
-      <p class="page-lead">Segunda pieza del frente Archivos UX. Reusa la geometría y el lenguaje del board 01 (<code>design/archivos-ux/01-acciones-fila.html</code>): mismo <code>&lt;colgroup&gt;</code> 210/116/96/122/159/449 y la misma celda de acciones. Agrega <strong>un solo elemento nuevo</strong>: una barra de tamaño dentro de la celda <code>Tamaño</code> que mide el archivo contra el límite por archivo. El resto de la fila —el control de privacidad con su medidor, <code>Descargar</code>, <code>Eliminar</code> y el disparador <code>⋮</code>— queda exactamente como está hoy.</p>
+      <p class="page-lead">Segunda pieza del frente Archivos UX. Reusa la geometría y el lenguaje del board 01 (<code>design/archivos-ux/01-acciones-fila.html</code>): mismo <code>&lt;colgroup&gt;</code> 210/108/96/122/159/457 y la misma celda de acciones. Agrega <strong>un solo elemento nuevo</strong>: una barra de tamaño dentro de la celda <code>Tamaño</code> que mide el archivo contra el límite por archivo. El resto de la fila —el control de privacidad con su medidor, <code>Descargar</code>, <code>Eliminar</code> y el disparador <code>⋮</code>— queda exactamente como está hoy.</p>
 
       <!-- ============ 1 · la tabla en contexto ============ -->
       <section class="board-sec" id="s1">
@@ -314,7 +314,7 @@
             </tbody>
           </table>
         </div>
-        <p class="sec-note"><strong>La tabla y la fila no cambian.</strong> El <code>&lt;colgroup&gt;</code> es el mismo del board 01 (210/116/96/122/159/449 = 1152px, sin scroll horizontal a 1440) y la celda de acciones replica los cuatro carriles reales: privacidad con su medidor, <code>Descargar</code>, <code>Eliminar</code> y el disparador <code>⋮</code> (<code>FilesView.tsx:622-696</code>). Lo único distinto es la celda <code>Tamaño</code>: debajo del número, que sigue siendo el texto primario, vive la barra. Las cuatro filas muestran los cuatro estados de la barra, que se explican abajo.</p>
+        <p class="sec-note"><strong>La tabla y la fila no cambian.</strong> El <code>&lt;colgroup&gt;</code> es el mismo del board 01 (210/108/96/122/159/457 = 1152px, sin scroll horizontal a 1440) y la celda de acciones replica los cuatro carriles reales: privacidad con su medidor, <code>Descargar</code>, <code>Eliminar</code> y el disparador <code>⋮</code> (<code>FilesView.tsx:622-696</code>). Lo único distinto es la celda <code>Tamaño</code>: debajo del número, que sigue siendo el texto primario, vive la barra. Las cuatro filas muestran los cuatro estados de la barra, que se explican abajo.</p>
       </section>
 
       <!-- ============ 2 · los cuatro estados ============ -->
