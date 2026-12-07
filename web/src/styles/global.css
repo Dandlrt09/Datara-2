@@ -1570,17 +1570,20 @@ already say which conversation is open. */
 
 /* Six decided widths summing 1152px: the width the 240px sidebar and the 24px
    page padding leave at a 1440 viewport, so the table still fits with no
-   horizontal scroll. The actions cell dropped from 613px to 449px (four lanes:
-   privacy 236 + Descargar 83 + Eliminar 72 + trigger 32, plus three 6px gaps and
-   the cell's 8px padding); the freed width went to Nombre and Sesión, the two
-   that had no room to breathe. The 236px privacy lane stops the `<select>` from
-   truncating "Heredar de la sesión". */
+   horizontal scroll. The actions cell is 457px (four lanes: privacy 244 +
+   Descargar 83 + Eliminar 72 + trigger 32, plus three 6px gaps and the cell's
+   8px padding). The 244px privacy lane holds the exposure meter, a 12px gap and
+   the 197px select frame, so the `<select>` still reads "Heredar de la sesión"
+   complete. The 8px the lane grew came from Formato (116 -> 108), the only
+   column with measured slack: Nombre needs the longest filename plus the
+   `Sin perfil` chip (200.4px of content in its 202px content box), so it could
+   not give any back. */
 .d-files-table col.d-files-col-nombre { width: 210px; }
-.d-files-table col.d-files-col-formato { width: 116px; }
+.d-files-table col.d-files-col-formato { width: 108px; }
 .d-files-table col.d-files-col-filas { width: 96px; }
 .d-files-table col.d-files-col-tamano { width: 122px; }
 .d-files-table col.d-files-col-sesion { width: 159px; }
-.d-files-table col.d-files-col-acciones { width: 449px; }
+.d-files-table col.d-files-col-acciones { width: 457px; }
 
 .d-files-table th {
   position: sticky;
@@ -1675,7 +1678,7 @@ already say which conversation is open. */
    cell's 8px padding, add up to the 449px actions column. */
 .d-actions {
   display: grid;
-  grid-template-columns: 236px 83px 72px 32px;
+  grid-template-columns: 244px 83px 72px 32px;
   grid-template-rows: auto auto;
   column-gap: 6px;
   justify-items: start;
@@ -1686,17 +1689,18 @@ already say which conversation is open. */
   white-space: nowrap;
 }
 
-/* The meter and its select share one lane, 4px apart: the meter reads as the
-   control's prefix and not as a floating menu button. The lane fills its 236px
-   column and the select frame grows, so the select reads the full "Heredar de
-   la sesión" instead of truncating it. */
+/* The meter and its select share one lane, 12px apart: the dots read as a
+   separate element that belongs to the select, not as part of its border (4px
+   fused them; maintainer feedback). The lane fills its 244px column and the
+   select frame grows, so the select reads the full "Heredar de la sesión"
+   instead of truncating it. */
 .d-actions > .d-privacy-lane {
   grid-column: 1;
   grid-row: 1;
   width: 100%;
   display: inline-flex;
   align-items: center;
-  gap: var(--d-shift-sm);
+  gap: 12px;
 }
 
 .d-actions > .d-privacy-lane .d-select-wrap {
