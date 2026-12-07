@@ -69,11 +69,17 @@ export function ErrorCard({
         {title}
       </h3>
       {displayMessage && (
-        <p style={{ margin: "0 0 12px", color: "#555" }}>{displayMessage}</p>
+        <p style={{ margin: "0 0 12px", color: colors.textPrimary }}>
+          {displayMessage}
+        </p>
       )}
       {children}
       {onRetry && (
-        <button onClick={onRetry} style={{ padding: "6px 16px" }}>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="d-btn d-btn-secondary"
+        >
           {actionLabel}
         </button>
       )}

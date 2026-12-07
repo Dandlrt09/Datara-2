@@ -14,7 +14,6 @@ import {
 } from "../queries/usePrivacy";
 import {
   PRIVACY_LEVEL_DESCRIPTIONS,
-  PRIVACY_LEVEL_EXPOSURE,
   PRIVACY_LEVEL_LABELS,
   PRIVACY_LEVELS,
 } from "../lib/privacy";
@@ -24,6 +23,7 @@ import { queryUiState } from "../lib/queryState";
 import { useReducedMotion } from "../lib/useReducedMotion";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
+import { ExposureMeter } from "./ExposureMeter";
 import { Loading } from "./Loading";
 import { StaleDataNotice } from "./StaleDataNotice";
 import { font, palette, radius, space, text } from "../design/tokens";
@@ -64,44 +64,6 @@ function Chevron({ open, color }: { open: boolean; color: string }) {
     >
       <path d="m9 6 6 6-6 6" />
     </svg>
-  );
-}
-
-/**
- * Monochrome exposure meter: one dot per unit of detail, decorative on
- * purpose (`aria-hidden`). The select keeps the semantics; the meter only
- * makes the degree of exposure scannable, so it never uses status colour.
- */
-function ExposureDots({ level }: { level: PrivacyLevel }) {
-  const filled = PRIVACY_LEVEL_EXPOSURE[level];
-  return (
-    <span
-      aria-hidden="true"
-      data-filled={filled}
-      style={{ display: "inline-flex", gap: 3, alignItems: "center", flex: "none" }}
-    >
-      {[0, 1, 2, 3].map((index) => (
-        <i
-          key={index}
-          style={
-            index < filled
-              ? {
-                  width: 5,
-                  height: 5,
-                  borderRadius: radius.pill,
-                  background: palette.inkDim,
-                }
-              : {
-                  width: 5,
-                  height: 5,
-                  borderRadius: radius.pill,
-                  background: "transparent",
-                  boxShadow: `inset 0 0 0 1px ${palette.borderSubtle}`,
-                }
-          }
-        />
-      ))}
-    </span>
   );
 }
 
@@ -442,7 +404,7 @@ function PrivacyPanelContent({
                         : fileRowStyle.borderBottom,
                   }}
                 >
-                  <ExposureDots level={effectiveLevel} />
+                  <ExposureMeter level={effectiveLevel} />
                   <span style={fileNameStyle} title={file.filename}>
                     {file.filename}
                   </span>
@@ -509,7 +471,7 @@ function PrivacyPanelContent({
             <ul style={summaryListStyle}>
               {levelGroups.map((group) => (
                 <li key={group.level} style={summaryRowStyle}>
-                  <ExposureDots level={group.level} />
+                  <ExposureMeter level={group.level} />
                   <span style={summaryBodyStyle}>
                     <span style={summaryTitleStyle}>
                       {PRIVACY_LEVEL_LABELS[group.level]} ·{" "}
@@ -524,7 +486,7 @@ function PrivacyPanelContent({
               ))}
               {fullFiles.length > 0 && (
                 <li style={warningRowStyle}>
-                  <ExposureDots level="full" />
+                  <ExposureMeter level="full" />
                   <span style={summaryBodyStyle}>
                     <span
                       style={{ ...summaryTitleStyle, color: palette.warningText }}

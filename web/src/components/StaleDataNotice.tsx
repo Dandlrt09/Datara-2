@@ -37,7 +37,11 @@ export function StaleDataNotice({ onRetry }: StaleDataNoticeProps) {
       <span style={{ flex: 1 }}>
         Sin actualizar: no se pudieron consultar datos nuevos.
       </span>
-      <button type="button" onClick={onRetry} style={{ padding: "4px 12px" }}>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="d-btn d-btn-secondary d-btn-sm"
+      >
         Reintentar
       </button>
     </div>
