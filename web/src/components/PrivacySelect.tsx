@@ -10,6 +10,7 @@ import {
   useUpdateFilePrivacy,
 } from "../queries/usePrivacy";
 import { SelectFrame } from "./SelectFrame";
+import { ExposureMeter } from "./ExposureMeter";
 
 /**
  * Opt-in skin for the privacy selects. Absent, the components render the
@@ -65,17 +66,24 @@ export function FilePrivacySelect({
   filename,
   disabled,
   variant,
+  meter,
 }: {
   fileId: number;
   sessionId: string | null;
   filename: string;
   disabled?: boolean;
   variant?: PrivacySelectVariant;
+  /** Opt-in: render the exposure meter as the select's prefix, fused at 4px.
+   * The privacy panel's own rows keep the bare cockpit frame. */
+  meter?: boolean;
 }) {
   const privacy = useSessionPrivacy(sessionId);
   const update = useUpdateFilePrivacy();
   const entry = privacy.data?.files.find((f) => f.file_id === fileId);
   const value = entry?.privacy_level ?? INHERIT_LEVEL;
+  // The meter shows the EFFECTIVE level: a row that inherits reads its
+  // session's level, not the literal "inherit" option.
+  const effectiveLevel = entry?.effective_level as PrivacyLevel | undefined;
 
   const select = (
     <select
@@ -100,7 +108,14 @@ export function FilePrivacySelect({
     </select>
   );
   if (variant === "cockpit") {
-    return <SelectFrame>{select}</SelectFrame>;
+    const frame = <SelectFrame>{select}</SelectFrame>;
+    if (!meter) return frame;
+    return (
+      <span className="d-privacy-lane">
+        {effectiveLevel && <ExposureMeter level={effectiveLevel} />}
+        {frame}
+      </span>
+    );
   }
   return select;
 }

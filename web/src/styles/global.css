@@ -40,7 +40,11 @@
   /* Status */
   --d-success: #3fb68b;
   --d-warning: #d9a03f;
+  --d-warning-text: #d9a03f;
+  --d-warning-surface: rgba(217, 160, 63, 0.1);
   --d-error: #e5625e;
+  --d-error-text: #ffb4ab;
+  --d-error-surface: rgba(229, 98, 94, 0.1);
 
   /* Type */
   --d-font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -208,6 +212,30 @@ body {
   }
   100% {
     background-position: 260% 0;
+  }
+}
+
+/** A table row arriving once, 4px from below. Only `transform`/`opacity`. */
+@keyframes d-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--d-shift-sm));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/** A modal settling into place (dialogs other than the `.d-scale-in` ones). */
+@keyframes d-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--d-shift-md)) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -543,6 +571,17 @@ already say which conversation is open. */
 .d-icon-btn:hover {
   background: var(--d-surface-raised);
   color: var(--d-ink);
+}
+
+/* Row menu trigger: the shared `.d-icon-btn` waits for the container's hover,
+   which would hide three row actions from touch and keyboard. The row variant
+   keeps the same chrome (transparent background, `ink-dim`, 4px radius) and
+   only deviates on visibility, with a 24×24 minimum target (WCAG 2.2 SC
+   2.5.8). */
+.d-icon-btn-row {
+  opacity: 1;
+  min-width: 24px;
+  min-height: 24px;
 }
 
 /* Popover menu ---------------------------------------------------------- */
@@ -1349,4 +1388,528 @@ already say which conversation is open. */
   margin: var(--d-shift-sm) 0 0;
   color: var(--d-ink-dim);
   font-size: 12px;
+}
+
+/* ---------------------------------------------------------------------- *
+ * Files screen (T4)                                                       *
+ *                                                                         *
+ * Board: design/dark-cockpit/07-files.html. The table geometry comes from  *
+ * the board's six-<col> <colgroup>; the actions cluster is a six-lane grid. *
+ * Additive: nothing above it changes.                                      *
+ * ---------------------------------------------------------------------- */
+
+.d-page-title {
+  margin: 0 0 20px;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* Toolbar: the session picker and the list filter share one baseline. */
+.d-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  padding-bottom: var(--d-shift-lg);
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--d-gridline);
+}
+
+.d-field {
+  display: flex;
+  align-items: center;
+  gap: var(--d-shift-md);
+}
+
+.d-field > label,
+.d-field > legend {
+  color: var(--d-ink-dim);
+  font-size: 13px;
+}
+
+/* The toolbar select is inline like the row selects, but the board gives the
+   session picker its own 200px minimum. */
+.d-toolbar .d-select-wrap-inline {
+  min-width: 200px;
+}
+
+.d-radios {
+  display: flex;
+  align-items: center;
+  gap: var(--d-shift-lg);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.d-radios legend {
+  float: left;
+  margin: 0 var(--d-shift-lg) 0 0;
+  padding: 0;
+}
+
+.d-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--d-ink);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.d-radio input {
+  accent-color: var(--d-accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+/* Dropzone --------------------------------------------------------------- */
+
+.d-dropzone {
+  border: 1px dashed var(--d-border-hover);
+  border-radius: 10px;
+  background: var(--d-surface);
+  color: var(--d-ink-dim);
+  padding: 32px;
+  text-align: center;
+  margin-bottom: 24px;
+  transition: border-color var(--d-duration-fast) var(--d-ease-standard),
+    background-color var(--d-duration-fast) var(--d-ease-standard),
+    color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+/* The gesture is taken: accent border, accent tint, accent icon. */
+.d-dropzone-drag {
+  border-color: var(--d-accent);
+  background: var(--d-accent-subtle);
+  color: var(--d-ink);
+}
+
+.d-dropzone-off {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.d-dropzone-icon {
+  display: block;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto 10px;
+  color: var(--d-ink-dim);
+  transition: color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-dropzone-drag .d-dropzone-icon {
+  color: var(--d-accent);
+}
+
+.d-dropzone-cta {
+  padding: 12px 24px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+.d-dropzone-note {
+  margin: var(--d-shift-md) 0 0;
+  color: var(--d-ink-dim);
+  font-size: 13px;
+}
+
+/* Notice strip and inline alerts --------------------------------------- */
+
+.d-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--d-shift-md);
+  margin: 0 0 var(--d-shift-lg);
+  color: var(--d-ink-dim);
+  font-size: 13px;
+}
+
+.d-alert {
+  margin: 0 0 var(--d-shift-lg);
+  font-size: 13px;
+}
+
+.d-alert-error {
+  color: var(--d-error-text);
+}
+
+.d-alert-muted {
+  color: var(--d-ink-dim);
+}
+
+/* Table ------------------------------------------------------------------ */
+
+/* The table is exactly 1152px: the room the 240px sidebar and the 24px page
+   padding leave at a 1440 viewport, so at desktop widths it needs no scroll.
+   `overflow-x: auto` also clips the block axis, which cut the row menu on the
+   last rows, so the base wrapper does not clip; the scroll (and its clip) come
+   back only below 1440px, where the table actually overflows and the last
+   row's `up` placement is what keeps its menu reachable. */
+.d-files-table-scroll {
+  overflow: visible;
+}
+
+@media (max-width: 1439px) {
+  .d-files-table-scroll {
+    overflow-x: auto;
+  }
+}
+
+/* `table-layout: fixed` plus a <colgroup> of six decided widths; the header
+   is one typography (sans, uppercase, dim) and the numeric values stay mono. */
+.d-files-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+/* Six decided widths summing 1152px: the width the 240px sidebar and the 24px
+   page padding leave at a 1440 viewport, so the table still fits with no
+   horizontal scroll. The actions cell is 457px (four lanes: privacy 244 +
+   Descargar 83 + Eliminar 72 + trigger 32, plus three 6px gaps and the cell's
+   8px padding). The 244px privacy lane holds the exposure meter, a 12px gap and
+   the 197px select frame, so the `<select>` still reads "Heredar de la sesión"
+   complete. The 8px the lane grew came from Formato (116 -> 108), the only
+   column with measured slack: Nombre needs the longest filename plus the
+   `Sin perfil` chip (200.4px of content in its 202px content box), so it could
+   not give any back. */
+.d-files-table col.d-files-col-nombre { width: 210px; }
+.d-files-table col.d-files-col-formato { width: 108px; }
+.d-files-table col.d-files-col-filas { width: 96px; }
+.d-files-table col.d-files-col-tamano { width: 122px; }
+.d-files-table col.d-files-col-sesion { width: 159px; }
+.d-files-table col.d-files-col-acciones { width: 457px; }
+
+.d-files-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--d-bg-base);
+  text-align: left;
+  padding: var(--d-shift-md) var(--d-shift-sm);
+  border-bottom: 1px solid var(--d-border-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d-ink-dim);
+  white-space: nowrap;
+}
+
+.d-files-table td {
+  padding: 12px var(--d-shift-sm);
+  border-bottom: 1px solid var(--d-gridline);
+  vertical-align: middle;
+  transition: background-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-files-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.d-files-table tbody tr:hover td {
+  background: var(--d-surface-raised);
+}
+
+/* One-shot reveal, staggered by index; reduced motion collapses it. */
+.d-files-table tbody tr {
+  animation: d-row-in var(--d-duration-base) var(--d-ease-decelerate) both;
+}
+
+.d-files-table tbody tr:nth-child(1) { animation-delay: 0ms; }
+.d-files-table tbody tr:nth-child(2) { animation-delay: 60ms; }
+.d-files-table tbody tr:nth-child(3) { animation-delay: 120ms; }
+.d-files-table tbody tr:nth-child(4) { animation-delay: 180ms; }
+.d-files-table tbody tr:nth-child(5) { animation-delay: 240ms; }
+.d-files-table tbody tr:nth-child(6) { animation-delay: 300ms; }
+
+.d-files-num {
+  font-family: var(--d-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.d-files-name {
+  font-family: var(--d-font-mono);
+  font-size: 13px;
+  color: var(--d-ink);
+}
+
+.d-files-dash {
+  color: var(--d-ink-faint);
+}
+
+.d-files-format {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.d-files-format svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--d-ink-dim);
+}
+
+/* "Sin perfil" marker: the warning family, small area. */
+.d-files-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--d-shift-sm);
+  margin-left: var(--d-shift-md);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--d-warning);
+  background: var(--d-warning-surface);
+  color: var(--d-warning-text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Actions: four fixed lanes, in the board's order — the privacy group, then
+   Descargar, Eliminar and the ⋮ trigger. It is a grid, not a flow: nothing
+   wraps to a second line. Widths 236/83/72/32, plus three 6px gaps and the
+   cell's 8px padding, add up to the 449px actions column. */
+.d-actions {
+  display: grid;
+  grid-template-columns: 244px 83px 72px 32px;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  justify-items: start;
+  align-items: center;
+}
+
+.d-actions > * {
+  white-space: nowrap;
+}
+
+/* The meter and its select share one lane, 12px apart: the dots read as a
+   separate element that belongs to the select, not as part of its border (4px
+   fused them; maintainer feedback). The lane fills its 244px column and the
+   select frame grows, so the select reads the full "Heredar de la sesión"
+   instead of truncating it. */
+.d-actions > .d-privacy-lane {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.d-actions > .d-privacy-lane .d-select-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.d-actions > .d-lane-download {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.d-actions > .d-lane-delete {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.d-actions > .d-menu-wrap {
+  grid-column: 4;
+  grid-row: 1;
+}
+
+/* The last row opens its menu upward (the scroll container clips the block
+   axis), but the shared `.d-menu-up` anchors LEFT. In the row's last lane that
+   would push the menu past the container's right edge and trigger horizontal
+   scroll. Anchor the row's up menu to the right, like the down one. Scoped to
+   `.d-actions` so the chat's composer menu keeps its shared `.d-menu-up`. */
+.d-actions .d-menu-up {
+  left: auto;
+  right: 0;
+}
+
+/* Row menu surface: the popover must be opaque over a dense table of controls.
+   Row-scoped so the shared `.d-menu` (chat) keeps its chrome. */
+.d-actions .d-menu {
+  background: var(--d-surface-raised);
+  backdrop-filter: none;
+}
+
+/* The reveal animation leaves `transform: translateY(0)` on every `<tr>`
+   (`animation-fill-mode: both`), so each row is its own stacking context and a
+   LATER row paints over the open menu in the `down` placement. Lift the row
+   that owns the open menu above its siblings (and above the sticky header,
+   z-index 1) so no row content can paint over the popover in either
+   placement. `:has()` matches only while the menu is mounted. */
+.d-files-table tbody tr:has(.d-menu) {
+  position: relative;
+  z-index: 30;
+}
+
+/* The inline panels: row 2 (profile) and row 3 (sheets) of the grid, spanning
+   every column on an opaque surface with internal scroll. The row GROWS and
+   the panel never floats over the rows below. */
+.d-actions > .d-actions-panel {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: stretch;
+  margin-top: 6px;
+  padding: 10px var(--d-shift-md);
+  background: var(--d-surface-raised);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  max-height: 240px;
+  overflow: auto;
+  white-space: normal;
+}
+
+.d-actions > .d-actions-panel.d-sheets {
+  grid-row: 3;
+}
+
+/* The two quiet lanes and the one destructive lane. */
+.d-btn-ghost {
+  padding: 6px var(--d-shift-md);
+  background: transparent;
+  color: var(--d-ink-dim);
+  border-color: transparent;
+  transition: color var(--d-duration-fast) var(--d-ease-standard),
+    background-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-btn-ghost:hover {
+  color: var(--d-ink);
+  background: var(--d-surface-raised);
+}
+
+.d-btn-danger {
+  padding: 6px var(--d-shift-md);
+  background: transparent;
+  color: var(--d-error);
+  border-color: transparent;
+  transition: background-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-btn-danger:hover {
+  background: var(--d-error-surface);
+}
+
+.d-actions-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px var(--d-shift-md);
+  border-radius: 8px;
+  color: var(--d-ink-dim);
+  font-size: 13px;
+  text-decoration: none;
+  transition: var(--d-transition-control);
+}
+
+.d-actions-link:hover {
+  color: var(--d-ink);
+  background: var(--d-surface-raised);
+}
+
+/* Inline rename editor. */
+.d-rename {
+  display: flex;
+  gap: var(--d-shift-sm);
+  align-items: center;
+}
+
+.d-rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px var(--d-shift-md);
+  font-size: 13px;
+}
+
+/* Per-row sheet status below the lanes. */
+.d-sheets {
+  margin-top: var(--d-shift-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--d-shift-md);
+}
+
+.d-sheets-note {
+  color: var(--d-ink-dim);
+  font-size: 13px;
+}
+
+.d-sheets-error {
+  color: var(--d-error-text);
+  font-size: 13px;
+}
+
+.d-paginate {
+  margin-top: 12px;
+}
+
+/* Confirmation dialog ---------------------------------------------------- */
+
+.d-dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 11, 13, 0.72);
+}
+
+.d-dialog {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 20px;
+  background: var(--d-surface-raised);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  animation: d-dialog-in var(--d-duration-slow) var(--d-ease-decelerate) both;
+}
+
+.d-dialog-title {
+  margin: 0 0 var(--d-shift-md);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.d-dialog-message {
+  margin: 0 0 24px;
+  color: var(--d-ink-dim);
+}
+
+.d-dialog-error {
+  margin: 0 0 var(--d-shift-lg);
+  color: var(--d-error-text);
+  font-size: 0.9em;
+}
+
+.d-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--d-shift-md);
+}
+
+/* Destructive confirm: the error family in a small area, never the accent. */
+.d-btn-danger-solid {
+  background: var(--d-error-surface);
+  color: var(--d-error-text);
+  border-color: var(--d-error);
+  transition: background-color var(--d-duration-fast) var(--d-ease-standard),
+    border-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-btn-danger-solid:hover {
+  border-color: var(--d-error-text);
 }

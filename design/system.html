@@ -5,29 +5,39 @@
 <title>Datara — Dark Cockpit system board</title>
 <style>
   :root {
+    /* Surfaces and ink — tokens.ts palette */
     --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
     --surface: #101216;
     --surface-raised: #16181D;
-    --surface-sunken: #0d0e10;
     --ink: #E6E8EC;
     --ink-dim: #9AA0AA;
     --ink-faint: #6B7280;
     --accent: #2E7DFF;
     --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
     --accent-subtle: rgba(46, 125, 255, 0.08);
     --accent-ring: rgba(46, 125, 255, 0.25);
-    --primary-soft: #afc6ff;
+    /* Status */
     --success: #3FB68B;
     --warning: #D9A03F;
+    --warning-text: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
     --error: #E5625E;
     --error-text: #ffb4ab;
     --error-surface: rgba(229, 98, 94, 0.10);
+    --info: #2E7DFF;
+    --info-text: #afc6ff;
+    --info-surface: rgba(46, 125, 255, 0.08);
+    /* Borders and data hairlines */
     --border-subtle: rgba(255, 255, 255, 0.08);
     --border-hover: rgba(255, 255, 255, 0.12);
     --border-glass: rgba(255, 255, 255, 0.10);
     --gridline: rgba(255, 255, 255, 0.06);
+    /* Type */
     --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    /* Motion — motion.ts */
     --fast: 120ms;
     --base: 180ms;
     --slow: 280ms;
@@ -46,6 +56,7 @@
     font-size: 14px;
     line-height: 1.6;
     padding: 32px 0 96px;
+    -webkit-font-smoothing: antialiased;
   }
   .board { width: 1440px; margin: 0 auto; padding: 0 32px; }
   header.masthead { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 20px; border-bottom: 1px solid var(--border-subtle); }
@@ -61,7 +72,7 @@
   .cols-3 { grid-template-columns: repeat(3, 1fr); }
   .cols-2 { grid-template-columns: repeat(2, 1fr); }
   .swatch { border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; background: var(--surface); }
-  .swatch .chip { height: 72px; border-bottom: 1px solid var(--border-subtle); }
+  .swatch .chip { height: 64px; border-bottom: 1px solid var(--border-subtle); }
   .swatch .meta { padding: 10px 12px; }
   .swatch .name { font-family: var(--font-mono); font-size: 12px; color: var(--ink); }
   .swatch .value { font-family: var(--font-mono); font-size: 12px; color: var(--ink-dim); }
@@ -81,23 +92,28 @@
   .t-numeral { font-family: var(--font-mono); font-size: 13px; line-height: 18px; font-weight: 500; }
   .bar { height: 20px; background: var(--accent-subtle); border-left: 2px solid var(--accent); }
   .radius-demo { height: 64px; background: var(--surface-raised); border: 1px solid var(--border-subtle); }
+  .shadow-sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+  .shadow-lg { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); }
   .buttons { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   button { font: inherit; cursor: pointer; }
-  .btn { border-radius: 8px; padding: 8px 16px; border: 1px solid transparent; transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease); }
-  .btn:active { transform: translateY(1px); }
+  .btn { border-radius: 8px; padding: 8px 16px; border: 1px solid transparent; transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
   .btn-primary { background: var(--accent); color: var(--on-accent); }
-  .btn-primary:hover { background: #3f89ff; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
   .btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--border-subtle); }
   .btn-secondary:hover { border-color: var(--border-hover); }
   .btn-ghost { background: transparent; color: var(--ink-dim); }
-  .btn-ghost:hover { color: var(--ink); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn:disabled { background: var(--surface-raised); color: var(--ink-dim); border-color: var(--border-subtle); cursor: not-allowed; }
   .field { display: flex; flex-direction: column; gap: 6px; max-width: 320px; }
-  .field input {
-    background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 8px;
+  .field input, .field select {
+    background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: 8px;
     color: var(--ink); font: inherit; padding: 8px 12px; outline: none;
-    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+    transition: border-color var(--fast) var(--ease);
   }
-  .field input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .field select { appearance: none; -webkit-appearance: none; width: 100%; padding-right: 32px; }
+  .field input:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .select-wrap { position: relative; display: inline-block; width: 100%; }
+  .select-wrap .chev { position: absolute; right: 12px; top: 50%; width: 16px; height: 16px; margin-top: -8px; pointer-events: none; color: var(--ink-dim); }
   .shell { display: flex; border: 1px solid var(--border-subtle); border-radius: 12px; overflow: hidden; height: 320px; background: var(--bg-base); }
   .sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border-subtle); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
   .sidebar .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-weight: 500; }
@@ -118,7 +134,7 @@
   .thinking i { width: 6px; height: 6px; border-radius: 9999px; background: var(--accent); animation: think 1.2s var(--ease) infinite; }
   .thinking i:nth-child(2) { animation-delay: 120ms; }
   .thinking i:nth-child(3) { animation-delay: 240ms; }
-  @keyframes think { 0%, 60%, 100% { opacity: 0.25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+  @keyframes think { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim); padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); position: sticky; top: 0; background: var(--surface); }
   th.num, td.num { text-align: right; font-family: var(--font-mono); font-size: 13px; }
@@ -128,29 +144,46 @@
   .glass { background: rgba(22, 24, 29, 0.75); backdrop-filter: blur(20px); border: 1px solid var(--border-glass); border-radius: 12px; padding: 16px; }
   .toast { display: flex; align-items: center; gap: 10px; }
   .pill { font-family: var(--font-mono); font-size: 12px; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border-subtle); color: var(--ink-dim); }
-  .pill.ok { color: var(--success); border-color: rgba(63, 182, 139, 0.35); }
-  .pill.warn { color: var(--warning); border-color: rgba(217, 160, 63, 0.35); }
-  .pill.err { color: var(--error); border-color: rgba(229, 98, 94, 0.35); }
-  .error-card { background: var(--error-surface); border: 1px solid var(--error); border-radius: 10px; padding: 16px; }
-  .error-card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 500; color: var(--error-text); }
-  .error-card p { margin: 0; color: var(--ink-dim); font-size: 13px; }
+  .pill.ok { color: var(--success); border-color: var(--success); }
+  .pill.warn { color: var(--warning); border-color: var(--warning); }
+  .pill.err { color: var(--error); border-color: var(--error); }
+  .notice { border-radius: 10px; padding: 16px; }
+  .notice h3 { margin: 0 0 6px; font-size: 16px; font-weight: 500; }
+  .notice p { margin: 0; font-size: 13px; }
+  .notice.error { background: var(--error-surface); border: 1px solid var(--error); }
+  .notice.error h3 { color: var(--error-text); }
+  .notice.error p { color: var(--ink-dim); }
+  .notice.warning { background: var(--warning-surface); border: 1px solid var(--warning); }
+  .notice.warning h3 { color: var(--warning-text); }
+  .notice.warning p { color: var(--ink-dim); }
+  .notice.info { background: var(--info-surface); border: 1px solid var(--info); }
+  .notice.info h3 { color: var(--info-text); }
+  .notice.info p { color: var(--ink-dim); }
   .motion-row { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); }
   .motion-row:last-child { border-bottom: 0; }
   .motion-row .spec { font-family: var(--font-mono); font-size: 12px; color: var(--ink-dim); min-width: 300px; }
-  .track { position: relative; flex: 1; height: 24px; }
-  .track .runner { position: absolute; top: 6px; left: 0; width: 12px; height: 12px; border-radius: 9999px; background: var(--accent); animation: run 2.4s infinite; }
-  @keyframes run { 0% { left: 0; opacity: 0.2; } 20% { opacity: 1; } 70% { left: calc(100% - 12px); opacity: 1; } 100% { left: calc(100% - 12px); opacity: 0.2; } }
-  .track.slower .runner { animation-duration: 4.2s; }
-  .stagger span { display: inline-block; animation: rise 420ms var(--ease-dec) both; }
+  .track { position: relative; width: 360px; height: 24px; }
+  .track .runner { position: absolute; top: 6px; left: 0; width: 12px; height: 12px; border-radius: 9999px; background: var(--accent); animation: run var(--slower) var(--ease) 1 both; }
+  .track.t-fast .runner { animation-duration: var(--fast); }
+  .track.t-base .runner { animation-duration: var(--base); }
+  .track.t-slow .runner { animation-duration: var(--slow); }
+  @keyframes run { from { transform: translateX(0); opacity: 0.25; } 15% { opacity: 1; } to { transform: translateX(348px); opacity: 1; } }
+  .stagger span { display: inline-block; animation: rise-sm var(--base) var(--ease-dec) both; }
   .stagger span:nth-child(1) { animation-delay: 0ms; }
   .stagger span:nth-child(2) { animation-delay: 60ms; }
   .stagger span:nth-child(3) { animation-delay: 120ms; }
   .stagger span:nth-child(4) { animation-delay: 180ms; }
   .stagger span:nth-child(5) { animation-delay: 240ms; }
-  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-  footer.colophon { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--border-subtle); color: var(--ink-faint); font-size: 12px; }
+  @keyframes rise-sm { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  footer.colophon { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--border-subtle); color: var(--ink-dim); font-size: 12px; }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation: none !important; transition: none !important; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0ms !important;
+    }
   }
 </style>
 </head>
@@ -167,8 +200,8 @@
     </div>
   </header>
 
-  <h2 class="section">Foundation — surfaces and ink</h2>
-  <p class="section-note">Hierarchy is built from surface values and opacity tiers of white. No fifth color, no gradients.</p>
+  <h2 class="section">Foundation — surfaces, ink and accent</h2>
+  <p class="section-note">Hierarchy is built from surface values and opacity tiers of white. No fifth color, no gradients. Source: <span class="t-code">web/src/design/tokens.ts</span> · <span class="t-code">palette</span>.</p>
   <div class="grid cols-4">
     <div class="swatch"><div class="chip" style="background:#0A0B0D"></div><div class="meta"><div class="name">bg-base</div><div class="value">#0A0B0D</div></div></div>
     <div class="swatch"><div class="chip" style="background:#0d0e10"></div><div class="meta"><div class="name">surface-sunken</div><div class="value">#0d0e10</div></div></div>
@@ -178,38 +211,49 @@
     <div class="swatch"><div class="chip" style="background:#9AA0AA"></div><div class="meta"><div class="name">ink-dim</div><div class="value">#9AA0AA</div></div></div>
     <div class="swatch"><div class="chip" style="background:#6B7280"></div><div class="meta"><div class="name">ink-faint</div><div class="value">#6B7280</div></div></div>
     <div class="swatch"><div class="chip" style="background:#2E7DFF"></div><div class="meta"><div class="name">accent</div><div class="value">#2E7DFF</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#FFFFFF"></div><div class="meta"><div class="name">on-accent</div><div class="value">#FFFFFF</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#afc6ff"></div><div class="meta"><div class="name">accent-soft</div><div class="value">#afc6ff</div></div></div>
+    <div class="swatch"><div class="chip" style="background:rgba(46,125,255,0.08)"></div><div class="meta"><div class="name">accent-subtle</div><div class="value">rgba(46,125,255,.08)</div></div></div>
+    <div class="swatch"><div class="chip" style="background:rgba(46,125,255,0.25)"></div><div class="meta"><div class="name">accent-focus-ring</div><div class="value">rgba(46,125,255,.25)</div></div></div>
   </div>
 
   <h2 class="section">Status and borders</h2>
-  <p class="section-note">Status colors are muted and used in small areas only. Borders are white at 8%, 12% on hover, 6% for data hairlines.</p>
+  <p class="section-note">Status colors are muted and used in small areas only. Borders are white at 8%, 12% on hover, 6% for data hairlines. Source: <span class="t-code">web/src/design/tokens.ts</span> · <span class="t-code">palette</span>.</p>
   <div class="grid cols-4">
     <div class="swatch"><div class="chip" style="background:#3FB68B"></div><div class="meta"><div class="name">success</div><div class="value">#3FB68B</div></div></div>
     <div class="swatch"><div class="chip" style="background:#D9A03F"></div><div class="meta"><div class="name">warning</div><div class="value">#D9A03F</div></div></div>
     <div class="swatch"><div class="chip" style="background:#E5625E"></div><div class="meta"><div class="name">error</div><div class="value">#E5625E</div></div></div>
-    <div class="swatch"><div class="chip" style="background:#afc6ff"></div><div class="meta"><div class="name">primary-soft</div><div class="value">#afc6ff</div></div></div>
-    <div class="swatch"><div class="chip" style="background:rgba(255,255,255,0.08)"></div><div class="meta"><div class="name">border-subtle</div><div class="value">white 8%</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#ffb4ab"></div><div class="meta"><div class="name">error-text</div><div class="value">#ffb4ab</div></div></div>
+    <div class="swatch"><div class="chip" style="background:rgba(229,98,94,0.10)"></div><div class="meta"><div class="name">error-surface</div><div class="value">rgba(229,98,94,.10)</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#D9A03F"></div><div class="meta"><div class="name">warning-text</div><div class="value">#D9A03F</div></div></div>
+    <div class="swatch"><div class="chip" style="background:rgba(217,160,63,0.10)"></div><div class="meta"><div class="name">warning-surface</div><div class="value">rgba(217,160,63,.10)</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#2E7DFF"></div><div class="meta"><div class="name">info</div><div class="value">#2E7DFF</div></div></div>
+    <div class="swatch"><div class="chip" style="background:#afc6ff"></div><div class="meta"><div class="name">info-text</div><div class="value">#afc6ff</div></div></div>
+    <div class="swatch"><div class="chip" style="background:rgba(46,125,255,0.08)"></div><div class="meta"><div class="name">info-surface</div><div class="value">rgba(46,125,255,.08)</div></div></div>
+    <div class="swatch"><div class="chip" style="background:rgba(255,255,255,0.08);border-bottom:1px solid rgba(255,255,255,0.08)"></div><div class="meta"><div class="name">border-subtle</div><div class="value">white 8%</div></div></div>
     <div class="swatch"><div class="chip" style="background:rgba(255,255,255,0.12)"></div><div class="meta"><div class="name">border-hover</div><div class="value">white 12%</div></div></div>
     <div class="swatch"><div class="chip" style="background:rgba(255,255,255,0.10)"></div><div class="meta"><div class="name">border-glass</div><div class="value">white 10%</div></div></div>
     <div class="swatch"><div class="chip" style="background:rgba(255,255,255,0.06)"></div><div class="meta"><div class="name">gridline</div><div class="value">white 6%</div></div></div>
   </div>
 
   <h2 class="section">Typography</h2>
-  <p class="section-note">Inter everywhere. JetBrains Mono for anything numeric or machine-made. Accent text never below 14px semibold.</p>
+  <p class="section-note">Inter everywhere. JetBrains Mono for anything numeric or machine-made. Accent text never below 14px semibold; ink-faint only for disabled. Source: <span class="t-code">web/src/design/tokens.ts</span> · <span class="t-code">text</span> and <span class="t-code">font</span>.</p>
   <div class="card">
     <div class="type-row"><div class="spec">text-display · 36/44 · 500 · -0.02em</div><div class="t-display">Tu análisis está listo</div></div>
     <div class="type-row"><div class="spec">text-h1 · 28/36 · 500 · -0.02em</div><div class="t-h1">Archivos</div></div>
+    <div class="type-row"><div class="spec">text-h1-mobile · 24/32 · 500 · -0.02em</div><div class="t-h2" style="font-size:24px;line-height:32px;letter-spacing:-0.02em">Archivos</div></div>
     <div class="type-row"><div class="spec">text-h2 · 20/28 · 500 · -0.01em</div><div class="t-h2">Ventas por región</div></div>
     <div class="type-row"><div class="spec">text-h3 · 16/24 · 500 · -0.01em</div><div class="t-h3">Detalle del análisis</div></div>
     <div class="type-row"><div class="spec">text-body-lg · 16/26 · 400</div><div class="t-body-lg">La columna <em>importe</em> concentra el 62% del total y crece 3 trimestres seguidos.</div></div>
-    <div class="type-row"><div class="spec">text-body · 14/22.4 · 400</div><div class="t-body">Subí un CSV o preguntá sobre los archivos que ya tenés cargados.</div></div>
+    <div class="type-row"><div class="spec">text-body · 14/22.4 · 400</div><div class="t-body">Sube un CSV o pregunta sobre los archivos que ya tienes cargados.</div></div>
     <div class="type-row"><div class="spec">text-body-sm · 13/20 · 400</div><div class="t-body-sm">Última actualización hace 4 minutos.</div></div>
     <div class="type-row"><div class="spec">text-eyebrow · 12/16 · 500 · +0.04em</div><div class="t-eyebrow">Resumen</div></div>
     <div class="type-row"><div class="spec">text-code · 13/18 · 400</div><div class="t-code">df_ventas = df.groupby("region").sum()</div></div>
     <div class="type-row"><div class="spec">text-numeral · 13/18 · 500</div><div class="t-numeral">1.284.930,55</div></div>
   </div>
 
-  <h2 class="section">Spacing, radius and the canvas</h2>
-  <p class="section-note">4px grid. The chat column is 760px centered; data screens use the full width. Sidebar 240px, rail 64px, topbar 56px.</p>
+  <h2 class="section">Spacing, radius, elevation and glass</h2>
+  <p class="section-note">4px grid. The chat column is 760px centered; data screens use the full width. Sidebar 240px, rail 64px, topbar 56px (defined, not rendered). Sources: <span class="t-code">tokens.ts</span> · <span class="t-code">space</span>, <span class="t-code">layout</span>, <span class="t-code">radius</span>, <span class="t-code">elevation</span>, <span class="t-code">glass</span>.</p>
   <div class="grid cols-2">
     <div class="card">
       <div class="eyebrow" style="margin-bottom:14px">space / gutter / margin</div>
@@ -222,46 +266,73 @@
         <div><div class="bar" style="width:24px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">gutter-lg 24</div></div>
         <div><div class="bar" style="width:32px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">margin-lg 32</div></div>
       </div>
+      <div class="t-code" style="color:var(--ink-dim);margin-top:14px">gutter 16 · margin 16 · margin-md 24 · content-max 760 · sidebar 240 · rail 64 · topbar 56 · breakpoints 768 / 1024</div>
     </div>
     <div class="card">
       <div class="eyebrow" style="margin-bottom:14px">radius</div>
-      <div style="display:flex; gap:14px">
+      <div style="display:flex; gap:14px; align-items:flex-end">
         <div style="text-align:center"><div class="radius-demo" style="width:64px;border-radius:4px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">sm 4</div></div>
         <div style="text-align:center"><div class="radius-demo" style="width:64px;border-radius:8px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">md 8</div></div>
         <div style="text-align:center"><div class="radius-demo" style="width:64px;border-radius:10px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">card 10</div></div>
         <div style="text-align:center"><div class="radius-demo" style="width:64px;border-radius:12px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">lg 12</div></div>
         <div style="text-align:center"><div class="radius-demo" style="width:64px;border-radius:16px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">xl 16</div></div>
+        <div style="text-align:center"><div class="radius-demo" style="width:64px;border-radius:9999px"></div><div class="t-code" style="color:var(--ink-dim);margin-top:6px">pill 9999</div></div>
+      </div>
+      <div class="eyebrow" style="margin:20px 0 14px">elevation · glass</div>
+      <div style="display:flex; gap:16px; align-items:stretch">
+        <div class="card shadow-sm" style="flex:1"><div class="t-code" style="color:var(--ink-dim)">shadow-sm</div><div class="t-body-sm" style="color:var(--ink)">popover / tooltip</div></div>
+        <div class="card shadow-lg" style="flex:1"><div class="t-code" style="color:var(--ink-dim)">shadow-lg</div><div class="t-body-sm" style="color:var(--ink)">modal / palette</div></div>
+      </div>
+      <div class="glass" style="margin-top:16px">
+        <div class="t-code" style="color:var(--ink-dim)">glass-fill rgba(22,24,29,.75) · blur(20px) · border-glass</div>
+        <div class="t-body-sm" style="color:var(--ink)">Allowed on modals, palette, toasts and the streaming indicator. Forbidden on tables, charts and forms.</div>
       </div>
     </div>
   </div>
 
   <h2 class="section">Components</h2>
-  <p class="section-note">Controls 8px, cards 10px, modals 12px. Tables have no zebra stripes: 1px rows and a hover surface.</p>
+  <p class="section-note">Controls 8px, cards 10px, modals 12px. Tables have no zebra stripes: 1px rows and a hover surface. Sources: <span class="t-code">global.css</span> · <span class="t-code">.d-*</span>, <span class="t-code">plotlyTheme.ts</span>.</p>
   <div class="grid cols-2">
     <div class="card">
-      <div class="eyebrow" style="margin-bottom:14px">buttons and input</div>
+      <div class="eyebrow" style="margin-bottom:14px">buttons, input and select</div>
       <div class="buttons" style="margin-bottom:18px">
         <button class="btn btn-primary">Analizar</button>
         <button class="btn btn-secondary">Guardar vista</button>
         <button class="btn btn-ghost">Cancelar</button>
+        <button class="btn btn-primary" disabled>Guardando…</button>
       </div>
-      <div class="field">
+      <div class="field" style="margin-bottom:14px">
         <label class="eyebrow" for="demo-input">Nombre del archivo</label>
         <input id="demo-input" value="ventas_2026.csv" spellcheck="false">
       </div>
+      <div class="field">
+        <label class="eyebrow" for="demo-select">Privacidad de ventas_2026.csv</label>
+        <span class="select-wrap">
+          <select id="demo-select"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </div>
     </div>
     <div class="card">
-      <div class="eyebrow" style="margin-bottom:14px">cards, pills and glass</div>
+      <div class="eyebrow" style="margin-bottom:14px">cards, pills and status</div>
       <div style="display:flex; gap:8px; margin-bottom:16px">
         <span class="pill ok">listo</span><span class="pill warn">parcial</span><span class="pill err">error</span><span class="pill">df_ventas</span>
       </div>
-      <div class="glass toast">
-        <span style="width:8px;height:8px;border-radius:9999px;background:var(--accent)"></span>
-        <span class="t-body-sm" style="color:var(--ink)">Análisis archivado — glass is allowed here, never on data.</span>
+      <div class="notice error" style="margin-bottom:12px">
+        <h3>No se pudo analizar el archivo</h3>
+        <p>El archivo no tiene encabezados. Revisa la primera fila y vuelve a subirlo.</p>
+      </div>
+      <div class="notice warning" style="margin-bottom:12px">
+        <h3>Este libro tiene 3 hojas</h3>
+        <p>Datara analizó la primera hoja. Elige qué hoja analizar.</p>
+      </div>
+      <div class="notice info">
+        <h3>Sin actualizar</h3>
+        <p>No se pudieron consultar datos nuevos. Los datos en pantalla siguen disponibles.</p>
       </div>
     </div>
     <div class="card" style="grid-column: span 2">
-      <div class="eyebrow" style="margin-bottom:14px">table</div>
+      <div class="eyebrow" style="margin-bottom:14px">table — no zebra, right-aligned mono numerals, hover surface</div>
       <table>
         <thead><tr><th>Región</th><th class="num">Importe</th><th class="num">Unidades</th><th class="num">Var. %</th></tr></thead>
         <tbody>
@@ -271,17 +342,10 @@
         </tbody>
       </table>
     </div>
-    <div class="card" style="grid-column: span 2">
-      <div class="eyebrow" style="margin-bottom:14px">error card — status triple with an opacity tint</div>
-      <div class="error-card">
-        <h3>No se pudo analizar el archivo</h3>
-        <p>El archivo no tiene encabezados. Revisá la primera fila y volvé a subirlo.</p>
-      </div>
-    </div>
   </div>
 
   <h2 class="section">App shell</h2>
-  <p class="section-note">Every app screen shares it: 240px sidebar, 56px transparent topbar, one active nav item, one primary action.</p>
+  <p class="section-note">Every app screen shares it: 240px sidebar, one active nav item. The 56px topbar is a token, but no screen renders one today. Source: <span class="t-code">global.css</span> · <span class="t-code">.d-shell</span>.</p>
   <div class="shell">
     <div class="sidebar">
       <div class="brand"><span class="dot"></span> Datara</div>
@@ -309,20 +373,25 @@
   </div>
 
   <h2 class="section">Motion</h2>
-  <p class="section-note">Motion explains a change of state, never decorates. Transform and opacity only. Every rule collapses under <code>prefers-reduced-motion</code>.</p>
+  <p class="section-note">Motion explains a change of state, never decorates. Transform and opacity only. Every rule collapses under <code>prefers-reduced-motion</code>. Source: <span class="t-code">web/src/design/motion.ts</span> and <span class="t-code">global.css</span>.</p>
   <div class="card">
-    <div class="motion-row"><div class="spec">ease-standard · cubic-bezier(0.2, 0, 0, 1)</div><div class="track"><span class="runner" style="animation-timing-function:cubic-bezier(0.2,0,0,1)"></span></div></div>
-    <div class="motion-row"><div class="spec">ease-decelerate · entering the screen</div><div class="track"><span class="runner" style="animation-timing-function:cubic-bezier(0,0,0.2,1)"></span></div></div>
+    <div class="motion-row"><div class="spec">duration-fast 120ms · ease-standard</div><div class="track t-fast"><span class="runner" style="animation-timing-function:cubic-bezier(0.2,0,0,1)"></span></div></div>
+    <div class="motion-row"><div class="spec">duration-base 180ms · ease-standard</div><div class="track t-base"><span class="runner" style="animation-timing-function:cubic-bezier(0.2,0,0,1)"></span></div></div>
+    <div class="motion-row"><div class="spec">duration-slow 280ms · ease-standard</div><div class="track t-slow"><span class="runner" style="animation-timing-function:cubic-bezier(0.2,0,0,1)"></span></div></div>
+    <div class="motion-row"><div class="spec">duration-slower 420ms · ease-decelerate</div><div class="track"><span class="runner" style="animation-timing-function:cubic-bezier(0,0,0.2,1)"></span></div></div>
     <div class="motion-row"><div class="spec">ease-accelerate · leaving the screen</div><div class="track"><span class="runner" style="animation-timing-function:cubic-bezier(0.4,0,1,1)"></span></div></div>
-    <div class="motion-row"><div class="spec">duration-fast 120 · base 180 · slow 280 · slower 420</div><div class="track slower"><span class="runner"></span></div></div>
-    <div class="motion-row"><div class="spec">shift-md 8px · staggered reveal 60ms apart</div><div class="track stagger" style="display:flex;align-items:center;gap:10px"><span class="pill">df_ventas</span><span class="pill">1.284.930,55</span><span class="pill">Centro</span><span class="pill">+12,4</span><span class="pill">listo</span></div></div>
-    <div class="motion-row"><div class="spec">streaming indicator · pulse, never slides</div><div class="track" style="display:flex;align-items:center"><span class="thinking"><i></i><i></i><i></i></span></div></div>
+    <div class="motion-row"><div class="spec">ease-overshoot · attention, a value just landed</div><div class="track"><span class="runner" style="animation-timing-function:cubic-bezier(0.34,1.2,0.64,1)"></span></div></div>
+    <div class="motion-row"><div class="spec">shift-sm 4px · staggered reveal 60ms apart</div><div class="track stagger" style="display:flex;align-items:center;gap:10px"><span class="pill">df_ventas</span><span class="pill">1.284.930,55</span><span class="pill">Centro</span><span class="pill">+12,4</span><span class="pill">listo</span></div></div>
+    <div class="motion-row"><div class="spec">streaming indicator · pulse, the only loop</div><div class="track" style="display:flex;align-items:center"><span class="thinking"><i></i><i></i><i></i></span></div></div>
+    <p class="t-body-sm" style="color:var(--ink-dim);margin:12px 0 0">Every runner above plays once and stops; only the streaming indicator loops. Keys: <span class="t-code">d-fade-in</span>, <span class="t-code">d-rise</span>, <span class="t-code">d-rise-sm</span>, <span class="t-code">d-scale-in</span>, <span class="t-code">d-pulse</span>, <span class="t-code">d-shimmer</span>.</p>
   </div>
 
   <footer class="colophon">
-    Source: Stitch project “Datara 2” · design system Dark Cockpit (<span class="t-code">projects/3486248253496782987</span>).
-    Code mirror: <span class="t-code">web/src/design/tokens.ts</span> and <span class="t-code">web/src/design/motion.ts</span>.
-    Motion tokens are added by the repaint; every other value is a direct copy of the Stitch system.
+    Source: harvested read-only from <span class="t-code">web/src/design/tokens.ts</span>,
+    <span class="t-code">web/src/design/motion.ts</span>, <span class="t-code">web/src/design/plotlyTheme.ts</span> and
+    <span class="t-code">web/src/styles/global.css</span>. Lineage: Stitch project “Datara 2” · design system Dark Cockpit
+    (<span class="t-code">projects/3486248253496782987</span>). Motion tokens are added by the repaint; every other value is a
+    direct copy of the Stitch system. Full contract in <span class="t-code">design/system.md</span>.
   </footer>
 </div>
 </body>

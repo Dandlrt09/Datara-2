@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { ProfileSummary } from "../queries/useFiles";
 import { usePreferences, formatTableValue, type NumberFormat } from "../lib/preferences";
+import { font, palette } from "../design/tokens";
 
 /** Defensive view of one column's stats: any field may be absent. */
 interface ColumnStats {
@@ -27,16 +28,23 @@ export interface ProfileTableProps {
   profile: ProfileSummary;
 }
 
+// Geometry is preserved from the light surface; only the legacy greys move to
+// the Dark Cockpit hairlines. The header is a label (sans, dim) and the cells
+// are machine values (mono), matching the board's `.profile-table`.
 const cellStyle: CSSProperties = {
   padding: "4px 8px",
-  borderBottom: "1px solid #eee",
+  borderBottom: `1px solid ${palette.gridline}`,
   textAlign: "left",
   verticalAlign: "top",
+  fontFamily: font.mono,
 };
 
 const headerStyle: CSSProperties = {
   ...cellStyle,
-  borderBottom: "2px solid #ccc",
+  borderBottom: `1px solid ${palette.borderSubtle}`,
+  color: palette.inkDim,
+  fontWeight: 500,
+  fontFamily: font.sans,
 };
 
 /**

@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Datara — Archivos, acciones de la fila</title>
+<!--
+  Board 01 · Archivos — la celda de acciones de la fila (Archivos UX, T5).
+  Nueva carpeta `design/archivos-ux/`: NO pisa `design/dark-cockpit/`.
+  Design-only: cada control que se dibuja acá existe en el código hoy y cita su
+  `path:linea`. El menú ⋮ NO es un diseño nuevo: replica `ActionMenu.tsx` y sus
+  clases reales (`.d-menu-wrap`, `.d-menu`, `.d-menu-item`, `.d-icon-btn`).
+  La única desviación deliberada: el disparador queda SIEMPRE visible (`.d-icon-btn`
+  nace `opacity:0` hasta el hover; la fila no puede esconder el acceso a sus acciones).
+-->
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --shift-sm:4px; --shift-md:8px; --shift-lg:16px;
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:820px}
+
+  /* ---------- app shell (mismo lenguaje que los boards 01/05/07) ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px}
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink)}
+  .user-meta{font-size:12px;color:var(--dim)}
+
+  /* ---------- la pantalla ---------- */
+  .main{flex:1;min-width:0}
+  .page{padding:24px 24px 40px}
+  .page-title{margin:0 0 20px;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .page-lead{margin:0 0 28px;color:var(--dim);font-size:13px;max-width:1152px}
+
+  /* ---------- botones / enlaces (global.css:1756-1806) ---------- */
+  .d-btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .d-btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .d-btn-secondary:hover{border-color:var(--bhover)}
+  .d-btn-ghost{background:transparent;color:var(--dim);border-color:transparent;padding:6px 8px}
+  .d-btn-ghost:hover{color:var(--ink);background:var(--raised)}
+  .d-btn-danger{background:transparent;color:var(--err);border-color:transparent;padding:6px 8px}
+  .d-btn-danger:hover{background:var(--err-surf)}
+  .d-actions-link{display:inline-flex;align-items:center;padding:6px 8px;border-radius:8px;color:var(--dim);font-size:13px;text-decoration:none;transition:color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease)}
+  .d-actions-link:hover{color:var(--ink);background:var(--raised)}
+
+  /* ---------- <select> cockpit (global.css:860-975) ---------- */
+  .d-select{appearance:none;-webkit-appearance:none;width:100%;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 32px 8px 12px;font:inherit;font-size:14px;cursor:pointer;transition:border-color var(--d-fast) var(--ease)}
+  .d-select:hover{border-color:var(--bhover)}
+  .d-select:focus-visible{border-color:var(--accent)}
+  .d-select-wrap{position:relative;display:block;width:100%}
+  .d-select-wrap-inline{display:inline-block;width:auto;min-width:170px}
+  .d-select-chev{position:absolute;right:12px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;color:var(--dim)}
+
+  /* ---------- medidor de exposicion (PrivacyPanel.tsx:75-107) ---------- */
+  .exposure{display:inline-flex;align-items:center;gap:5px;flex:none}
+  .exposure i{width:5px;height:5px;border-radius:9999px;background:transparent;box-shadow:inset 0 0 0 1px var(--bsub)}
+  .exposure i.on{background:var(--dim);box-shadow:none}
+
+  /* ---------- iconos de formato (decorativos; el texto manda) ---------- */
+  .fmt{display:inline-flex;align-items:center;gap:6px}
+  .fmt svg{width:14px;height:14px;flex:none;color:var(--dim)}
+
+  /* ---------- tabla (misma que el board 07, colgroup re-balanceado) ----------
+     El board de 1440 con el sidebar de 240px y el padding horizontal de 24px deja
+     1152px. El <colgroup> suma exactamente 1152px: 210/108/96/122/159/457.
+     Antes la celda de acciones medía 613px (seis carriles); ahora mide 457px
+     (la celda de privacidad + Descargar + Eliminar + el disparador ⋮), y la
+     mayor parte de esos 613px se repartió entre «Nombre» (142→210) y «Sesión»
+     (97→159), que eran las dos que no daban aire. El carril de privacidad quedó
+     en 244px para separar el medidor del <select> por 12px: los 8px que pidió
+     salieron de «Formato» (116→108), la única columna con holgura medida. Con el
+     <colgroup> fijo ningún carril se parte a un segundo renglón y la tabla entra
+     sin scroll. */
+  .table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .table-scroll{overflow-x:auto}
+  /* El contenedor real de la tabla en la app es `.d-files-table-scroll`
+     (`web/src/styles/global.css:1536`): `overflow-x:auto`, que por regla del
+     navegador también computa `overflow-y:auto` y CLIPA el popover que baja
+     de la última fila. Para dibujar el menú abierto sin recortarlo, esta
+     sección suelta el clip (la tabla no necesita scroll igual). Es un hallazgo
+     de implementación, no una preferencia del board: ver la pregunta abierta. */
+  .table-scroll--noclip{overflow:visible}
+  .menu-clearance{height:120px}
+  .table col.c-nombre{width:210px}
+  .table col.c-formato{width:108px}
+  .table col.c-filas{width:96px}
+  .table col.c-tamano{width:122px}
+  .table col.c-sesion{width:159px}
+  .table col.c-acciones{width:457px}
+  .table th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;padding:8px 4px;border-bottom:1px solid var(--bsub);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+  .table td{padding:12px 4px;border-bottom:1px solid var(--grid);vertical-align:middle;transition:background-color var(--d-fast) var(--ease)}
+  .table tbody tr:last-child td{border-bottom:0}
+  .table tbody tr:hover td{background:var(--raised)}
+  .table td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .file-name{font-family:var(--mono);font-size:13px;color:var(--ink)}
+  .dash{color:var(--faint)}
+  .chip{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 6px;border-radius:4px;border:1px solid var(--warn);background:var(--warn-surf);color:var(--warn-text);font-size:12px;font-weight:500;white-space:nowrap}
+
+  /* ---------- .d-actions: los carriles de la fila (global.css:1644-1753) ------
+     Cuatro carriles fijos, en orden: el grupo de privacidad (medidor + <select>
+     en el mismo carril), Descargar, Eliminar y el disparador ⋮. Es una rejilla,
+     no un flujo: nada se envuelve a un segundo renglón. Anchos: 244/83/72/32,
+     que con los tres tramos de 6px y el padding horizontal de 4px de la celda dan
+     457px. El medidor va en el carril del <select> pero separado 12px: a 4px se
+     leía pegado a su borde; a 12px se lee como el prefijo del control y no como
+     un botón de menú. */
+  .actions{display:grid;grid-template-columns:244px 83px 72px 32px;grid-template-rows:auto auto;column-gap:6px;justify-items:start;align-items:center}
+  .actions > *{white-space:nowrap}
+  .actions > .d-privacy-lane{grid-column:1;grid-row:1;display:inline-flex;align-items:center;gap:12px}
+  .actions > .d-lane-download{grid-column:2;grid-row:1}
+  .actions > .d-lane-delete{grid-column:3;grid-row:1}
+  .actions > .d-menu-wrap{grid-column:4;grid-row:1}
+
+  /* El panel inline: la segunda fila del grid, de borde a borde, sobre una
+     superficie opaca y con scroll interno. La fila crece, no se superpone a la
+     fila de abajo. Mismo patrón que el board 07 y que el <details> real de la
+     celda (FilesView.tsx:643-651). */
+  .actions > .d-actions-panel{grid-column:1 / -1;grid-row:2;justify-self:stretch;margin-top:6px;padding:10px 12px;background:var(--raised);border:1px solid var(--bsub);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.55);max-height:240px;overflow:auto;white-space:normal}
+
+  /* ---------- el disparador ⋮ y el menú (global.css:548-635) ----------
+     Réplica literal de `.d-icon-btn`, `.d-menu-wrap`, `.d-menu`, `.d-menu-item`.
+     Desviación deliberada y única: `.d-icon-btn` real nace `opacity:0` y sólo
+     aparece con el hover/focus del contenedor o con `aria-expanded="true"`; en la
+     fila el disparador queda siempre visible (opacity 1), porque un menú que sólo
+     se descubre con el mouse esconde tres acciones y no es accesible al táctil.
+     Se le da además un blanco mínimo de 24×24 (WCAG 2.2 SC 2.5.8); el look no
+     cambia (fondo transparente, `ink-dim`, radio 4px). */
+  .d-icon-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;padding:2px 6px;background:none;border:none;border-radius:4px;color:var(--dim);font:inherit;font-size:16px;line-height:1;cursor:pointer;opacity:1;transition:color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease)}
+  .d-icon-btn:hover{background:var(--raised);color:var(--ink)}
+  .d-menu-wrap{position:relative;flex:none}
+  .d-menu{position:absolute;z-index:20;display:flex;flex-direction:column;min-width:178px;padding:var(--shift-sm);background:var(--raised);border:1px solid var(--bsub);border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.4);animation:b-menu-in var(--d-fast) var(--ease-dec) both}
+  .d-menu-down{right:0;top:100%;margin-top:var(--shift-sm)}
+  .d-menu-item{display:flex;align-items:center;gap:var(--shift-sm);width:100%;padding:var(--shift-sm) 12px;background:transparent;border:0;border-radius:8px;color:var(--ink);font:inherit;font-size:13px;text-align:left;white-space:nowrap;cursor:pointer;transition:background-color var(--d-fast) var(--ease)}
+  .d-menu-item:hover,.d-menu-item:focus-visible{background:var(--accsub)}
+  /* El board congela el estado de foco en el primer ítem: en la app lo pinta
+     `:focus-visible` al abrir (ActionMenu.tsx:83-88). */
+  .d-menu-item.focus{background:var(--accsub)}
+  .d-menu-item:disabled{color:var(--dim);cursor:not-allowed}
+
+  /* ---------- tarjeta de aviso y perfil ---------- */
+  .card{border-radius:8px;padding:16px;margin:0}
+  .card.warning{border:1px solid var(--warn);background:var(--warn-surf)}
+  .card h3{margin:0 0 8px;font-size:16px;line-height:24px;font-weight:500;color:var(--warn-text)}
+  .card p{margin:0 0 12px;color:var(--ink)}
+  .profile-table{width:100%;border-collapse:collapse;font-size:12px;max-width:520px}
+  .profile-table th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--bsub);color:var(--dim);font-weight:500}
+  .profile-table td{padding:4px 8px;border-bottom:1px solid var(--grid);font-family:var(--mono)}
+  .profile-table-wrap{max-height:200px;overflow:auto}
+  details summary{display:inline-flex;align-items:center;gap:4px;color:var(--dim);font-size:12px;cursor:pointer;padding:4px 0}
+  details summary:hover{color:var(--ink)}
+  pre.rawjson{margin:8px 0 0;padding:12px;background:var(--sunken);border:1px solid var(--bsub);border-radius:8px;font-family:var(--mono);font-size:12px;color:var(--dim);overflow:auto;max-height:180px}
+
+  /* ---------- secciones de la artboard ---------- */
+  .board-sec{margin:0 0 40px}
+  .sec-title{margin:0 0 4px;font-size:16px;font-weight:500;color:var(--ink);padding-bottom:8px;border-bottom:1px solid var(--grid)}
+  .sec-note{margin:10px 0 0;font-size:12px;line-height:1.7;color:var(--dim)}
+  .sec-note code{font-family:var(--mono);color:var(--ink)}
+  .menu-demo{margin-top:12px;max-width:420px}
+  .menu-demo .d-menu{position:static;width:210px;animation:none}
+  .anatomy{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}
+  .anatomy figure{margin:0;min-width:0}
+  .anatomy figcaption{margin-bottom:6px;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .legend-hint{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--dim);font-size:12px}
+  .legend-hint i{display:inline-block;width:14px;height:14px;border-radius:4px;background:var(--accsub);box-shadow:inset 0 0 0 1px var(--ring)}
+
+  @keyframes row-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes b-menu-in{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+  .table tbody tr{animation:row-in var(--d-base) var(--ease-dec) both}
+  .table tbody tr:nth-child(2){animation-delay:60ms}
+  .table tbody tr:nth-child(3){animation-delay:120ms}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:16px 36px;font-size:12px;line-height:1.7;color:var(--dim)}
+  .caption code{font-family:var(--mono);color:var(--ink)}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important}}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item" href="#chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+    <a class="nav-item active" href="#archivos" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+    <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+    <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+    <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+  </nav>
+
+  <div class="main">
+    <div class="page">
+      <!-- FilesView.tsx:196 -->
+      <h1 class="page-title">Archivos</h1>
+      <p class="page-lead">La barra de filtros y la zona de subida son las del board 07 (<code>design/dark-cockpit/07-files.html</code>) y no cambian. Lo que cambia es la celda de <strong>Acciones</strong> de cada fila: de seis controles visibles a tres acciones y un menú <code>⋮</code>. Todo lo que se dibuja abajo existe en el código hoy.</p>
+
+      <!-- ============ 1 · la fila en reposo ============ -->
+      <section class="board-sec" id="s1">
+        <h2 class="sec-title">1 · La fila en reposo — cinco columnas de contenido y la celda de acciones</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <colgroup>
+              <col class="c-nombre"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-sesion"><col class="c-acciones">
+            </colgroup>
+            <thead>
+              <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Sesión</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="file-name">ventas_2026.xlsx</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                <td class="num">4.812</td>
+                <td class="num">1.284,3 KB</td>
+                <td>Ventas 2026</td>
+                <td>
+                  <div class="actions">
+                    <!-- carril 1: el grupo de privacidad por archivo (FilesView.tsx:653-659).
+                         Medidor separado de su <select> por 12px (PrivacySelect.tsx, `meter`). -->
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true" data-filled="3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de ventas_2026.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <!-- carril 2: FilesView.tsx:660-666 -->
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.xlsx">Descargar</a>
+                    <!-- carril 3: la única acción destructiva y el único rojo (FilesView.tsx:674-681) -->
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <!-- carril 4: el disparador del menú (ActionMenu.tsx:43) -->
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="row-menu-1" aria-label="Más opciones de ventas_2026.xlsx" title="Más opciones">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="file-name">clientes.csv</span> <span class="chip" title="Este archivo no tiene perfil y todavía no está listo para el chat">Sin perfil</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                <td class="num">3.204</td>
+                <td class="num">412,7 KB</td>
+                <td>Ventas 2026</td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true" data-filled="2"><i class="on"></i><i class="on"></i><i></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de clientes.csv"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option selected>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="clientes.csv">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="row-menu-2" aria-label="Más opciones de clientes.csv" title="Más opciones">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="file-name">devoluciones.json</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1"/><path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1"/></svg>json</span></td>
+                <td class="num"><span class="dash">—</span></td>
+                <td class="num">88,1 KB</td>
+                <td><span class="dash">—</span></td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true" data-filled="1"><i class="on"></i><i></i><i></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de devoluciones.json"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option selected>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="devoluciones.json">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="row-menu-3" aria-label="Más opciones de devoluciones.json" title="Más opciones">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="sec-note"><strong>Geometría nueva.</strong> <code>&lt;colgroup&gt;</code> 210/108/96/122/159/457 = 1152px (el ancho que deja el sidebar de 240px y el padding de 24px en un viewport de 1440). La celda de acciones pasó de 613px a 457px: carriles 244/83/72/32 + tres tramos de 6px + el padding de 4px de la celda. El <code>&lt;select&gt;</code> de privacidad, a 14px con su chevron de sistema, entra completo en 244px (medidor + 12px de separación + el frame del <code>&lt;select&gt;</code>): se lee <strong>Heredar de la sesión</strong> sin recortar. Los 8px extra del carril salieron de <code>Formato</code> (116→108). <code>Hojas</code>, <code>Perfil</code> y <code>Renombrar</code> ya no están en la fila.</p>
+      </section>
+
+      <!-- ============ 2 · el menú abierto ============ -->
+      <section class="board-sec" id="s2">
+        <h2 class="sec-title">2 · El menú ⋮ abierto — la misma fila, el disparador expandido</h2>
+        <div class="table-scroll table-scroll--noclip">
+          <table class="table">
+            <colgroup>
+              <col class="c-nombre"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-sesion"><col class="c-acciones">
+            </colgroup>
+            <thead>
+              <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Sesión</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              <tr style="animation:none">
+                <td><span class="file-name">ventas_2026.xlsx</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                <td class="num">4.812</td>
+                <td class="num">1.284,3 KB</td>
+                <td>Ventas 2026</td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true" data-filled="3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de ventas_2026.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.xlsx">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" id="row-menu-1-trigger" type="button" aria-haspopup="menu" aria-expanded="true" aria-controls="row-menu-1" aria-label="Más opciones de ventas_2026.xlsx" title="Más opciones">⋮</button>
+                      <div class="d-menu d-menu-down" id="row-menu-1" role="menu" aria-labelledby="row-menu-1-trigger">
+                        <button class="d-menu-item focus" type="button" role="menuitem" tabindex="-1">Hojas</button>
+                        <button class="d-menu-item" type="button" role="menuitem" tabindex="-1">Perfil</button>
+                        <button class="d-menu-item" type="button" role="menuitem" tabindex="-1">Renombrar</button>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="menu-clearance" aria-hidden="true"></div>
+        <p class="sec-note"><strong>El primer ítem queda enfocado al abrir</strong> (<code>ActionMenu.tsx:83-88</code>): se congela el estado de <code>:focus-visible</code>, fondo <code>accent-subtle</code> (<code>global.css:627-630</code>). El menú abre abajo del disparador (<code>placement="down"</code>), alineado a su derecha (<code>.d-menu-down</code>, <code>global.css:597-601</code>), 178px de ancho mínimo. Los tres ítems son las tres acciones que salieron de la fila: <code>Hojas</code> (o <code>Ocultar hojas</code> con el panel abierto, <code>FilesView.tsx:635</code>), <code>Perfil</code> (<code>FilesView.tsx:645</code>) y <code>Renombrar</code> (<code>FilesView.tsx:672</code>).</p>
+        <div class="anatomy" aria-label="Estados de un ítem del menú">
+          <figure><figcaption>En reposo</figcaption><div class="d-menu" style="position:static;width:210px;animation:none"><button class="d-menu-item" type="button" role="menuitem" tabindex="-1">Hojas</button></div></figure>
+          <figure><figcaption>Hover / foco</figcaption><div class="d-menu" style="position:static;width:210px;animation:none"><button class="d-menu-item focus" type="button" role="menuitem" tabindex="-1">Hojas</button></div></figure>
+          <figure><figcaption>Deshabilitado</figcaption><div class="d-menu" style="position:static;width:210px;animation:none"><button class="d-menu-item" type="button" role="menuitem" tabindex="-1" disabled>Hojas</button></div></figure>
+        </div>
+        <p class="sec-note"><strong>Anatomía del ítem</strong> (label, hover/foco, deshabilitado): el componente soporta <code>disabled</code> (<code>ActionMenu.tsx:24</code>, <code>:149</code>; <code>global.css:632-635</code>) y lo usa hoy el menú del composer (<code>ChatView.tsx:991</code>, «Adjuntar archivo» apagado sin sesión o mientras la respuesta corre). En la fila de Archivos <strong>ninguno de los tres ítems queda deshabilitado</strong>: el único control que se apaga mientras viaja es <code>Eliminar</code> (<code>FilesView.tsx:679</code>), que sigue visible en la fila y no vive en el menú. El cuadro «Deshabilitado» documenta el cromo compartido, no un estado inventado de la fila.</p>
+        <div class="legend-hint"><i aria-hidden="true"></i> El ítem enfocado del borde de arriba: es el primero al abrir y el mismo fondo que pinta el hover.</div>
+      </section>
+
+      <!-- ============ 3 · elegir Perfil ============ -->
+      <section class="board-sec" id="s3">
+        <h2 class="sec-title">3 · Elegir <code>Perfil</code> — el menú se cierra y el panel se abre inline, a todo el ancho de la fila</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <colgroup>
+              <col class="c-nombre"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-sesion"><col class="c-acciones">
+            </colgroup>
+            <thead>
+              <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Sesión</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              <tr style="animation:none">
+                <td><span class="file-name">ventas_2026.xlsx</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                <td class="num">4.812</td>
+                <td class="num">1.284,3 KB</td>
+                <td>Ventas 2026</td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true" data-filled="3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de ventas_2026.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.xlsx">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="row-menu-4" aria-label="Más opciones de ventas_2026.xlsx" title="Más opciones">⋮</button>
+                    </div>
+                    <!-- El panel de perfil: la fila 2 del grid, de borde a borde
+                         (FilesView.tsx:648-650; ProfileTable.tsx). -->
+                    <div class="d-actions-panel">
+                      <div class="profile-table-wrap">
+                        <table class="profile-table">
+                          <thead><tr><th>Columna</th><th>Tipo</th><th>Nulos</th><th>Únicos</th><th>Mín</th><th>Máx</th></tr></thead>
+                          <tbody>
+                            <tr><td>fecha</td><td>datetime64</td><td>0</td><td>320</td><td>2026-01-01</td><td>2026-10-31</td></tr>
+                            <tr><td>region</td><td>object</td><td>0</td><td>5</td><td>Centro</td><td>Sur</td></tr>
+                            <tr><td>importe</td><td>float64</td><td>12</td><td>4.801</td><td>0,00</td><td>98.450,75</td></tr>
+                            <tr><td>unidades</td><td>int64</td><td>0</td><td>240</td><td>1</td><td>1.200</td></tr>
+                          </tbody>
+                        </table>
+                      </div>
+                      <details><summary>Raw JSON</summary><pre class="rawjson">{ "schema": { "columns": [ { "name": "fecha", "dtype": "datetime64" }, { "name": "region", "dtype": "object" } ] }, "stats": { "importe": { "null_count": 12, "unique_count": 4801, "min": 0.0, "max": 98450.75 } } }</pre></details>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="sec-note">El panel ocupa la fila 2 del grid de acciones de borde a borde (<code>grid-column: 1 / -1</code>), sobre <code>surface-raised</code> opaco, con borde, la sombra del modal y scroll interno de 240px: <strong>la fila crece y el panel no tapa ninguna fila de abajo</strong>. Es el mismo patrón del board 07 y el mismo comportamiento que el <code>&lt;details&gt;</code> real de la celda (<code>FilesView.tsx:643-651</code>). El menú ya se cerró. Para volver a cerrarlo, el ítem cambia a <code>Ocultar perfil</code>, igual que <code>Hojas</code> ↔ <code>Ocultar hojas</code> (<code>FilesView.tsx:635</code>); ver la pregunta abierta del cierre.</p>
+      </section>
+
+      <!-- ============ 4 · elegir Hojas ============ -->
+      <section class="board-sec" id="s4">
+        <h2 class="sec-title">4 · Elegir <code>Hojas</code> — el menú se cierra y el selector de hoja se abre inline, a todo el ancho de la fila</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <colgroup>
+              <col class="c-nombre"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-sesion"><col class="c-acciones">
+            </colgroup>
+            <thead>
+              <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Sesión</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              <tr style="animation:none">
+                <td><span class="file-name">ventas_2026.xlsx</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                <td class="num">4.812</td>
+                <td class="num">1.284,3 KB</td>
+                <td>Ventas 2026</td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true" data-filled="3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de ventas_2026.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.xlsx">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="row-menu-5" aria-label="Más opciones de ventas_2026.xlsx" title="Más opciones">⋮</button>
+                    </div>
+                    <!-- El selector de hoja: fila 2 del grid, de borde a borde
+                         (FilesView.tsx:683-699; SheetPicker.tsx:44). -->
+                    <div class="d-actions-panel">
+                      <div class="card warning">
+                        <h3>Este libro tiene 3 hojas</h3>
+                        <p>Datara analizó la primera hoja. Elige qué hoja analizar.</p>
+                        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                          <label for="row-sheet" style="color:var(--dim);font-size:13px">Hoja:</label>
+                          <span class="d-select-wrap d-select-wrap-inline"><select class="d-select" id="row-sheet"><option selected>Devoluciones</option><option>Ventas</option><option>Stock</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+                          <button class="d-btn d-btn-secondary" type="button">Analizar esta hoja</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="sec-note">El mismo <code>SheetPicker</code> del board 05, ahora dentro de la celda y a todo el ancho de la fila (<code>FilesView.tsx:683-699</code>; <code>SheetPicker.tsx:44</code>). El <strong>panel crece la fila</strong>, no la tapa. Con el panel abierto, el mismo menú vuelve a decir <code>Ocultar hojas</code> y cierra el panel (réplica de la etiqueta real, <code>FilesView.tsx:635</code>):</p>
+        <div class="menu-demo">
+          <div class="d-menu" role="menu" aria-label="El mismo menú con el panel de hojas abierto" style="animation:none">
+            <button class="d-menu-item focus" type="button" role="menuitem" tabindex="-1">Ocultar hojas</button>
+            <button class="d-menu-item" type="button" role="menuitem" tabindex="-1">Perfil</button>
+            <button class="d-menu-item" type="button" role="menuitem" tabindex="-1">Renombrar</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<p class="caption">
+  <strong>Board 01 · Archivos, la celda de acciones de la fila (<code>web/src/routes/FilesView.tsx</code>, <code>design/archivos-ux/</code>).</strong>
+  La fila de Archivos tenía seis carriles fijos —<code>Hojas</code>, <code>Perfil</code>, el selector de privacidad, <code>Descargar</code>, <code>Renombrar</code>, <code>Eliminar</code> (<code>FilesView.tsx:628-681</code>)— y dos etiquetas se recortaban de fijo: <code>Hojas</code> pasaba a «Ocu…» con el panel abierto porque su carril de 55px no aguanta <code>Ocultar hojas</code>, y el <code>&lt;select&gt;</code> de privacidad mostraba «Heredar de la sesió…» porque su carril de 207px queda corto para el texto a 14px con el chevron. La decisión nueva: <strong><code>Descargar</code> y <code>Eliminar</code> se quedan siempre visibles y <code>Hojas</code>, <code>Perfil</code> y <code>Renombrar</code> se mudan a un menú <code>⋮</code></strong>. Se conservan visibles las dos de uso más frecuente y la más riesgosa, que es exactamente el criterio del maintainer (S5): <code>Descargar</code> es la acción diaria, <code>Eliminar</code> es la única destructiva y no se esconde detrás de un menú.
+  <br><br>
+  <strong>Qué se movió y por qué.</strong> <code>Hojas</code> era un botón que alternaba su propia etiqueta (<code>FilesView.tsx:635</code>); <code>Perfil</code> era un <code>&lt;details&gt;</code> inline (<code>:643-651</code>); <code>Renombrar</code> abría el editor inline de la fila (<code>:475-501</code>). Los tres son de uso secundario y su etiqueta no convive con las otras cinco en 613px. Ahora viven en el menú, que replica el menu-button real que el chat ya usa: <code>ActionMenu.tsx:43</code>, con su anatomía de ítem (<code>label/onSelect/disabled</code>, <code>:14-27</code>), su apertura con Enter/Espacio/ArrowDown, el foco al primer ítem, Escape que devuelve el foco al disparador y el cierre por click afuera (<code>:90-160</code>), y su cromo (<code>.d-menu-wrap</code>, <code>.d-menu</code>, <code>.d-menu-item</code>, <code>.d-icon-btn</code> en <code>web/src/styles/global.css:548-635</code>). El menú no se rediseñó: es el mismo componente.
+  <br>
+  <strong>La geometría liberada.</strong> El <code>&lt;colgroup&gt;</code> pasa a 210/108/96/122/159/457 = 1152px, y sigue sumando exactamente el ancho que deja el sidebar de 240px más el padding de 24px en un viewport de 1440: la tabla entra sin scroll horizontal. La celda de acciones baja de 613px a 457px (carriles 244/83/72/32 más tres tramos de 6px y el padding de 4px) y la mayor parte de esos 613px se la reparten <code>Nombre</code> (142→210) y <code>Sesión</code> (97→159); los 8px extra del carril de privacidad salieron de <code>Formato</code> (116→108). Con el carril de privacidad en 244px (medidor + 12px + el frame del <code>&lt;select&gt;</code>), el <code>&lt;select&gt;</code> lee <strong>Heredar de la sesión completo</strong> (verificado en Chromium: <code>scrollWidth === clientWidth</code>). El medidor de exposición va separado de su <code>&lt;select&gt;</code> por 12px (antes 4px, que lo pegaba a su borde); <code>Eliminar</code> sigue siendo el único rojo de la tabla (<code>FilesView.tsx:676</code>).
+  <br>
+  <strong>La fila visible hoy son tres acciones, no seis.</strong> En la celda quedan <code>Descargar</code>, <code>Eliminar</code> y el disparador <code>⋮</code>; el control de privacidad permanece en su carril porque no es una acción sino un estado del archivo y es el que más se toca. De seis carriles se pasa a cuatro, de los cuales tres son acciones y el menú concentra las otras tres. Es la primera vez en este frente que un control ya renderizado se esconde: <strong>es un cambio de comportamiento</strong>, no un repintado.
+  <br>
+  <strong>Por qué va en su propio commit y su propia review (S7).</strong> El repintado de Archivos (T4) no cambia comportamiento y su rebanada ya está commiteada en esta rama; esta dirección sí lo cambia, así que aterriza en su commit y su review nativa, separada de T4. El board también es el primero del frente nuevo: vive en <code>design/archivos-ux/</code> y no toca <code>design/dark-cockpit/</code>.
+  <br>
+  <strong>La alternativa que se rechazó.</strong> Dejar los seis carriles y ensancharlos hasta que cada etiqueta entre: el grupo de privacidad solo ya pide 244px y <code>Ocultar hojas</code> mide 104px medidos, con lo que los seis carriles vuelven a pedir ~626px, más ~38px de tramos y padding: una columna de acciones de ~665px. Sumados a los 539px mínimos de las cinco columnas de contenido, la tabla pide ~1204px contra los 1152px del tablero: ~52px de scroll horizontal, y <code>Sesión</code> se queda en sus 97px de antes, que es justo donde el título largo se recorta. Es decir: la opción de «agrupar sin esconder» cuesta scroll y no arregla el recorte de la sesión.
+  <br>
+  <strong>Lo que esta dirección resigna (el tradeoff).</strong> Las tres acciones secundarias pasan de un click a dos (abrir el menú + elegir el ítem), y el disparador <code>⋮</code> tiene que quedar <strong>siempre visible</strong>: el <code>.d-icon-btn</code> real nace con <code>opacity:0</code> y solo aparece con el hover del contenedor o con <code>aria-expanded="true"</code> (<code>global.css:548-569</code>), y un menú que se descubre solo con el mouse esconde tres acciones y no sirve al táctil ni al teclado. La desviación es de visibilidad, no de forma: el fondo transparente, el <code>ink-dim</code> y el radio de 4px se mantienen, y se le da un blanco mínimo de 24×24 (WCAG 2.2 SC 2.5.8). El precio es una fila un poco menos silenciosa.
+  <br>
+  <strong>Preguntas abiertas para el maintainer.</strong> (1) El cierre de los paneles: hoy <code>Perfil</code> y <code>Hojas</code> se cerraban con su propio <code>&lt;summary&gt;</code>/toggle; al mudarlos al menú, la propuesta es que el ítem cambie de etiqueta (<code>Perfil</code> ↔ <code>Ocultar perfil</code>, <code>Hojas</code> ↔ <code>Ocultar hojas</code>, esta última ya real en <code>:635</code>) y haga de interruptor, sin sumar un botón «Cerrar». (2) En un csv o un json no hay hojas: hoy ese control simplemente no se renderiza (<code>:629</code>), así que el menú de esas filas propone dos ítems en vez de tres; la alternativa es dejar <code>Hojas</code> deshabilitado para que el menú no cambie de alto entre filas. (3) El nombre accesible del disparador: se propuso <code>Más opciones de &lt;archivo&gt;</code>, siguiendo el patrón real de <code>aria-label={`Privacidad de ${filename}`}</code>, para que dos filas no tengan el mismo nombre accesible.
+</p>
+</body>
+</html>

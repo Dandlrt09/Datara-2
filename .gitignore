@@ -18,6 +18,8 @@ server/uploads/
 /uploads/
 web/node_modules/
 node_modules/
+# Playwright's per-run output (the visual-layout guard, T4b).
+web/test-results/
 *.tsbuildinfo
 .bench/
 .atl/

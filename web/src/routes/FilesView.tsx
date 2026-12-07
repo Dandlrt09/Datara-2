@@ -10,9 +10,11 @@ import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
 import { StaleDataNotice } from "../components/StaleDataNotice";
 import { SheetPicker } from "../components/SheetPicker";
+import { ActionMenu } from "../components/ActionMenu";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfileTable } from "../components/ProfileTable";
 import { FilePrivacySelect } from "../components/PrivacySelect";
+import { SelectFrame } from "../components/SelectFrame";
 import { UPLOAD_ACCEPT_MAP } from "../lib/uploadFormats";
 import { usePreferences, formatNumber } from "../lib/preferences";
 
@@ -50,6 +52,63 @@ function renameErrorMessage(error: unknown): string {
   const message = (error as { message?: unknown }).message;
   if (typeof message === "string" && message.trim()) return message;
   return fallback;
+}
+
+/** Decorative monochrome format icon (T4). `xlsx` = sheet grid, `json` =
+ * braces, anything else (`csv`/`tsv`) = plain grid. The format text beside it
+ * stays and carries the meaning; the icon is `aria-hidden`. */
+function FormatIcon({ format }: { format: string }) {
+  const common = {
+    viewBox: "0 0 16 16",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.5,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  if (format === "xlsx") {
+    return (
+      <svg {...common}>
+        <rect x="2.5" y="4.5" width="11" height="9" rx="1.5" />
+        <path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9" />
+        <path d="M4.5 4.5V2.6h4" />
+      </svg>
+    );
+  }
+  if (format === "json") {
+    return (
+      <svg {...common}>
+        <path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1" />
+        <path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />
+      <path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11" />
+    </svg>
+  );
+}
+
+/** Upload mark: an arrow rising out of a folder, monochrome stroke. */
+function DropzoneIcon() {
+  return (
+    <svg
+      className="d-dropzone-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+      <path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13" />
+    </svg>
+  );
 }
 
 export default function FilesView() {
@@ -191,95 +250,87 @@ export default function FilesView() {
     maxFiles: 1,
   });
 
-  return (
-    <div>
-      <h1>Archivos</h1>
+  const dropzoneClass = [
+    "d-dropzone",
+    hasSessions ? "" : "d-dropzone-off",
+    hasSessions && isDragActive ? "d-dropzone-drag" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
-      {/* Session picker */}
-      <div style={{ marginBottom: 16 }}>
-        <label style={{ marginRight: 8 }}>Subir a la sesión:</label>
-        <select
-          aria-label="Subir a la sesión"
-          value={effectiveSessionId ?? ""}
-          onChange={(e) => setSelectedSessionId(e.target.value || null)}
-          disabled={!hasSessions}
-          style={{ padding: "6px 12px", minWidth: 200 }}
-        >
-          {!hasSessions && <option value="">No hay sesiones disponibles</option>}
-          {sessionList.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
+  return (
+    <div className="d-files">
+      <h1 className="d-page-title">Archivos</h1>
+
+      {/* Toolbar: the session picker and the view filter. */}
+      <div className="d-toolbar">
+        <div className="d-field">
+          <label htmlFor="files-session">Subir a la sesión:</label>
+          <SelectFrame>
+            <select
+              id="files-session"
+              className="d-select"
+              aria-label="Subir a la sesión"
+              value={effectiveSessionId ?? ""}
+              onChange={(e) => setSelectedSessionId(e.target.value || null)}
+              disabled={!hasSessions}
+            >
+              {!hasSessions && <option value="">No hay sesiones disponibles</option>}
+              {sessionList.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </SelectFrame>
+        </div>
+
+        {/* View filter: explicit and visible, so the two list modes are obvious. */}
+        <fieldset className="d-radios">
+          <legend>Ver archivos:</legend>
+          <label className="d-radio">
+            <input
+              type="radio"
+              name="files-view"
+              value="session"
+              checked={viewFilter === "session"}
+              onChange={() => setViewFilter("session")}
+            />
+            Solo esta sesión
+          </label>
+          <label className="d-radio">
+            <input
+              type="radio"
+              name="files-view"
+              value="all"
+              checked={viewFilter === "all"}
+              onChange={() => setViewFilter("all")}
+            />
+            Todas las sesiones
+          </label>
+        </fieldset>
       </div>
 
-      {/* View filter: explicit and visible, so the two list modes are obvious. */}
-      <fieldset style={{ marginBottom: 16, border: "none", padding: 0 }}>
-        <legend style={{ marginBottom: 4 }}>Ver archivos:</legend>
-        <label style={{ marginRight: 16 }}>
-          <input
-            type="radio"
-            name="files-view"
-            value="session"
-            checked={viewFilter === "session"}
-            onChange={() => setViewFilter("session")}
-          />{" "}
-          Solo esta sesión
-        </label>
-        <label>
-          <input
-            type="radio"
-            name="files-view"
-            value="all"
-            checked={viewFilter === "all"}
-            onChange={() => setViewFilter("all")}
-          />{" "}
-          Todas las sesiones
-        </label>
-      </fieldset>
-
       {/* Upload zone */}
-      <div
-        {...getRootProps()}
-        style={{
-          border: "2px dashed #ccc",
-          borderRadius: 8,
-          padding: 32,
-          textAlign: "center",
-          cursor: hasSessions ? "pointer" : "not-allowed",
-          background: isDragActive ? "#e3f2fd" : "transparent",
-          marginBottom: 24,
-          opacity: hasSessions ? 1 : 0.5,
-        }}
-      >
+      <div {...getRootProps()} className={dropzoneClass}>
         <input {...getInputProps()} disabled={!hasSessions} />
+        <DropzoneIcon />
         {!hasSessions ? (
           <div>
             <button
+              type="button"
               onClick={handleCreateSession}
               disabled={createSession.isPending}
-              style={{
-                padding: "12px 24px",
-                fontSize: "1em",
-                backgroundColor: "#007bff",
-                color: "white",
-                border: "none",
-                borderRadius: "4px",
-                cursor: createSession.isPending ? "not-allowed" : "pointer",
-                marginBottom: "12px",
-              }}
+              className="d-btn d-btn-primary d-dropzone-cta"
             >
               {createSession.isPending ? "Creando chat…" : "Crear un chat"}
             </button>
             {createSession.isError && (
-              <p role="alert" style={{ color: "red", marginTop: "8px" }}>
+              <p role="alert" className="d-alert d-alert-error">
                 No se pudo crear el chat: {(createSession.error as Error)?.message || "Error desconocido"}
               </p>
             )}
-            <p style={{ fontSize: "0.9em", color: "#666", marginTop: "8px" }}>
-              Crea un chat para subir archivos
-            </p>
+            <p className="d-dropzone-note">Crea un chat para subir archivos</p>
           </div>
         ) : isDragActive ? (
           <p>Suelta el archivo aquí…</p>
@@ -290,9 +341,15 @@ export default function FilesView() {
 
       {/* In-flight upload status with cancel */}
       {uploadFileMut.isPending && (
-        <div role="status" style={{ marginBottom: 16 }}>
-          <span style={{ marginRight: 8 }}>Subiendo el archivo…</span>
-          <button onClick={handleCancelUpload}>Cancelar</button>
+        <div role="status" className="d-strip">
+          <span>Subiendo el archivo…</span>
+          <button
+            type="button"
+            onClick={handleCancelUpload}
+            className="d-btn d-btn-secondary d-btn-sm"
+          >
+            Cancelar
+          </button>
         </div>
       )}
 
@@ -300,7 +357,7 @@ export default function FilesView() {
       {uploadFileMut.isError && (
         <p
           role="alert"
-          style={{ color: uploadAborted ? "#555" : "red", marginBottom: 16 }}
+          className={`d-alert ${uploadAborted ? "d-alert-muted" : "d-alert-error"}`}
         >
           {uploadAborted
             ? "Se canceló la subida."
@@ -358,42 +415,55 @@ export default function FilesView() {
               )
         )}
         {rows.length > 0 && (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Nombre</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Formato</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Filas</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Tamaño</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Sesión</th>
-                <th style={{ borderBottom: "2px solid #ccc", padding: 8, textAlign: "left" }}>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((f) => (
-                <FileRow
-                  key={f.id}
-                  file={f}
-                  onDelete={() => setFileToDelete({ id: f.id, filename: f.filename })}
-                  deletePending={deleteFileMut.isPending}
-                />
-              ))}
-            </tbody>
-          </table>
+          <div className="d-files-table-scroll">
+            <table className="d-files-table">
+              <colgroup>
+                <col className="d-files-col-nombre" />
+                <col className="d-files-col-formato" />
+                <col className="d-files-col-filas" />
+                <col className="d-files-col-tamano" />
+                <col className="d-files-col-sesion" />
+                <col className="d-files-col-acciones" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Formato</th>
+                  <th>Filas</th>
+                  <th>Tamaño</th>
+                  <th>Sesión</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((f, index) => (
+                  <FileRow
+                    key={f.id}
+                    file={f}
+                    // The last rendered row opens its menu upward: the table's
+                    // scroll container clips the block axis, so a downward
+                    // menu is cut off on the last row. Derived from the
+                    // rendered list, so it stays right after "Cargar más".
+                    menuPlacement={index === rows.length - 1 ? "up" : "down"}
+                    onDelete={() => setFileToDelete({ id: f.id, filename: f.filename })}
+                    deletePending={deleteFileMut.isPending}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </QueryError>
 
       {/* Older-pages affordance: only rendered while the ACTIVE view has
           another page, so each view keeps its own cursor walk. */}
       {activeList.hasMore && (
-        <div style={{ marginTop: 12 }}>
+        <div className="d-paginate">
           <button
+            type="button"
             onClick={() => activeList.loadMore()}
             disabled={activeList.isLoadingMore}
-            style={{
-              padding: "8px 16px",
-              cursor: activeList.isLoadingMore ? "not-allowed" : "pointer",
-            }}
+            className="d-btn d-btn-secondary"
           >
             {activeList.isLoadingMore ? "Cargando…" : "Cargar más"}
           </button>
@@ -402,7 +472,7 @@ export default function FilesView() {
 
       {/* Delete mutation error */}
       {deleteFileMut.isError && (
-        <p role="alert" style={{ color: "red", marginTop: 16 }}>
+        <p role="alert" className="d-alert d-alert-error">
           No se pudo eliminar el archivo: {(deleteFileMut.error as Error)?.message ?? "Error desconocido"}
         </p>
       )}
@@ -426,10 +496,14 @@ export default function FilesView() {
 
 function FileRow({
   file,
+  menuPlacement,
   onDelete,
   deletePending,
 }: {
   file: { id: number; filename: string; format: string; row_count?: number | null; size_bytes: number; session_title: string | null; chat_session_id?: string | null; has_profile?: boolean };
+  /** Where the row menu opens; the last row opens up so the scroll container
+   * does not clip it. */
+  menuPlacement: "up" | "down";
   onDelete: () => void;
   deletePending: boolean;
 }) {
@@ -439,6 +513,9 @@ function FileRow({
   // Lazy per-row sheet list: only fetched when the user opens the picker,
   // so an already-uploaded workbook (possibly pre-F3) can be switched too.
   const [showSheets, setShowSheets] = useState(false);
+  // The profile panel is opened from the row menu now, so it needs its own
+  // toggle instead of the `<details>` disclosure it used to have.
+  const [showProfile, setShowProfile] = useState(false);
   const sheetsQuery = useFileSheets(isXlsx ? file.id : null, showSheets);
   const hasMultipleSheets = (sheetsQuery.data?.sheets.length ?? 0) > 1;
 
@@ -470,16 +547,17 @@ function FileRow({
 
   return (
     <tr>
-      <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>
+      <td>
         {isRenaming ? (
           <form
+            className="d-rename"
             onSubmit={(e) => {
               e.preventDefault();
               submitRename();
             }}
-            style={{ display: "flex", gap: 4, alignItems: "center" }}
           >
             <input
+              className="d-input d-rename-input"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               onKeyDown={(e) => {
@@ -488,30 +566,29 @@ function FileRow({
               autoFocus
               maxLength={255}
               aria-label="Nuevo nombre del archivo"
-              style={{ flex: 1, minWidth: 0, padding: "2px 6px", fontSize: "inherit" }}
             />
-            <button type="submit" disabled={!renameValue.trim() || renameFile.isPending}>
+            <button
+              type="submit"
+              className="d-btn d-btn-secondary d-btn-sm"
+              disabled={!renameValue.trim() || renameFile.isPending}
+            >
               Guardar
             </button>
-            <button type="button" onClick={cancelRename}>
+            <button
+              type="button"
+              onClick={cancelRename}
+              className="d-btn d-btn-ghost d-btn-sm"
+            >
               Cancelar
             </button>
           </form>
         ) : (
           <>
-            {file.filename}
+            <span className="d-files-name">{file.filename}</span>
             {file.has_profile === false && (
               <span
+                className="d-files-chip"
                 title="Este archivo no tiene perfil y todavía no está listo para el chat"
-                style={{
-                  marginLeft: 8,
-                  padding: "2px 6px",
-                  fontSize: "0.75em",
-                  borderRadius: 4,
-                  background: "#fff3cd",
-                  color: "#856404",
-                  border: "1px solid #ffeeba",
-                }}
               >
                 Sin perfil
               </span>
@@ -519,73 +596,104 @@ function FileRow({
           </>
         )}
         {renameFile.isError && (
-          <p role="alert" style={{ color: "red", margin: "4px 0 0" }}>
+          <p role="alert" className="d-alert d-alert-error">
             {renameErrorMessage(renameFile.error)}
           </p>
         )}
       </td>
-      <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{file.format}</td>
-      <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{file.row_count == null ? "—" : formatNumber(file.row_count, numberFormat)}</td>
-      <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{formatNumber(file.size_bytes / 1024, numberFormat, 1) + " KB"}</td>
-      <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>{file.session_title ?? "—"}</td>
-      <td style={{ padding: 8, borderBottom: "1px solid #eee" }}>
-        {isXlsx && (
-          <button
-            onClick={() => setShowSheets((v) => !v)}
-            style={{ marginRight: 8 }}
-          >
-            {showSheets ? "Ocultar hojas" : "Hojas"}
-          </button>
+      <td>
+        <span className="d-files-format">
+          <FormatIcon format={file.format} />
+          {file.format}
+        </span>
+      </td>
+      <td className="d-files-num">
+        {file.row_count == null ? (
+          <span className="d-files-dash">—</span>
+        ) : (
+          formatNumber(file.row_count, numberFormat)
         )}
-        {profile && (
-          <details>
-            <summary>Perfil</summary>
-            <ProfileTable profile={profile} />
-          </details>
-        )}
-        {showSheets && sheetsQuery.isLoading && !sheetsQuery.data && (
-          <span style={{ marginRight: 8, color: "#777" }}>Leyendo las hojas…</span>
-        )}
-        {showSheets && sheetsQuery.isError && !sheetsQuery.data && (
-          <span style={{ marginRight: 8, color: "red" }}>No se pudieron leer las hojas</span>
-        )}
-        {showSheets && sheetsQuery.data && !hasMultipleSheets && (
-          <span style={{ marginRight: 8, color: "#777" }}>Solo hay una hoja</span>
-        )}
-        {showSheets && hasMultipleSheets && sheetsQuery.data && (
-          <SheetPicker
-            fileId={file.id}
-            sheets={sheetsQuery.data.sheets}
-            currentSheet={sheetsQuery.data.default_sheet}
-          />
-        )}
-        <span style={{ marginRight: 8, whiteSpace: "nowrap" }}>
+      </td>
+      <td className="d-files-num">
+        {formatNumber(file.size_bytes / 1024, numberFormat, 1) + " KB"}
+      </td>
+      <td>{file.session_title ?? <span className="d-files-dash">—</span>}</td>
+      <td>
+        <div className="d-actions">
           <FilePrivacySelect
             fileId={file.id}
             sessionId={file.chat_session_id ?? null}
             filename={file.filename}
+            variant="cockpit"
+            meter
           />
-        </span>
-        <a
-          href={`/api/files/${file.id}/download`}
-          download={file.filename}
-          style={{ marginLeft: 8 }}
-        >
-          Descargar
-        </a>
-        <button
-          onClick={startRename}
-          style={{ marginLeft: 8 }}
-        >
-          Renombrar
-        </button>
-        <button
-          onClick={onDelete}
-          disabled={deletePending}
-          style={{ marginLeft: 8, color: "red", cursor: deletePending ? "not-allowed" : "pointer" }}
-        >
-          Eliminar
-        </button>
+          <a
+            className="d-actions-link d-lane-download"
+            href={`/api/files/${file.id}/download`}
+            download={file.filename}
+          >
+            Descargar
+          </a>
+          <button
+            type="button"
+            className="d-btn d-btn-danger d-lane-delete"
+            onClick={onDelete}
+            disabled={deletePending}
+          >
+            Eliminar
+          </button>
+          {/* The three secondary actions moved out of the row into the real
+              menu-button; the same item toggles its inline panel. */}
+          <ActionMenu
+            label={`Más opciones de ${file.filename}`}
+            title={`Más opciones de ${file.filename}`}
+            placement={menuPlacement}
+            triggerClassName="d-icon-btn d-icon-btn-row"
+            items={[
+              {
+                label: showSheets ? "Ocultar hojas" : "Hojas",
+                onSelect: () => setShowSheets((v) => !v),
+                disabled: !isXlsx,
+              },
+              // Always present so the menu keeps the same height on every row;
+              // disabled when the file has no profile yet (the `Sin perfil`
+              // chip the row already shows).
+              {
+                label: showProfile ? "Ocultar perfil" : "Perfil",
+                onSelect: () => setShowProfile((v) => !v),
+                disabled: !profile,
+              },
+              { label: "Renombrar", onSelect: startRename },
+            ]}
+          >
+            ⋮
+          </ActionMenu>
+          {showProfile && profile && (
+            <div className="d-actions-panel">
+              <ProfileTable profile={profile} />
+            </div>
+          )}
+          {showSheets && (
+            <div className="d-actions-panel d-sheets">
+              {sheetsQuery.isLoading && !sheetsQuery.data && (
+                <span className="d-sheets-note">Leyendo las hojas…</span>
+              )}
+              {sheetsQuery.isError && !sheetsQuery.data && (
+                <span className="d-sheets-error">No se pudieron leer las hojas</span>
+              )}
+              {sheetsQuery.data && !hasMultipleSheets && (
+                <span className="d-sheets-note">Solo hay una hoja</span>
+              )}
+              {showSheets && hasMultipleSheets && sheetsQuery.data && (
+                <SheetPicker
+                  fileId={file.id}
+                  sheets={sheetsQuery.data.sheets}
+                  currentSheet={sheetsQuery.data.default_sheet}
+                />
+              )}
+            </div>
+          )}
+        </div>
       </td>
     </tr>
   );

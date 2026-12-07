@@ -69,6 +69,18 @@ function selectAllView() {
   fireEvent.click(screen.getByRole("radio", { name: "Todas las sesiones" }));
 }
 
+/** Opens the row's ⋮ menu, addressed by the file it belongs to. */
+function openRowMenu(filename: string) {
+  fireEvent.click(
+    screen.getByRole("button", { name: `Más opciones de ${filename}` }),
+  );
+}
+
+/** The named item of the currently open row menu (`menuitem`, not `button`). */
+function menuItem(name: string): HTMLButtonElement {
+  return screen.getByRole("menuitem", { name }) as HTMLButtonElement;
+}
+
 // The per-session endpoint returns `FileResponse` (no session metadata); the
 // session view fills the Session column from the selected session.
 const sessionFile = {
@@ -493,6 +505,11 @@ describe("FilesView", () => {
 
     renderWithProviders(<FilesView />);
 
+    // The profile panel is no longer a collapsed `<details>`: it renders only
+    // after the row menu's `Perfil` item opens it.
+    openRowMenu("sales.csv");
+    fireEvent.click(menuItem("Perfil"));
+
     expect(screen.getByRole("columnheader", { name: "Tipo" })).toBeTruthy();
     expect(screen.getByText("amount")).toBeTruthy();
   });
@@ -521,7 +538,8 @@ describe("FilesView", () => {
     // The sheet list is lazy: nothing fetched/shown until the row is opened.
     expect(screen.queryByText(/Este libro tiene/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Hojas" }));
+    openRowMenu("book.xlsx");
+    fireEvent.click(menuItem("Hojas"));
 
     expect(screen.getByText("Este libro tiene 2 hojas")).toBeTruthy();
   });
@@ -547,7 +565,8 @@ describe("FilesView", () => {
     });
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Hojas" }));
+    openRowMenu("one.xlsx");
+    fireEvent.click(menuItem("Hojas"));
 
     expect(screen.queryByText(/Este libro tiene/)).toBeNull();
   });
@@ -686,7 +705,7 @@ describe("FilesView", () => {
     expect(screen.getByText("1.500 KB")).toBeTruthy();
   });
 
-  it("keeps the Hojas/Perfil/Eliminar actions alongside Descargar", () => {
+  it("keeps Descargar and Eliminar in the row and moves the rest into the menu", () => {
     useFilesMock.mockReturnValue(
       listResult({
         data: [
@@ -718,17 +737,172 @@ describe("FilesView", () => {
 
     renderWithProviders(<FilesView />);
 
+    // The daily action and the destructive one stay visible in the row.
     expect(screen.getByRole("link", { name: "Descargar" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Hojas" })).toBeTruthy();
-    expect(screen.getByText("Perfil")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Eliminar" })).toBeTruthy();
+    // The three secondary actions are no longer rendered as row controls.
+    expect(screen.queryByRole("button", { name: "Hojas" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Renombrar" })).toBeNull();
+    expect(screen.queryByText("Perfil")).toBeNull();
+
+    // They live behind the ⋮ trigger, which the menu button owns.
+    openRowMenu("book.xlsx");
+    expect(menuItem("Hojas")).toBeTruthy();
+    expect(menuItem("Perfil")).toBeTruthy();
+    expect(menuItem("Renombrar")).toBeTruthy();
+  });
+
+  it("exposes the ⋮ trigger as a menu button named after the file", () => {
+    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
+
+    renderWithProviders(<FilesView />);
+
+    const trigger = screen.getByRole("button", {
+      name: "Más opciones de sales.csv",
+    });
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger.getAttribute("title")).toBe("Más opciones de sales.csv");
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("disables Hojas on a row without sheets instead of hiding it", () => {
+    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
+    useProfileMock.mockReturnValue({
+      data: {
+        file_id: 42,
+        schema: { columns: [{ name: "amount", dtype: "int64" }] },
+        stats: {},
+        sample: [],
+        generated_at: "2024-01-01T00:00:00Z",
+      },
+      isLoading: false,
+    });
+
+    renderWithProviders(<FilesView />);
+    openRowMenu("sales.csv");
+
+    // The menu keeps its three items; only Hojas is greyed out.
+    expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+    expect(menuItem("Hojas").disabled).toBe(true);
+    expect(menuItem("Perfil").disabled).toBe(false);
+    expect(menuItem("Renombrar").disabled).toBe(false);
+  });
+
+  it("always shows three items, disabling Perfil when no profile is loaded", () => {
+    // csv row with no profile: both Hojas and Perfil are unavailable, but both
+    // stay in the menu so its height does not change between rows.
+    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
+
+    renderWithProviders(<FilesView />);
+    openRowMenu("sales.csv");
+
+    expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+    expect(menuItem("Hojas").disabled).toBe(true);
+    expect(menuItem("Perfil").disabled).toBe(true);
+    expect(menuItem("Renombrar").disabled).toBe(false);
+  });
+
+  it("opens the last row's menu upward and the others downward", () => {
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: [
+          { ...sessionFile, id: 1, filename: "first.csv" },
+          { ...sessionFile, id: 2, filename: "second.csv" },
+          { ...sessionFile, id: 3, filename: "last.csv" },
+        ],
+      }),
+    );
+
+    renderWithProviders(<FilesView />);
+
+    openRowMenu("first.csv");
+    expect(screen.getByRole("menu").className).toContain("d-menu-down");
+    // Close it before opening the next one: only one menu may be open.
+    openRowMenu("first.csv");
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    openRowMenu("second.csv");
+    expect(screen.getByRole("menu").className).toContain("d-menu-down");
+    openRowMenu("second.csv");
+
+    // The last rendered row flips upward so the table's scroll container does
+    // not clip it; the flag is derived from the rendered list length.
+    openRowMenu("last.csv");
+    expect(screen.getByRole("menu").className).toContain("d-menu-up");
+  });
+
+  it("toggles the sheets item label and panel: Hojas ↔ Ocultar hojas", () => {
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: [
+          {
+            id: 7,
+            filename: "book.xlsx",
+            format: "xlsx",
+            size_bytes: 2048,
+            created_at: "2024-01-01",
+            has_profile: true,
+          },
+        ],
+      }),
+    );
+    useFileSheetsMock.mockReturnValue({
+      data: { sheets: ["Data", "Meta"], default_sheet: "Data" },
+      isLoading: false,
+    });
+
+    renderWithProviders(<FilesView />);
+
+    openRowMenu("book.xlsx");
+    expect(menuItem("Hojas")).toBeTruthy();
+    fireEvent.click(menuItem("Hojas"));
+
+    expect(screen.getByText("Este libro tiene 2 hojas")).toBeTruthy();
+
+    openRowMenu("book.xlsx");
+    expect(menuItem("Ocultar hojas")).toBeTruthy();
+    fireEvent.click(menuItem("Ocultar hojas"));
+
+    expect(screen.queryByText("Este libro tiene 2 hojas")).toBeNull();
+  });
+
+  it("toggles the profile item label and panel: Perfil ↔ Ocultar perfil", () => {
+    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
+    useProfileMock.mockReturnValue({
+      data: {
+        file_id: 42,
+        schema: { columns: [{ name: "amount", dtype: "int64" }] },
+        stats: {},
+        sample: [],
+        generated_at: "2024-01-01T00:00:00Z",
+      },
+      isLoading: false,
+    });
+
+    renderWithProviders(<FilesView />);
+
+    openRowMenu("sales.csv");
+    expect(menuItem("Perfil")).toBeTruthy();
+    fireEvent.click(menuItem("Perfil"));
+
+    expect(screen.getByText("amount")).toBeTruthy();
+
+    openRowMenu("sales.csv");
+    expect(menuItem("Ocultar perfil")).toBeTruthy();
+    fireEvent.click(menuItem("Ocultar perfil"));
+
+    expect(screen.queryByText("amount")).toBeNull();
   });
 
   it("Renombrar opens an inline editor prefilled with the current name", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu("sales.csv");
+    fireEvent.click(menuItem("Renombrar"));
 
     const input = screen.getByLabelText("Nuevo nombre del archivo") as HTMLInputElement;
     expect(input.value).toBe("sales.csv");
@@ -750,7 +924,8 @@ describe("FilesView", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu("sales.csv");
+    fireEvent.click(menuItem("Renombrar"));
     fireEvent.change(screen.getByLabelText("Nuevo nombre del archivo"), {
       target: { value: "  renamed.csv  " },
     });
@@ -775,7 +950,8 @@ describe("FilesView", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu("sales.csv");
+    fireEvent.click(menuItem("Renombrar"));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     expect(screen.queryByLabelText("Nuevo nombre del archivo")).toBeNull();
@@ -799,7 +975,8 @@ describe("FilesView", () => {
     // Opening the editor already resets once; clear that call so the assertion
     // isolates the Cancelar path. The mocked hook's isError is static, so we
     // cannot assert the alert disappears — we pin the reset mechanism instead.
-    fireEvent.click(screen.getByRole("button", { name: "Renombrar" }));
+    openRowMenu("sales.csv");
+    fireEvent.click(menuItem("Renombrar"));
     resetMock.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 

@@ -26,9 +26,16 @@ export interface ConfirmDialogProps {
  * Small accessible confirmation modal.
  *
  * Built on the repo's existing `useFocusTrap` (Escape, Tab wrap, focus
- * save/restore) and styled inline like `WizardOverlay`. Default focus lands
- * on Cancel so pressing Enter never confirms a destructive action. There is no
- * backdrop click-to-close: only Escape or an explicit button closes it.
+ * save/restore). Default focus lands on Cancel so pressing Enter never
+ * confirms a destructive action. There is no backdrop click-to-close: only
+ * Escape or an explicit button closes it.
+ *
+ * T4 repaint: the skin moved from the hardcoded light palette (a white
+ * surface, the grey body text and the red button) to the Dark Cockpit classes
+ * in `global.css`. The behaviour is byte-identical: the focus trap, Escape,
+ * the pending disable and the optional `errorMessage` slot are untouched. The
+ * chat renders this too, and the chat's surfaces are already approved; only
+ * the skin changed.
  */
 export function ConfirmDialog({ open, ...props }: ConfirmDialogProps) {
   if (!open) return null;
@@ -53,60 +60,39 @@ function ConfirmDialogContent({
   useFocusTrap(dialogRef, cancelRef, onCancel);
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.5)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <div className="d-dialog-scrim">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        style={{
-          background: "white",
-          borderRadius: 8,
-          boxShadow: "0 4px 20px rgba(0, 0, 0, 0.15)",
-          maxWidth: 420,
-          width: "90%",
-          padding: 24,
-          position: "relative",
-        }}
+        className="d-dialog"
       >
-        <h2 id={titleId} style={{ margin: "0 0 8px" }}>
+        <h2 id={titleId} className="d-dialog-title">
           {title}
         </h2>
-        <p style={{ margin: "0 0 24px", color: "#444" }}>{message}</p>
+        <p className="d-dialog-message">{message}</p>
         {errorMessage && (
-          <p
-            role="alert"
-            style={{ margin: "0 0 16px", color: "#c62828", fontSize: "0.9em" }}
-          >
+          <p role="alert" className="d-dialog-error">
             {errorMessage}
           </p>
         )}
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <button ref={cancelRef} onClick={onCancel} disabled={pending}>
+        <div className="d-dialog-actions">
+          <button
+            ref={cancelRef}
+            type="button"
+            onClick={onCancel}
+            disabled={pending}
+            className="d-btn d-btn-secondary"
+          >
             {cancelLabel}
           </button>
           <button
+            type="button"
             onClick={onConfirm}
             disabled={pending}
-            style={{
-              background: "#dc3545",
-              color: "white",
-              border: "none",
-              borderRadius: 4,
-              padding: "6px 12px",
-              cursor: pending ? "not-allowed" : "pointer",
-            }}
+            className="d-btn d-btn-danger-solid"
           >
             {confirmLabel}
           </button>
