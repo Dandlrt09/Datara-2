@@ -4,7 +4,7 @@ import { renderWithProviders } from "./test-utils";
 import FilesView from "../routes/FilesView";
 import { ApiError } from "../lib/api";
 
-const { useFilesMock, useFilesGlobalMock, useSessionsMock, useUploadFileMock, useDeleteFileMock, useCreateSessionMock, useFileSheetsMock, useSelectFileSheetMock, useProfileMock, useRenameFileMock } =
+const { useFilesMock, useFilesGlobalMock, useSessionsMock, useUploadFileMock, useDeleteFileMock, useCreateSessionMock, useFileSheetsMock, useSelectFileSheetMock, useProfileMock, useRenameFileMock, useSettingsMock } =
   vi.hoisted(() => ({
     useFilesMock: vi.fn(),
     useFilesGlobalMock: vi.fn(),
@@ -16,7 +16,15 @@ const { useFilesMock, useFilesGlobalMock, useSessionsMock, useUploadFileMock, us
     useSelectFileSheetMock: vi.fn(),
     useProfileMock: vi.fn(),
     useRenameFileMock: vi.fn(),
+    useSettingsMock: vi.fn(),
   }));
+
+// The Size cell measures against the per-file limit the server resolves, so the
+// row reads `["settings"]`. Stubbed here: the query's own behavior is covered
+// in settings.test.tsx.
+vi.mock("../queries/useSettings", () => ({
+  useSettings: () => useSettingsMock(),
+}));
 
 vi.mock("../queries/useFiles", () => ({
   useFiles: (sessionId: string | null) => useFilesMock(sessionId),
@@ -112,6 +120,12 @@ describe("FilesView", () => {
     // session source, so most tests override `useFilesMock`.
     useFilesMock.mockReturnValue(listResult());
     useFilesGlobalMock.mockReturnValue(listResult());
+    // Default: the limit was not read, so the bar draws its unknown state.
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: false,
+    });
     useUploadFileMock.mockReturnValue({
       mutate: vi.fn(),
       isError: false,
@@ -703,6 +717,68 @@ describe("FilesView", () => {
 
     expect(screen.getByText("1.234.567")).toBeTruthy();
     expect(screen.getByText("1.500 KB")).toBeTruthy();
+  });
+
+  it("draws the size bar against the limit the server resolved", () => {
+    useSettingsMock.mockReturnValue({
+      data: { user_id: 1, has_api_key: false, max_upload_bytes: 104_857_600 },
+      isLoading: false,
+      isError: false,
+    });
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: [
+          {
+            id: 55,
+            filename: "big.csv",
+            format: "csv",
+            row_count: 10,
+            size_bytes: 1_536_000,
+            created_at: "2024-01-01",
+            has_profile: true,
+          },
+        ],
+      }),
+    );
+
+    renderWithProviders(<FilesView />);
+
+    const cell = screen.getByText("1.500 KB").closest("td") as HTMLTableCellElement;
+    // The number stays the primary, true text; the limit is named next to it.
+    expect(screen.getByText("de 100 MB")).toBeTruthy();
+    expect(cell.getAttribute("title")).toBe(
+      "1.500 KB de 100 MB — límite por archivo",
+    );
+    const fill = cell.querySelector(".d-files-size-fill") as HTMLElement;
+    expect(fill.style.width).toBe("1.5%");
+    expect(cell.querySelector(".d-files-size-bar-unknown")).toBeNull();
+  });
+
+  it("draws the unknown limit state instead of assuming 100 MB", () => {
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: [
+          {
+            id: 55,
+            filename: "big.csv",
+            format: "csv",
+            row_count: 10,
+            size_bytes: 1_536_000,
+            created_at: "2024-01-01",
+            has_profile: true,
+          },
+        ],
+      }),
+    );
+
+    renderWithProviders(<FilesView />);
+
+    const cell = screen.getByText("1.500 KB").closest("td") as HTMLTableCellElement;
+    expect(cell.getAttribute("title")).toBe("1.500 KB — límite no disponible");
+    expect(cell.querySelector(".d-files-size-bar-unknown")).toBeTruthy();
+    // Never a full or empty bar: no fill at all while the denominator is unknown.
+    expect(cell.querySelector(".d-files-size-fill")).toBeNull();
+    expect(cell.textContent).not.toContain("de 100 MB");
   });
 
   it("keeps Descargar and Eliminar in the row and moves the rest into the menu", () => {

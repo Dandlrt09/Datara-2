@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from server.api.deps import current_user, get_store
+from server.limits import get_limits
 from server.services.base_url_guard import BaseUrlRejected, validate_base_url
 from server.services.preferences import effective_preferences
 from server.services.provider_registry import fetch_models
@@ -110,6 +111,11 @@ class SettingsResponse(BaseModel):
     date_format: Literal["relative", "absolute"] = "relative"
     currency_symbol: Literal["US$", "$", "USD", "none"] = "US$"
     open_behavior: Literal["new_session", "last_session"] = "new_session"
+    # Resolved per-file upload cap in bytes, read from the environment on every
+    # request (server/limits.py), so the Archivos size bar measures a file
+    # against the cap the server will actually enforce. ``None`` means "not
+    # read": the client draws its unknown state instead of assuming 100 MB.
+    max_upload_bytes: int | None = None
 
 
 class SettingsUpdateRequest(BaseModel):
@@ -174,6 +180,7 @@ async def get_settings(
         return SettingsResponse(
             user_id=user["id"],
             allowed_models=sorted(ALLOWED_MODELS),
+            max_upload_bytes=get_limits().max_upload_bytes,
             **preferences,
         )
     return SettingsResponse(
@@ -183,6 +190,7 @@ async def get_settings(
         provider_type=settings["provider_type"],
         base_url=settings["base_url"],
         allowed_models=sorted(ALLOWED_MODELS),
+        max_upload_bytes=get_limits().max_upload_bytes,
         **preferences,
     )
 
@@ -261,6 +269,9 @@ async def update_settings(
         provider_type=result["provider_type"],
         base_url=result["base_url"],
         allowed_models=sorted(ALLOWED_MODELS),
+        # The mutation answers with the same shape the GET does, so a cached
+        # settings read never loses the limit after a preference update.
+        max_upload_bytes=get_limits().max_upload_bytes,
         **effective_preferences(result),
     )
 

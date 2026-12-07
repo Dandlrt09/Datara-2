@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { useSessions, useCreateSession } from "../queries/useSessions";
+import { useSettings } from "../queries/useSettings";
 import { useFiles, useFilesGlobal, useUploadFile, useDeleteFile, useProfile, useFileSheets, useRenameFile } from "../queries/useFiles";
 import type { UploadedFile } from "../queries/useFiles";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
@@ -17,6 +18,18 @@ import { FilePrivacySelect } from "../components/PrivacySelect";
 import { SelectFrame } from "../components/SelectFrame";
 import { UPLOAD_ACCEPT_MAP } from "../lib/uploadFormats";
 import { usePreferences, formatNumber } from "../lib/preferences";
+
+/** Bytes → the per-file cap as the operator set it, in the unit that reads best.
+ *
+ * The cap is configurable per environment (`DATARA_MAX_UPLOAD_BYTES`), so it is
+ * never assumed to be 100 MB: it is whatever the server answered with. */
+function formatLimitBytes(bytes: number, numberFormat: "es" | "intl"): string {
+  if (bytes < 1024 * 1024) {
+    return formatNumber(bytes / 1024, numberFormat, 1) + " KB";
+  }
+  const mb = bytes / (1024 * 1024);
+  return formatNumber(mb, numberFormat, Number.isInteger(mb) ? 0 : 1) + " MB";
+}
 
 /** Row shape rendered by the table. `FileListItem` already satisfies it; the
  * per-session endpoint returns `FileResponse` (no `session_title` and no
@@ -508,6 +521,9 @@ function FileRow({
   deletePending: boolean;
 }) {
   const { numberFormat } = usePreferences();
+  // The size bar measures against the cap the server resolved, so the row reads
+  // the shared settings query (same cached read for every row).
+  const { data: settings } = useSettings();
   const { data: profile } = useProfile(file.id);
   const isXlsx = file.format === "xlsx";
   // Lazy per-row sheet list: only fetched when the user opens the picker,
@@ -518,6 +534,26 @@ function FileRow({
   const [showProfile, setShowProfile] = useState(false);
   const sheetsQuery = useFileSheets(isXlsx ? file.id : null, showSheets);
   const hasMultipleSheets = (sheetsQuery.data?.sheets.length ?? 0) > 1;
+
+  // Size cell. The number stays the primary, always-true reading; the bar is a
+  // decorative second channel. A cap that was absent or non-positive is NOT
+  // read as 100 MB -- the cell and the track say the limit is unknown instead.
+  const limitBytes =
+    typeof settings?.max_upload_bytes === "number" && settings.max_upload_bytes > 0
+      ? settings.max_upload_bytes
+      : null;
+  const sizeText = formatNumber(file.size_bytes / 1024, numberFormat, 1) + " KB";
+  const limitText =
+    limitBytes === null ? null : formatLimitBytes(limitBytes, numberFormat);
+  // Over the cap stays at 100%: the track IS the limit, and the number above
+  // already reports the real size.
+  const fillShare =
+    limitBytes === null ? 0 : Math.min(file.size_bytes / limitBytes, 1) * 100;
+  const fillWidth = fillShare < 1 ? fillShare.toFixed(2) : fillShare.toFixed(1);
+  const sizeTitle =
+    limitText === null
+      ? `${sizeText} — límite no disponible`
+      : `${sizeText} de ${limitText} — límite por archivo`;
 
   // Inline rename editor, mirroring the session-rename precedent (ChatView).
   const renameFile = useRenameFile();
@@ -614,8 +650,24 @@ function FileRow({
           formatNumber(file.row_count, numberFormat)
         )}
       </td>
-      <td className="d-files-num">
-        {formatNumber(file.size_bytes / 1024, numberFormat, 1) + " KB"}
+      <td className="d-files-num d-files-size-cell" title={sizeTitle}>
+        <span className="d-files-size-num">{sizeText}</span>
+        {limitText === null ? (
+          <span className="d-sr-only">, límite desconocido</span>
+        ) : (
+          <span className="d-files-size-limit">de {limitText}</span>
+        )}
+        <span
+          className={
+            "d-files-size-bar" +
+            (limitText === null ? " d-files-size-bar-unknown" : "")
+          }
+          aria-hidden="true"
+        >
+          {limitText !== null && (
+            <i className="d-files-size-fill" style={{ width: `${fillWidth}%` }} />
+          )}
+        </span>
       </td>
       <td>{file.session_title ?? <span className="d-files-dash">—</span>}</td>
       <td>

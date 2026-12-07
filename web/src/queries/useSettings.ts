@@ -11,6 +11,10 @@ export interface UserSettings {
   allowed_models?: string[];
   provider_type?: "openrouter" | "ollama" | "lmstudio" | "groq" | "custom" | null;
   base_url?: string | null;
+  /** Resolved per-file upload cap the server will enforce (bytes). The
+   * Archivos size bar measures against it; absent or non-positive means the
+   * limit was not read, and the bar says so instead of assuming 100 MB. */
+  max_upload_bytes?: number | null;
   /** Display preferences. GET always answers with an effective value. */
   number_format?: "es" | "intl";
   date_format?: "relative" | "absolute";
