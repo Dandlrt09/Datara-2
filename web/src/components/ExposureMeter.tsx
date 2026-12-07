@@ -14,10 +14,12 @@ import { palette, radius } from "../design/tokens";
 export function ExposureMeter({ level }: { level: PrivacyLevel }) {
   const filled = PRIVACY_LEVEL_EXPOSURE[level];
   return (
+    // The 5px gap is deliberate: the four marks must read as separate dots and
+    // not fuse into one dash. Dot size (5px) and pill shape are unchanged.
     <span
       aria-hidden="true"
       data-filled={filled}
-      style={{ display: "inline-flex", gap: 3, alignItems: "center", flex: "none" }}
+      style={{ display: "inline-flex", gap: 5, alignItems: "center", flex: "none" }}
     >
       {[0, 1, 2, 3].map((index) => (
         <i
