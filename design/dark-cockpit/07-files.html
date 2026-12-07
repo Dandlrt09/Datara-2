@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Datara — Archivos</title>
+<!--
+  Board 07 · FilesView (web/src/routes/FilesView.tsx, 591 líneas).
+
+  Repintado de la pantalla de Archivos sobre Dark Cockpit. NO es un rediseño:
+  cada control que se ve acá existe en el código y cita su `path:linea`; el
+  copy es literal del código. Es una pantalla de datos, así que ocupa el ancho
+  completo (system.md: "data screens (tables) use the full width"), sin la
+  columna de 760px del chat. Design-only artboard.
+-->
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:820px}
+
+  /* ---------- app shell (mismo lenguaje que los boards 01/05) ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px}
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink)}
+  .user-meta{font-size:12px;color:var(--dim)}
+
+  /* ---------- la pantalla ---------- */
+  .main{flex:1;min-width:0}
+  .page{padding:24px 24px 40px}
+  .page-title{margin:0 0 20px;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .toolbar{display:flex;align-items:center;gap:28px;flex-wrap:wrap;padding-bottom:16px;margin-bottom:20px;border-bottom:1px solid var(--grid)}
+  .field{display:flex;align-items:center;gap:8px}
+  .field > label,.field legend{color:var(--dim);font-size:13px}
+  .radios{display:flex;align-items:center;gap:16px;border:0;margin:0;padding:0}
+  .radios legend{float:left;margin:0 16px 0 0;padding:0}
+  .radio{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;cursor:pointer}
+  .radio input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+
+  .select-wrap{position:relative;display:inline-block}
+  .select-wrap select{appearance:none;-webkit-appearance:none;min-width:200px;background:var(--surf);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 32px 8px 12px;font:inherit;font-size:14px;cursor:pointer}
+  .select-wrap select:hover{border-color:var(--bhover)}
+  .select-wrap select:focus-visible{border-color:var(--accent);outline:2px solid var(--ring);outline-offset:0}
+  .select-wrap select:disabled{color:var(--dim);cursor:not-allowed;opacity:1}
+  .select-wrap .chev{position:absolute;right:10px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;color:var(--dim)}
+  .select-wrap.compact select{min-width:150px;padding:5px 28px 5px 10px;font-size:13px}
+  .select-wrap.compact .chev{right:8px;width:14px;height:14px;margin-top:-7px}
+
+  /* ---------- dropzone ---------- */
+  .dropzone{border:1px dashed var(--bhover);border-radius:10px;background:var(--surf);color:var(--dim);padding:32px;text-align:center;margin-bottom:24px;transition:border-color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .dropzone.drag{border-color:var(--accent);background:var(--accsub);color:var(--ink)}
+  .dropzone.off{opacity:.6;cursor:not-allowed}
+  .dropzone .dz-ico{display:block;width:30px;height:30px;margin:0 auto 10px;color:var(--dim)}
+  .dropzone.drag .dz-ico{color:var(--accent)}
+
+  /* ---------- medidor de exposicion (PrivacyPanel.tsx:75-107) ---------- */
+  .exposure{display:inline-flex;align-items:center;gap:3px;flex:none}
+  .exposure i{width:5px;height:5px;border-radius:9999px;background:transparent;box-shadow:inset 0 0 0 1px var(--bsub)}
+  .exposure i.on{background:var(--dim);box-shadow:none}
+
+  /* ---------- iconos de formato (decorativos; el texto manda) ---------- */
+  .fmt{display:inline-flex;align-items:center;gap:6px}
+  .fmt svg{width:14px;height:14px;flex:none;color:var(--dim)}
+
+  /* Motion: revelado una sola vez, solo transform y opacity. */
+  @keyframes row-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes b-dialog{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+  /* ---------- buttons ---------- */
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-primary:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-ghost{background:transparent;color:var(--dim);border-color:transparent;padding:6px 8px}
+  .btn-ghost:hover{color:var(--ink);background:var(--raised)}
+  .btn-danger{background:transparent;color:var(--err);border-color:transparent;padding:6px 8px}
+  .btn-danger:hover{background:var(--err-surf)}
+  .btn-danger-solid{background:var(--err-surf);color:var(--err-text);border-color:var(--err)}
+  .btn:disabled{background:var(--raised);color:var(--dim);border-color:var(--bsub);cursor:not-allowed}
+  .btn-sm{padding:5px 10px;font-size:12px}
+
+  /* ---------- tabla ---------- */
+  .table{width:100%;border-collapse:collapse;table-layout:fixed}
+  /* Geometria decidida, no emergente: un <colgroup> con un <col> por columna fija
+     su ancho. Con layout automatico el navegador repartia el sobrante donde caia y
+     «Tamaño»/«Sesión» quedaban apretadas (el texto se partia en dos renglones) con
+     un hueco grande antes de «Acciones». El tablero de 1440 con el sidebar de 240px
+     y el padding horizontal de 24px deja 1152px, y el <colgroup> suma exactamente
+     esos 1152px (142/111/85/104/97/613): la tabla entra sin scroll y las cuatro
+     separaciones derechas de la cabecera quedan parejas (~49px, spread <1px). El
+     padding horizontal de celda baja a 4px: con 12px el gap uniforme obligaba a un
+     carril de «Sesión» de 112px y la tabla volvia a scrollear; 4px compra el ancho
+     que falta sin tocar carriles ni partir texto. Se conserva .table-scroll por si
+     el viewport es mas angosto (regla del sistema: "Tables scroll horizontally
+     inside their card"). Nunca se parte un carril a un segundo renglon. */
+  .table-scroll{overflow-x:auto}
+  .table col.c-nombre{width:142px}
+  .table col.c-formato{width:111px}
+  .table col.c-filas{width:85px}
+  .table col.c-tamano{width:104px}
+  .table col.c-sesion{width:97px}
+  .table col.c-acciones{width:613px}
+  .table th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;padding:8px 4px;border-bottom:1px solid var(--bsub);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+  .table td{padding:12px 4px;border-bottom:1px solid var(--grid);vertical-align:middle;transition:background-color var(--d-fast) var(--ease)}
+  .table tbody tr:last-child td{border-bottom:0}
+  .table tbody tr:hover td{background:var(--raised)}
+  .table tbody tr{animation:row-in var(--d-base) var(--ease-dec) both}
+  .table tbody tr:nth-child(1){animation-delay:0ms}
+  .table tbody tr:nth-child(2){animation-delay:60ms}
+  .table tbody tr:nth-child(3){animation-delay:120ms}
+  /* Los valores numericos del CUERPO van en mono con cifras tabulares; la fila de
+     CABECERA no hereda mono (son etiquetas, no cifras) y queda en una sola
+     tipografia. Alineacion: todo a la izquierda, incluidos «Filas» y «Tamaño»
+     (desvio deliberado del alineado a la derecha de las tablas de artifacts; ver
+     la decision (a) del caption). */
+  .table td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .file-name{font-family:var(--mono);font-size:13px;color:var(--ink)}
+  .dash{color:var(--faint)}
+
+  .chip{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 6px;border-radius:4px;border:1px solid var(--warn);background:var(--warn-surf);color:var(--warn-text);font-size:12px;font-weight:500;white-space:nowrap}
+  /* Acciones: seis carriles fijos, uno por control, en el orden en que el codigo
+     los renderiza (FilesView.tsx:536-590) — Hojas, Perfil, el grupo de privacidad,
+     Descargar, Renombrar, Eliminar. Es una rejilla, no un flujo: un control que la
+     fila no tiene deja su carril VACIO, y nada corre a la izquierda. Nunca flex y
+     nunca wrap: un carril no puede caer a un segundo renglon. Los anchos salen del
+     contenido real medido (boton ghost 13px, chevron de 14px, select compact
+     min-width 150px) y quedan apretados a proposito: 55/67/207/83/91/72 (Perfil
+     baja de 68 a 67 y el carril de privacidad de 208 a 207: son sus minimos
+     honestos, el control medido es 66.53 y 207). Suman 575px, que con los cinco
+     tramos de 6px y el padding horizontal de 4px de la celda dan 613px. */
+  .actions{display:grid;grid-template-columns:55px 67px 207px 83px 91px 72px;grid-template-rows:auto auto;column-gap:6px;justify-items:start;align-items:center}
+  .actions > *{white-space:nowrap}
+  /* El unico carril que agrupa dos controles: el medidor va pegado al <select>
+     como su prefijo (4px, mas apretado que los 6px entre carriles), porque suelto
+     se lee como un boton de desborde que se puede clickear. */
+  .lane-privacy{display:flex;align-items:center;gap:4px;grid-column:3;grid-row:1}
+  /* Carril reservado: en csv y json la fila no tiene "Hojas", asi que el carril 1
+     se ocupa con un elemento vacio para que los otros cinco no corran. Fila fija:
+     en el DOM el span va despues del <details> de Perfil, y sin grid-row el coloque
+     automatico lo empujaria a un segundo renglon. */
+  .lane-sheets{grid-column:1;grid-row:1}
+  /* Un perfil desplegado no cabe en su carril de 67px, pero NO se abre como capa
+     sobre las filas de abajo: esa version flotante tapaba el texto que pasaba por
+     debajo. El <details> se vuelve transparente al grid (display:contents) para
+     que sus dos hijos sean items de .actions: el <summary> cae en su carril de la
+     fila 1 y el panel ocupa la fila 2 de borde a borde, empujando la fila y
+     creciendo con ella. Asi el board se comporta como la app (ProfileTable vive
+     dentro del <details> de la celda y abrirlo estira la fila). El panel es una
+     superficie opaca y su tabla scrollea por dentro para que un perfil largo no
+     estire la fila sin limite. Solo el <details> DIRECTO es transparente: el «Raw
+     JSON» anidado sigue siendo un desplegable normal.
+     Chromium envuelve el contenido de un <details> en un pseudo-elemento
+     ::details-content; si no se transparenta tambien, el panel no llega a ser
+     item del grid y cae donde no debe. En un navegador que ya promueve los hijos
+     directos, la regla se ignora y el panel igual queda bien. */
+  .actions > details{display:contents}
+  .actions > details::details-content{display:contents}
+  .actions > details > summary{grid-column:2;grid-row:1;width:max-content}
+  .actions > details:not([open]) > div{display:none}
+  .actions > details > div{grid-column:1 / -1;grid-row:2;justify-self:stretch;margin-top:6px;padding:10px 12px;background:var(--raised);border:1px solid var(--bsub);border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,.55);max-height:240px;overflow:auto;white-space:normal}
+  .link-quiet,.link-quiet:link,.link-quiet:visited{color:var(--dim);text-decoration:none;font-size:13px;padding:6px 8px;border-radius:8px}
+  .link-quiet:hover{color:var(--ink);background:var(--raised)}
+  details summary{display:inline-flex;align-items:center;gap:4px;color:var(--dim);font-size:13px;cursor:pointer;padding:6px 8px;border-radius:8px}
+  details summary:hover{color:var(--ink);background:var(--raised)}
+  details[open] summary{color:var(--ink)}
+  .paginate{margin-top:12px}
+
+  /* ---------- avisos y estados ---------- */
+  .strip{display:flex;align-items:center;gap:8px;margin:0 0 16px;color:var(--dim);font-size:13px}
+  .alert{margin:0 0 16px;font-size:13px}
+  .alert.error{color:var(--err-text)}
+  .alert.muted{color:var(--dim)}
+  .card{border-radius:8px;padding:16px;margin:0 0 16px}
+  .card.warning{border:1px solid var(--warn);background:var(--warn-surf)}
+  .card.error{border:1px solid var(--err);background:var(--err-surf)}
+  .card.info{border:1px solid var(--accent);background:var(--accsub)}
+  .card.plain{border:1px solid var(--bsub);background:var(--surf)}
+  .card h3{margin:0 0 8px;font-size:16px;line-height:24px;font-weight:500}
+  .card.warning h3{color:var(--warn-text)}
+  .card.error h3{color:var(--err-text)}
+  .card.info h3{color:#afc6ff}
+  .card p{margin:0 0 12px;color:var(--ink)}
+  .empty{border:1px dashed var(--bsub);border-radius:12px;padding:32px;text-align:center}
+  .empty p{margin:0}
+  .empty .empty-title{color:var(--ink);font-weight:600}
+  .empty .empty-msg{margin-top:12px;color:var(--dim)}
+  .profile-table{width:100%;border-collapse:collapse;font-size:12px;max-width:520px}
+  .profile-table th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--bsub);color:var(--dim);font-weight:500}
+  .profile-table td{padding:4px 8px;border-bottom:1px solid var(--grid);font-family:var(--mono)}
+  pre.rawjson{margin:8px 0 0;padding:12px;background:var(--sunken);border:1px solid var(--bsub);border-radius:8px;font-family:var(--mono);font-size:12px;color:var(--dim);overflow:auto;max-height:180px}
+
+  /* ---------- modal ---------- */
+  .scrim{position:relative;border-radius:10px;overflow:hidden;min-height:280px;background:rgba(10,11,13,.72);display:flex;align-items:center;justify-content:center;padding:24px;border:1px solid var(--bsub)}
+  .dialog{width:100%;max-width:380px;background:var(--raised);border:1px solid var(--bsub);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.55);padding:20px;animation:b-dialog var(--d-slow) var(--ease-dec) both}
+  .dialog h2{margin:0 0 8px;font-size:16px;line-height:24px;font-weight:500}
+  .dialog p{margin:0 0 20px;color:var(--dim)}
+  .dialog .alert{margin:0 0 16px}
+  .dialog-actions{display:flex;justify-content:flex-end;gap:8px}
+
+  /* ---------- secciones de estados ---------- */
+  .states{padding:28px 36px}
+  .states h1{margin:0 0 4px;font-size:20px;font-weight:500;letter-spacing:-.01em}
+  .states h2{margin:32px 0 12px;font-size:16px;font-weight:500;color:var(--ink);padding-bottom:8px;border-bottom:1px solid var(--grid)}
+  .page-lead{margin:0 0 8px;color:var(--dim);font-size:13px;max-width:1144px}
+  .grid{display:grid;grid-template-columns:repeat(3,440px);gap:24px}
+  .panel{min-width:0}
+  .state-label{margin:0 0 8px;font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .note{margin:8px 0 0;font-size:12px;color:var(--dim)}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:16px 36px;font-size:12px;line-height:1.7;color:var(--dim)}
+  .caption code{font-family:var(--mono);color:var(--ink)}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important}}
+</style>
+</head>
+<body>
+
+<!-- ===================== la pantalla ===================== -->
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item" href="#chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+    <a class="nav-item active" href="#archivos" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+    <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+    <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+    <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+  </nav>
+
+  <div class="main">
+    <div class="page">
+      <!-- FilesView.tsx:196 -->
+      <h1 class="page-title">Archivos</h1>
+
+      <!-- Barra: el selector de sesión (:199-217) y el filtro de la lista (:218-241). -->
+      <div class="toolbar">
+        <div class="field">
+          <label for="session">Subir a la sesión:</label>
+          <span class="select-wrap">
+            <select id="session" aria-label="Subir a la sesión">
+              <option selected>Ventas 2026</option>
+              <option>¿Qué región creció más este trimestre?</option>
+              <option>Comparar márgenes por región</option>
+            </select>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+        </div>
+        <fieldset class="radios">
+          <legend>Ver archivos:</legend>
+          <label class="radio"><input type="radio" name="files-view" checked> Solo esta sesión</label>
+          <label class="radio"><input type="radio" name="files-view"> Todas las sesiones</label>
+        </fieldset>
+      </div>
+
+      <!-- Zona de subida: el copy en reposo es el de FilesView.tsx:287. -->
+      <div class="dropzone">
+        <svg class="dz-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13"/></svg>
+        Arrastra y suelta un archivo CSV, XLSX, JSON o TSV, o haz clic para elegirlo
+      </div>
+
+      <!-- Tabla: 6 columnas (FilesView.tsx:365-372), filas con todas las acciones
+           por fila (:536-590). Los valores numericos van en mono y alineados a la
+           IZQUIERDA (desvio deliberado; la cabecera no hereda mono). El <colgroup>
+           fija el ancho de cada columna (layout automatico repartia mal). -->
+      <div class="table-scroll">
+      <table class="table">
+        <colgroup>
+          <col class="c-nombre">
+          <col class="c-formato">
+          <col class="c-filas">
+          <col class="c-tamano">
+          <col class="c-sesion">
+          <col class="c-acciones">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Formato</th>
+            <th>Filas</th>
+            <th>Tamaño</th>
+            <th>Sesión</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <span class="file-name">ventas_2026.xlsx</span>
+            </td>
+            <td>
+              <span class="fmt">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx
+              </span>
+            </td>
+            <td class="num">4.812</td>
+            <td class="num">1.284,3 KB</td>
+            <td>Ventas 2026</td>
+            <td>
+              <div class="actions">
+                <!-- :536-541 (solo xlsx). Carril 1: en csv y json queda vacio. -->
+                <button class="btn btn-ghost" type="button">Hojas</button>
+                <!-- :542-546, el desplegable de perfil (carril 2) -->
+                <details><summary>Perfil <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary>
+                  <div class="profile-table-wrap">
+                    <table class="profile-table">
+                      <thead><tr><th>Columna</th><th>Tipo</th><th>Nulos</th><th>Únicos</th><th>Mín</th><th>Máx</th></tr></thead>
+                      <tbody>
+                        <tr><td>fecha</td><td>datetime64</td><td>0</td><td>320</td><td>2026-01-01</td><td>2026-10-31</td></tr>
+                        <tr><td>region</td><td>object</td><td>0</td><td>5</td><td>Centro</td><td>Sur</td></tr>
+                        <tr><td>importe</td><td>float64</td><td>12</td><td>4.801</td><td>0,00</td><td>98.450,75</td></tr>
+                        <tr><td>unidades</td><td>int64</td><td>0</td><td>240</td><td>1</td><td>1.200</td></tr>
+                      </tbody>
+                    </table>
+                    <details><summary>Raw JSON</summary><pre class="rawjson">{ "schema": { "columns": [ { "name": "fecha", "dtype": "datetime64" }, { "name": "region", "dtype": "object" } ] }, "stats": { "importe": { "null_count": 12, "unique_count": 4801, "min": 0.0, "max": 98450.75 } } }</pre></details>
+                  </div>
+                </details>
+                <!-- :562-566 el selector de privacidad por archivo (FilePrivacySelect): el
+                     medidor entra en el MISMO carril, fusionado al <select> (carril 3) -->
+                <span class="lane-privacy">
+                <span class="exposure" aria-hidden="true" data-filled="3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                <span class="select-wrap compact">
+                  <select aria-label="Privacidad de ventas_2026.xlsx">
+                    <option selected>Heredar de la sesión</option>
+                    <option>Completo</option>
+                    <option>Agregados</option>
+                    <option>Solo esquema</option>
+                    <option>Enmascarado</option>
+                  </select>
+                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+                </span>
+                <!-- :568-575 -->
+                <a class="link-quiet" href="#descargar" download="ventas_2026.xlsx">Descargar</a>
+                <!-- :576-581 (carril 5) -->
+                <button class="btn btn-ghost" type="button">Renombrar</button>
+                <!-- :582-588: la unica accion destructiva, y el unico rojo de la tabla (carril 6) -->
+                <button class="btn btn-danger" type="button">Eliminar</button>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <span class="file-name">clientes.csv</span>
+              <!-- :503-522 el chip cuando el archivo todavia no tiene perfil -->
+              <span class="chip" title="Este archivo no tiene perfil y todavía no está listo para el chat">Sin perfil</span>
+            </td>
+            <td>
+              <span class="fmt">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv
+              </span>
+            </td>
+            <td class="num">3.204</td>
+            <td class="num">412,7 KB</td>
+            <td>Ventas 2026</td>
+            <td>
+              <div class="actions">
+                <details><summary>Perfil <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><div style="color:var(--dim);font-size:12px">Sin columnas todavía.</div></details>
+                <!-- carril 1 reservado: csv no tiene "Hojas" (:536). -->
+                <span class="lane-sheets" aria-hidden="true"></span>
+                <!-- :562-566 el medidor fusionado al <select> (carril 3) -->
+                <span class="lane-privacy">
+                <span class="exposure" aria-hidden="true" data-filled="2"><i class="on"></i><i class="on"></i><i></i><i></i></span>
+                <span class="select-wrap compact">
+                  <select aria-label="Privacidad de clientes.csv"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option selected>Solo esquema</option><option>Enmascarado</option></select>
+                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+                </span>
+                <a class="link-quiet" href="#descargar" download="clientes.csv">Descargar</a>
+                <button class="btn btn-ghost" type="button">Renombrar</button>
+                <button class="btn btn-danger" type="button">Eliminar</button>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td><span class="file-name">devoluciones.json</span></td>
+            <td>
+              <span class="fmt">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1"/><path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1"/></svg>json
+              </span>
+            </td>
+            <!-- row_count == null y session_title == null: guion (FilesView.tsx:531, :535) -->
+            <td class="num"><span class="dash">—</span></td>
+            <td class="num">88,1 KB</td>
+            <td><span class="dash">—</span></td>
+            <td>
+              <div class="actions">
+                <details><summary>Perfil <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><div style="color:var(--dim);font-size:12px">Sin columnas todavía.</div></details>
+                <!-- carril 1 reservado: json no tiene "Hojas" (:536). -->
+                <span class="lane-sheets" aria-hidden="true"></span>
+                <!-- :562-566 el medidor fusionado al <select> (carril 3) -->
+                <span class="lane-privacy">
+                <span class="exposure" aria-hidden="true" data-filled="1"><i class="on"></i><i></i><i></i><i></i></span>
+                <span class="select-wrap compact">
+                  <select aria-label="Privacidad de devoluciones.json"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option selected>Enmascarado</option></select>
+                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+                </span>
+                <a class="link-quiet" href="#descargar" download="devoluciones.json">Descargar</a>
+                <button class="btn btn-ghost" type="button">Renombrar</button>
+                <button class="btn btn-danger" type="button">Eliminar</button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      </div>
+
+      <!-- El medidor es decorativo: el <select> conserva la semantica. En una fila
+           que hereda, los puntos son el nivel EFECTIVO de la sesion. -->
+      <p class="note">El medidor de exposición muestra cuánto se envía (más puntos, más detalle). En <code>ventas_2026.xlsx</code> el <code>&lt;select&gt;</code> queda en «Heredar de la sesión» y los 3 puntos son el nivel <strong>efectivo</strong> heredado de la sesión (Agregados). El <code>&lt;select&gt;</code> conserva la semántica y el medidor es decorativo (<code>aria-hidden</code>); réplica de <code>PrivacyPanel.tsx:75-107</code>. Va en el mismo carril que su <code>&lt;select&gt;</code>, pegado a 4px, así que se lee como el prefijo del selector y no como un botón de menú.</p>
+
+      <!-- :392-402: la paginacion por cursor de la vista activa -->
+      <div class="paginate"><button class="btn btn-secondary" type="button">Cargar más</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== estados ===================== -->
+<section class="states">
+  <h1>Archivos — estados y fila en detalle</h1>
+  <p class="page-lead">Todo lo que la pantalla puede mostrar además del estado en reposo. Cada pieza cita su archivo y su línea: el copy es el del código, no una paráfrasis (S10).</p>
+
+  <h2>La fila, en detalle</h2>
+  <div class="grid">
+    <section class="panel">
+      <p class="state-label">1 · Renombrar inline (:475-501)</p>
+      <div class="card plain">
+        <form style="display:flex;gap:4px;align-items:center">
+          <!-- aria-label real (:490), maxLength 255 -->
+          <input class="input" aria-label="Nuevo nombre del archivo" value="ventas_2026.xlsx" style="flex:1;min-width:0;padding:6px 8px;background:var(--surf);border:1px solid var(--accent);border-radius:8px;color:var(--ink);font:inherit;font-size:13px;outline:2px solid var(--ring)">
+          <button class="btn btn-secondary btn-sm" type="submit">Guardar</button>
+          <button class="btn btn-ghost btn-sm" type="button">Cancelar</button>
+        </form>
+        <p class="note">Con el campo vacío, Guardar queda deshabilitado (:492). Escape también cancela.</p>
+      </div>
+      <div class="card plain">
+        <p class="alert error" role="alert" style="margin:0">No se pudo renombrar el archivo</p>
+        <p class="note">Error del renombrado: el texto del servidor, o el de reserva en <code>:37</code>.</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <p class="state-label">2 · Hojas por fila (:536-560)</p>
+      <div class="card plain">
+        <p class="strip" style="margin:0 0 12px"><span style="color:var(--dim)">Leyendo las hojas…</span> <span class="note">(:547)</span></p>
+        <p class="strip" style="margin:0 0 12px"><span style="color:var(--err-text)">No se pudieron leer las hojas</span> <span class="note">(:550)</span></p>
+        <p class="strip" style="margin:0"><span style="color:var(--dim)">Solo hay una hoja</span> <span class="note">(:553)</span></p>
+      </div>
+      <div class="card warning" role="alert">
+        <h3>Este libro tiene 3 hojas</h3>
+        <p>Datara analizó la primera hoja. Elige qué hoja analizar.</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label for="row-sheet" style="color:var(--dim);font-size:13px">Hoja:</label>
+          <span class="select-wrap"><select id="row-sheet"><option selected>Devoluciones</option><option>Ventas</option><option>Stock</option></select><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          <button class="btn btn-secondary" type="button">Analizar esta hoja</button>
+        </div>
+        <p class="note">El mismo <code>SheetPicker</code> del board 05, acá dentro de la celda de la fila (:556-560).</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <p class="state-label">3 · Privacidad por archivo (:562-566)</p>
+      <div class="card plain">
+        <p style="margin:0 0 12px;color:var(--dim);font-size:13px">El nivel heredado y los cuatro niveles posibles (<code>lib/privacy.ts</code>). El <code>&lt;select&gt;</code> pasa a <code>variant="cockpit"</code>: misma envoltura y mismo chevron que el resto de la app, y se deshabilita mientras lee o guarda (<code>PrivacySelect.tsx:66</code>, <code>:83</code>).</p>
+        <span class="select-wrap"><select aria-label="Privacidad de ventas_2026.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+        <div style="margin-top:14px">
+          <p class="state-label" style="margin:0 0 8px">Medidor de exposición · <code>PRIVACY_LEVEL_EXPOSURE</code> (<code>lib/privacy.ts:41-46</code>)</p>
+          <ul style="list-style:none;margin:0;padding:0;display:flex;gap:16px;flex-wrap:wrap">
+            <li style="display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px"><span class="exposure" aria-hidden="true" data-filled="4"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span> Completo · 4</li>
+            <li style="display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px"><span class="exposure" aria-hidden="true" data-filled="3"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span> Agregados · 3</li>
+            <li style="display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px"><span class="exposure" aria-hidden="true" data-filled="2"><i class="on"></i><i class="on"></i><i></i><i></i></span> Solo esquema · 2</li>
+            <li style="display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px"><span class="exposure" aria-hidden="true" data-filled="1"><i class="on"></i><i></i><i></i><i></i></span> Enmascarado · 1</li>
+          </ul>
+        </div>
+        <p class="note" style="margin-top:12px">El repintado adopta la envoltura <code>cockpit</code> que ya usan el panel de privacidad y el resto de la app; <code>FilesView.tsx:562</code> todavía renderiza el <code>&lt;select&gt;</code> pelado y ese cambio llega con T4. El medidor replica <code>PrivacyPanel.tsx:75-107</code> (puntos de 5px, <code>border-radius</code> pill, relleno en <code>ink-dim</code>) y sigue siendo decorativo: el <code>&lt;select&gt;</code> conserva la semántica.</p>
+      </div>
+      <div class="card plain">
+        <p class="state-label" style="margin:0 0 8px">4 · Perfil abierto (ProfileTable)</p>
+        <table class="profile-table">
+          <thead><tr><th>Columna</th><th>Tipo</th><th>Nulos</th><th>Únicos</th><th>Mín</th><th>Máx</th></tr></thead>
+          <tbody>
+            <tr><td>region</td><td>object</td><td>0</td><td>5</td><td>Centro</td><td>Sur</td></tr>
+            <tr><td>importe</td><td>float64</td><td>12</td><td>4.801</td><td>0,00</td><td>98.450,75</td></tr>
+          </tbody>
+        </table>
+        <details open><summary>Raw JSON</summary><pre class="rawjson">{ "schema": { "columns": [ … ] }, "stats": { "importe": { "min": 0.0, "max": 98450.75 } } }</pre></details>
+        <p class="note">ProfileTable.tsx: hoy pinta con hex claros (<code>#eee</code>, <code>#ccc</code>).</p>
+      </div>
+    </section>
+  </div>
+
+  <h2>Estados de la lista</h2>
+  <div class="grid">
+    <section class="panel">
+      <p class="state-label">Cargando</p>
+      <div class="card plain"><p style="margin:0;color:var(--dim);font-size:13px" role="status">Cargando archivos…</p></div>
+      <p class="note">Loading (FilesView.tsx:344).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Sin actualizar (falló la relectura)</p>
+      <div class="card warning" role="status" style="display:flex;align-items:center;gap:12px">
+        <span style="flex:1">Sin actualizar: no se pudieron consultar datos nuevos.</span>
+        <button class="btn btn-secondary btn-sm" type="button">Reintentar</button>
+      </div>
+      <p class="note">StaleDataNotice (FilesView.tsx:328-331): los datos viejos quedan en pantalla.</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Sin conexión</p>
+      <div class="card warning" role="alert">
+        <h3>Sin conexión</h3>
+        <p>No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red.</p>
+        <button class="btn btn-secondary btn-sm" type="button">Reintentar</button>
+      </div>
+      <p class="note">ErrorCard warning (FilesView.tsx:334-343).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Vacío de la sesión</p>
+      <div class="empty"><p class="empty-title">No hay archivos en esta sesión.</p><p class="empty-msg">Sube un archivo para empezar a analizarlo.</p></div>
+      <p class="note">EmptyState (FilesView.tsx:348-352).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Vacío global</p>
+      <div class="empty"><p class="empty-title">Todavía no hay archivos.</p><p class="empty-msg">Sube un archivo para empezar a analizarlo.</p></div>
+      <p class="note">EmptyState (FilesView.tsx:353-358).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Error de lectura</p>
+      <div class="card error" role="alert">
+        <h3>Algo salió mal</h3>
+        <p>No se pudieron cargar los archivos.</p>
+        <button class="btn btn-secondary btn-sm" type="button">Reintentar</button>
+      </div>
+      <p class="note">QueryError → ErrorCard (ErrorCard.tsx:110-115; el título cambia si el error no es un <code>Error</code>).</p>
+    </section>
+  </div>
+
+  <h2>Subida</h2>
+  <div class="grid">
+    <section class="panel">
+      <p class="state-label">Sin sesiones (:262-283)</p>
+      <div class="dropzone off" style="margin:0">
+        <svg class="dz-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13"/></svg>
+        <button class="btn btn-primary" type="button" style="padding:12px 24px;font-size:14px;margin-bottom:12px">Crear un chat</button>
+        <p style="margin:0;color:var(--dim);font-size:13px">Crea un chat para subir archivos</p>
+      </div>
+      <p class="note">El selector queda deshabilitado y muestra «No hay sesiones disponibles» (:209).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Creando el chat / falló</p>
+      <div class="card plain">
+        <button class="btn btn-primary" type="button" disabled style="padding:12px 24px;font-size:14px">Creando chat…</button>
+        <p class="alert error" role="alert" style="margin:12px 0 0">No se pudo crear el chat: no se pudo conectar con el servidor</p>
+      </div>
+      <p class="note">Copy de <code>:273</code> y <code>:279</code>.</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Arrastrando el archivo (:284-286)</p>
+      <div class="dropzone drag" style="margin:0">
+        <svg class="dz-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13"/></svg>
+        Suelta el archivo aquí…
+      </div>
+      <p class="note">Borde y fondo en <code>accent</code>/<code>accent-subtle</code>: dice que el gesto está tomado.</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Subiendo (:292-298)</p>
+      <div class="card plain">
+        <p class="strip" role="status" style="margin:0">Subiendo el archivo… <button class="btn btn-secondary btn-sm" type="button">Cancelar</button></p>
+      </div>
+      <p class="note">El botón aborta la subida (<code>:295</code>, <code>handleCancelUpload</code>).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Cancelada / error de subida (:301-309)</p>
+      <div class="card plain">
+        <p class="alert muted" role="alert" style="margin:0 0 12px">Se canceló la subida.</p>
+        <p class="alert error" role="alert" style="margin:0">No se pudo subir el archivo: Error desconocido</p>
+      </div>
+      <p class="note">La cancelación es informativa (gris), no un fallo.</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Libro con varias hojas (:312-319)</p>
+      <div class="card warning" role="alert">
+        <h3>Este libro tiene 3 hojas</h3>
+        <p>Datara analizó la primera hoja. Elige qué hoja analizar.</p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="select-wrap"><select><option selected>Ventas</option><option>Devoluciones</option><option>Stock</option></select><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          <button class="btn btn-secondary" type="button">Analizar esta hoja</button>
+        </div>
+        <p class="note">Aparece apenas termina la subida, para que la primera hoja no gane en silencio. Board 05 tiene sus estados.</p>
+      </div>
+    </section>
+  </div>
+
+  <h2>Eliminar</h2>
+  <div class="grid">
+    <section class="panel">
+      <p class="state-label">Confirmar el borrado (ConfirmDialog)</p>
+      <div class="scrim">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-1">
+          <h2 id="dlg-1">Eliminar archivo</h2>
+          <p>¿Eliminar "ventas_2026.xlsx"? Esta acción no se puede deshacer.</p>
+          <div class="dialog-actions">
+            <button class="btn btn-secondary" type="button">Cancelar</button>
+            <button class="btn btn-danger-solid" type="button">Eliminar archivo</button>
+          </div>
+        </div>
+      </div>
+      <p class="note">El foco arranca en Cancelar; Escape cierra sin borrar (ConfirmDialog.tsx:52-53).</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Borrando / falló el borrado</p>
+      <div class="scrim">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-2">
+          <h2 id="dlg-2">Eliminar archivo</h2>
+          <p>¿Eliminar "ventas_2026.xlsx"? Esta acción no se puede deshacer.</p>
+          <p class="alert error" role="alert">No se pudo eliminar el archivo: Error desconocido</p>
+          <div class="dialog-actions">
+            <button class="btn btn-secondary" type="button" disabled>Cancelar</button>
+            <button class="btn btn-danger-solid" type="button" disabled>Eliminar archivo</button>
+          </div>
+        </div>
+      </div>
+      <p class="note">El error va adentro del diálogo (slot <code>errorMessage</code>, ConfirmDialog.tsx:18-21) para poder reintentar desde ahí, y el botón queda deshabilitado mientras viaja.</p>
+    </section>
+    <section class="panel">
+      <p class="state-label">Error de borrado en la lista (:404-408) y paginación (:392-402)</p>
+      <p class="alert error" role="alert">No se pudo eliminar el archivo: Error desconocido</p>
+      <button class="btn btn-secondary" type="button">Cargar más</button>
+      <span style="margin-left:8px;color:var(--dim);font-size:13px">…o mientras carga: <strong>Cargando…</strong></span>
+      <p class="note">El error de borrado también se muestra debajo de la tabla, sin diálogo.</p>
+    </section>
+  </div>
+</section>
+
+<p class="caption">
+  <strong>Board 07 · Archivos (<code>web/src/routes/FilesView.tsx</code>, 591 líneas).</strong>
+  Repintado, no rediseño: se conserva el juego de controles completo y el copy literal. De arriba abajo, la pantalla real tiene el título «Archivos» (<code>:196</code>), el selector «Subir a la sesión:» (<code>:200-217</code>), el grupo «Ver archivos:» con «Solo esta sesión» / «Todas las sesiones» (<code>:219-241</code>), la zona de subida con su copy en reposo, arrastrando y sin sesiones (<code>:262-287</code>), la tira de subida con «Cancelar» (<code>:292-298</code>), el aviso de varias hojas (<code>:312-319</code>), la tira «Sin actualizar» (<code>:328-331</code>), y la tabla de seis columnas —Nombre, Formato, Filas, Tamaño, Sesión, Acciones— (<code>:365-372</code>) con la paginación por cursor «Cargar más» (<code>:392-402</code>).
+  <br><br>
+  <strong>Adiciones del repintado aceptadas.</strong>
+  (2) El <strong>medidor de exposición</strong> al lado del selector de privacidad por archivo, que replica <code>PrivacyPanel.tsx:75-107</code>: cuatro puntos de 5px, relleno en <code>ink-dim</code> y contorno en <code>border-subtle</code>, con el número de puntos de <code>PRIVACY_LEVEL_EXPOSURE</code> (<code>lib/privacy.ts:41-46</code>). El <code>&lt;select&gt;</code> se queda porque conserva la semántica; el medidor es decorativo (<code>aria-hidden</code>). En la fila que hereda, los puntos muestran el nivel EFECTIVO que baja de la sesión.
+  (6) Los <strong>iconos de formato</strong> de 14px, monocromos y en <code>currentColor</code>, delante del texto «csv», «xlsx» y «json» (<code>FilesView.test.tsx:77</code> fija el texto). El mapeo xlsx = grilla con pestaña de hoja, csv/tsv = grilla lisa, json = llaves, es una propuesta para ajustar con el maintainer: el texto manda.
+  (7) El <strong>icono de la zona de subida</strong> (flecha hacia arriba dentro de una carpeta), centrado arriba del copy, en la pantalla y en los paneles «Sin sesiones» y «Arrastrando»; en el arrastre toma <code>accent</code>. Y la <strong>capa de motion</strong>: revelado de las filas de la tabla por índice (<code>row-in</code>, solo <code>transform</code> y <code>opacity</code>), hover en filas y controles, transición del arrastre y entrada de los dos diálogos, con <code>duration-fast</code> 120ms, <code>duration-base</code> 180ms y <code>duration-slow</code> 280ms; los enters usan <code>ease-decelerate</code> y los hovers <code>ease-standard</code>.
+  <br>
+  <strong>La geometría de la tabla.</strong> Con <code>table-layout: fixed</code> y un <code>&lt;colgroup&gt;</code> de seis <code>&lt;col&gt;</code>, cada columna tiene un ancho decidido (142/111/85/104/97/613 px) en vez de uno emergente. El tablero de 1440 con el sidebar de 240px y el padding horizontal de 24px deja 1152px, y las seis columnas suman exactamente esos 1152px: la tabla entra sin scroll y las últimas acciones de la fila quedan a la vista. Las cuatro separaciones derechas de la cabecera —Formato→Filas, Filas→Tamaño, Tamaño→Sesión y Sesión→Acciones— quedan parejas a ~49px (48.55 / 49.36 / 49.52 / 49.33, spread 0.97px). La separación después de «Nombre» queda más grande (~86px) por necesidad: su columna aloja <code>devoluciones.json</code> (133px) y su etiqueta mide ~56px, y se dejó en el mínimo que permite ese contenido. Para que el encaje y las separaciones parejas convivieran hubo que bajar el padding horizontal de celda de 12px a 4px: con 12px la separación uniforme obligaba a un carril de «Sesión» de 112px, la tabla volvía a scrollear ~91px y el encaje no se cumplía; con 4px entra sin apretar ningún carril ni partir texto en dos renglones (se conserva <code>.table-scroll</code> para viewports más angostos).
+  <br>
+  <strong>La columna «Acciones», arreglada.</strong> Los seis controles de la fila viven en una rejilla de seis carriles fijos (55/67/207/83/91/72 px), en el orden en que el código los renderiza (<code>:536-590</code>), y ningún carril se envuelve a un segundo renglón: un control que la fila no tiene deja su carril vacío y la izquierda de cada control cae en la misma <code>x</code> en las tres filas. El medidor de exposición no cambia de forma: sus cuatro puntos de 5px siguen igual, pero ahora viven en el mismo carril que el selector de privacidad, a 4px, para leerse como su prefijo y no como un botón suelto; el rediseño de esa marca queda pendiente del maintainer y no está en este board.
+  <br>
+  <strong>El perfil se abre inline, como en la app.</strong> El desplegable «Perfil» no se abre como capa sobre las filas de abajo: esa versión flotante tapaba el texto que pasaba por debajo. El <code>&lt;details&gt;</code> se vuelve transparente al grid (<code>display:contents</code>), así que su <code>&lt;summary&gt;</code> cae en su propio carril de la fila 1 y el panel ocupa la fila 2 de borde a borde, sobre una superficie opaca (<code>surface-raised</code> = <code>raised</code>, borde <code>border-subtle</code>, radio 8px y la sombra del modal) con scroll interno de 240px para que un perfil largo no estire la fila sin límite. La fila crece y el panel no se superpone a ninguna otra fila: es el mismo comportamiento que la app, donde <code>ProfileTable</code> vive dentro del <code>&lt;details&gt;</code> de la celda (<code>FilesView.tsx:542-546</code>) y abrirlo estira la fila.
+  <br>
+  <strong>Decisiones del repintado.</strong> La fila de cabecera usa una sola tipografía —Inter, 12px, peso 500, mayúsculas y <code>letter-spacing</code> .04em en <code>ink-dim</code>—: la regla numérica ya no le presta la mono, así que «Filas» y «Tamaño» dejan de leerse en JetBrains Mono y ninguna etiqueta puede heredarla. (a) Los <strong>valores</strong> numéricos del cuerpo («Filas», «Tamaño») siguen en JetBrains Mono con cifras tabulares, pero alineados a la izquierda: la tabla no usa el alineado a la derecha de las tablas de artifacts (<code>.d-table-num</code>) porque el mantenedor reportó justamente el aire desparejo que deja mezclar alineaciones; <strong>es un desvío deliberado del sistema y queda a su decisión</strong>. (b) El único rojo de la pantalla es «Eliminar», en las filas y en el botón de confirmación (familia <code>error</code>, área chica): el sistema admite un solo acento y el destructivo no se pinta de azul. (c) La zona de subida y la tabla comparten el mismo lenguaje de superficie en vez del gris por defecto del navegador, y el arrastre se anuncia con <code>accent-subtle</code>. (d) La tabla se queda sobre el fondo de la app con hairlines por fila (regla del sistema: sin cebra, solo bordes de 1px), sin tarjeta de por medio. (e) El selector de privacidad por archivo pasa a la variante <code>cockpit</code> (misma envoltura y chevron que el resto), correcta una vez que la pantalla deja de ser clara.
+  <br>
+  <strong>Lo que NO está en este board: el frente «Archivos UX».</strong> Cuatro propuestas cambian comportamiento y no son repintado, así que se movieron fuera: agrupar los archivos por sesión, una barra de tamaño contra el límite de 100 MB, columnas ordenables y un menú de desborde «⋮» en cada fila. Ninguna de las cuatro está en este board. El menú de desborde <strong>no se rechazó</strong>: en T4 todos los controles siguen visibles por fidelidad (<code>S10</code>), y el «⋮» es un candidato del frente de UX, donde se decide con el maintainer. Tampoco se dibujó el editor de renombrado ni ningún otro estado transitorio en la pantalla en reposo: van acá abajo, en sus propios paneles.
+  <br>
+  <strong>Piezas compartidas que entran al repintado.</strong> <code>ProfileTable.tsx</code> (hex claros en la tabla de perfil), <code>ErrorCard.tsx</code> (el párrafo del mensaje hardcodea <code>#555</code>) y <code>ConfirmDialog.tsx</code> (fondo blanco, <code>#444</code>, <code>#c62828</code>): el diálogo de borrado lo consumen también el chat y Archivos, así que su repintado toca una superficie ya aprobada — cambia solo el estilo, no el comportamiento.
+</p>
+</body>
+</html>
