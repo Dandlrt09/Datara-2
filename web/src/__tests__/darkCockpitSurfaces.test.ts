@@ -25,6 +25,11 @@ const SURFACES = [
   "../components/DataFrameTable.tsx",
   "../components/PlotlyChart.tsx",
   "../routes/ChatView.tsx",
+  "../routes/FilesView.tsx",
+  "../components/ProfileTable.tsx",
+  "../components/ConfirmDialog.tsx",
+  "../components/ErrorCard.tsx",
+  "../components/ExposureMeter.tsx",
 ];
 
 /** The file the guard's own control case reads. It is the design system itself:
