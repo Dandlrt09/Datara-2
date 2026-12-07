@@ -1,0 +1,8 @@
+{
+  "title": "Archivos UX — la fila y sus acciones",
+  "brief": "Redesign the Archivos row's action cell so nothing truncates: Descargar and Eliminar stay visible, Hojas/Perfil/Renombrar move into the real ActionMenu, and the freed width goes to the Nombre and Sesión columns and to the per-file privacy select.",
+  "feature": "odd/tasks/archivos-ux.md",
+  "artboards": [
+    { "file": "01-acciones-fila.html", "title": "Acciones de la fila (menú ⋮)", "tradeoff": "Three secondary actions (Hojas, Perfil, Renombrar) move into a ⋮ menu while Descargar (daily use) and Eliminar (the only destructive one) stay visible: the row drops from six controls to three plus the privacy control, which frees 164px for Nombre and Sesión and lets the privacy select read `Heredar de la sesión` complete. It gives up one-click access to the three secondary actions — two clicks instead of one — and a quieter row: the real `.d-icon-btn` starts at `opacity:0` (global.css:548-569), so a hover-only trigger would hide three actions from touch and keyboard, and the trigger must stay always visible with a 24×24 target. Rejected: keeping the six lanes and widening them — the six lanes need ~665px, the table would scroll ~52px and the session title would still clip.", "width": 1440, "height": 1800 }
+  ]
+}
