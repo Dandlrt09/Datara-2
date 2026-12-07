@@ -573,6 +573,17 @@ already say which conversation is open. */
   color: var(--d-ink);
 }
 
+/* Row menu trigger: the shared `.d-icon-btn` waits for the container's hover,
+   which would hide three row actions from touch and keyboard. The row variant
+   keeps the same chrome (transparent background, `ink-dim`, 4px radius) and
+   only deviates on visibility, with a 24×24 minimum target (WCAG 2.2 SC
+   2.5.8). */
+.d-icon-btn-row {
+  opacity: 1;
+  min-width: 24px;
+  min-height: 24px;
+}
+
 /* Popover menu ---------------------------------------------------------- */
 
 .d-menu-wrap {
@@ -1533,8 +1544,20 @@ already say which conversation is open. */
 
 /* Table ------------------------------------------------------------------ */
 
+/* The table is exactly 1152px: the room the 240px sidebar and the 24px page
+   padding leave at a 1440 viewport, so at desktop widths it needs no scroll.
+   `overflow-x: auto` also clips the block axis, which cut the row menu on the
+   last rows, so the base wrapper does not clip; the scroll (and its clip) come
+   back only below 1440px, where the table actually overflows and the last
+   row's `up` placement is what keeps its menu reachable. */
 .d-files-table-scroll {
-  overflow-x: auto;
+  overflow: visible;
+}
+
+@media (max-width: 1439px) {
+  .d-files-table-scroll {
+    overflow-x: auto;
+  }
 }
 
 /* `table-layout: fixed` plus a <colgroup> of six decided widths; the header
@@ -1545,12 +1568,19 @@ already say which conversation is open. */
   table-layout: fixed;
 }
 
-.d-files-table col.d-files-col-nombre { width: 142px; }
-.d-files-table col.d-files-col-formato { width: 111px; }
-.d-files-table col.d-files-col-filas { width: 85px; }
-.d-files-table col.d-files-col-tamano { width: 104px; }
-.d-files-table col.d-files-col-sesion { width: 97px; }
-.d-files-table col.d-files-col-acciones { width: 613px; }
+/* Six decided widths summing 1152px: the width the 240px sidebar and the 24px
+   page padding leave at a 1440 viewport, so the table still fits with no
+   horizontal scroll. The actions cell dropped from 613px to 449px (four lanes:
+   privacy 236 + Descargar 83 + Eliminar 72 + trigger 32, plus three 6px gaps and
+   the cell's 8px padding); the freed width went to Nombre and Sesión, the two
+   that had no room to breathe. The 236px privacy lane stops the `<select>` from
+   truncating "Heredar de la sesión". */
+.d-files-table col.d-files-col-nombre { width: 210px; }
+.d-files-table col.d-files-col-formato { width: 116px; }
+.d-files-table col.d-files-col-filas { width: 96px; }
+.d-files-table col.d-files-col-tamano { width: 122px; }
+.d-files-table col.d-files-col-sesion { width: 159px; }
+.d-files-table col.d-files-col-acciones { width: 449px; }
 
 .d-files-table th {
   position: sticky;
@@ -1639,11 +1669,13 @@ already say which conversation is open. */
   white-space: nowrap;
 }
 
-/* Actions: six fixed lanes, one per control, in the code's order. A lane a
-   row does not fill stays empty and nothing slides left. Never flex wrap. */
+/* Actions: four fixed lanes, in the board's order — the privacy group, then
+   Descargar, Eliminar and the ⋮ trigger. It is a grid, not a flow: nothing
+   wraps to a second line. Widths 236/83/72/32, plus three 6px gaps and the
+   cell's 8px padding, add up to the 449px actions column. */
 .d-actions {
   display: grid;
-  grid-template-columns: 55px 67px 207px 83px 91px 72px;
+  grid-template-columns: 236px 83px 72px 32px;
   grid-template-rows: auto auto;
   column-gap: 6px;
   justify-items: start;
@@ -1654,65 +1686,71 @@ already say which conversation is open. */
   white-space: nowrap;
 }
 
-/* The board's 55px lane fits "Hojas". The code toggles the label to
-   "Ocultar hojas", which is wider than the lane; clip rather than let it
-   overlap the Perfil lane. The full label stays in the DOM (and the
-   accessible name). */
-.d-actions > .d-lane-sheets {
+/* The meter and its select share one lane, 4px apart: the meter reads as the
+   control's prefix and not as a floating menu button. The lane fills its 236px
+   column and the select frame grows, so the select reads the full "Heredar de
+   la sesión" instead of truncating it. */
+.d-actions > .d-privacy-lane {
   grid-column: 1;
   grid-row: 1;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The profile disclosure is transparent to the grid: its summary falls in
-   lane 2 and its panel spans every lane on row 2, so it reads inline (the row
-   grows) and never floats over the rows below. Chromium wraps a <details>'
-   content in ::details-content; that wrapper has to be transparent too. */
-.d-actions > .d-actions-profile {
-  display: contents;
-}
-
-.d-actions > .d-actions-profile::details-content {
-  display: contents;
-}
-
-.d-actions > .d-actions-profile > summary {
-  grid-column: 2;
-  grid-row: 1;
-  width: max-content;
+  width: 100%;
   display: inline-flex;
   align-items: center;
   gap: var(--d-shift-sm);
-  padding: 6px var(--d-shift-md);
-  border-radius: 8px;
-  color: var(--d-ink-dim);
-  font-size: 13px;
-  cursor: pointer;
-  transition: var(--d-transition-control);
 }
 
-.d-actions > .d-actions-profile > summary:hover,
-.d-actions > .d-actions-profile[open] > summary {
-  color: var(--d-ink);
+.d-actions > .d-privacy-lane .d-select-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.d-actions > .d-lane-download {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.d-actions > .d-lane-delete {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.d-actions > .d-menu-wrap {
+  grid-column: 4;
+  grid-row: 1;
+}
+
+/* The last row opens its menu upward (the scroll container clips the block
+   axis), but the shared `.d-menu-up` anchors LEFT. In the row's last lane that
+   would push the menu past the container's right edge and trigger horizontal
+   scroll. Anchor the row's up menu to the right, like the down one. Scoped to
+   `.d-actions` so the chat's composer menu keeps its shared `.d-menu-up`. */
+.d-actions .d-menu-up {
+  left: auto;
+  right: 0;
+}
+
+/* Row menu surface: the popover must be opaque over a dense table of controls.
+   Row-scoped so the shared `.d-menu` (chat) keeps its chrome. */
+.d-actions .d-menu {
   background: var(--d-surface-raised);
+  backdrop-filter: none;
 }
 
-.d-actions > .d-actions-profile > summary svg {
-  flex: none;
-  transition: transform var(--d-duration-fast) var(--d-ease-standard);
+/* The reveal animation leaves `transform: translateY(0)` on every `<tr>`
+   (`animation-fill-mode: both`), so each row is its own stacking context and a
+   LATER row paints over the open menu in the `down` placement. Lift the row
+   that owns the open menu above its siblings (and above the sticky header,
+   z-index 1) so no row content can paint over the popover in either
+   placement. `:has()` matches only while the menu is mounted. */
+.d-files-table tbody tr:has(.d-menu) {
+  position: relative;
+  z-index: 30;
 }
 
-.d-actions > .d-actions-profile[open] > summary svg {
-  transform: rotate(90deg);
-}
-
-.d-actions > .d-actions-profile:not([open]) > .d-actions-panel {
-  display: none;
-}
-
-.d-actions > .d-actions-profile > .d-actions-panel {
+/* The inline panels: row 2 (profile) and row 3 (sheets) of the grid, spanning
+   every column on an opaque surface with internal scroll. The row GROWS and
+   the panel never floats over the rows below. */
+.d-actions > .d-actions-panel {
   grid-column: 1 / -1;
   grid-row: 2;
   justify-self: stretch;
@@ -1727,29 +1765,8 @@ already say which conversation is open. */
   white-space: normal;
 }
 
-/* The meter and its select share one lane, 4px apart: the meter reads as the
-   control's prefix and not as a floating menu button. */
-.d-actions > .d-privacy-lane {
-  grid-column: 3;
-  grid-row: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--d-shift-sm);
-}
-
-.d-actions > .d-lane-download {
-  grid-column: 4;
-  grid-row: 1;
-}
-
-.d-actions > .d-lane-rename {
-  grid-column: 5;
-  grid-row: 1;
-}
-
-.d-actions > .d-lane-delete {
-  grid-column: 6;
-  grid-row: 1;
+.d-actions > .d-actions-panel.d-sheets {
+  grid-row: 3;
 }
 
 /* The two quiet lanes and the one destructive lane. */

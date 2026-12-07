@@ -10,6 +10,7 @@ import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
 import { StaleDataNotice } from "../components/StaleDataNotice";
 import { SheetPicker } from "../components/SheetPicker";
+import { ActionMenu } from "../components/ActionMenu";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfileTable } from "../components/ProfileTable";
 import { FilePrivacySelect } from "../components/PrivacySelect";
@@ -87,25 +88,6 @@ function FormatIcon({ format }: { format: string }) {
     <svg {...common}>
       <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />
       <path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11" />
-    </svg>
-  );
-}
-
-/** Disclosure chevron for the inline per-row profile panel. */
-function DisclosureChevron() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m9 6 6 6-6 6" />
     </svg>
   );
 }
@@ -454,10 +436,15 @@ export default function FilesView() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((f) => (
+                {rows.map((f, index) => (
                   <FileRow
                     key={f.id}
                     file={f}
+                    // The last rendered row opens its menu upward: the table's
+                    // scroll container clips the block axis, so a downward
+                    // menu is cut off on the last row. Derived from the
+                    // rendered list, so it stays right after "Cargar más".
+                    menuPlacement={index === rows.length - 1 ? "up" : "down"}
                     onDelete={() => setFileToDelete({ id: f.id, filename: f.filename })}
                     deletePending={deleteFileMut.isPending}
                   />
@@ -509,10 +496,14 @@ export default function FilesView() {
 
 function FileRow({
   file,
+  menuPlacement,
   onDelete,
   deletePending,
 }: {
   file: { id: number; filename: string; format: string; row_count?: number | null; size_bytes: number; session_title: string | null; chat_session_id?: string | null; has_profile?: boolean };
+  /** Where the row menu opens; the last row opens up so the scroll container
+   * does not clip it. */
+  menuPlacement: "up" | "down";
   onDelete: () => void;
   deletePending: boolean;
 }) {
@@ -522,6 +513,9 @@ function FileRow({
   // Lazy per-row sheet list: only fetched when the user opens the picker,
   // so an already-uploaded workbook (possibly pre-F3) can be switched too.
   const [showSheets, setShowSheets] = useState(false);
+  // The profile panel is opened from the row menu now, so it needs its own
+  // toggle instead of the `<details>` disclosure it used to have.
+  const [showProfile, setShowProfile] = useState(false);
   const sheetsQuery = useFileSheets(isXlsx ? file.id : null, showSheets);
   const hasMultipleSheets = (sheetsQuery.data?.sheets.length ?? 0) > 1;
 
@@ -626,30 +620,6 @@ function FileRow({
       <td>{file.session_title ?? <span className="d-files-dash">—</span>}</td>
       <td>
         <div className="d-actions">
-          {isXlsx ? (
-            <button
-              type="button"
-              className="d-btn d-btn-ghost d-lane-sheets"
-              onClick={() => setShowSheets((v) => !v)}
-            >
-              {showSheets ? "Ocultar hojas" : "Hojas"}
-            </button>
-          ) : (
-            // Reserved lane: without it the other five controls would slide
-            // left on a row that has no sheets.
-            <span className="d-lane-sheets" aria-hidden="true" />
-          )}
-          {profile && (
-            <details className="d-actions-profile">
-              <summary>
-                <span>Perfil</span>
-                <DisclosureChevron />
-              </summary>
-              <div className="d-actions-panel">
-                <ProfileTable profile={profile} />
-              </div>
-            </details>
-          )}
           <FilePrivacySelect
             fileId={file.id}
             sessionId={file.chat_session_id ?? null}
@@ -666,40 +636,64 @@ function FileRow({
           </a>
           <button
             type="button"
-            className="d-btn d-btn-ghost d-lane-rename"
-            onClick={startRename}
-          >
-            Renombrar
-          </button>
-          <button
-            type="button"
             className="d-btn d-btn-danger d-lane-delete"
             onClick={onDelete}
             disabled={deletePending}
           >
             Eliminar
           </button>
+          {/* The three secondary actions moved out of the row into the real
+              menu-button; the same item toggles its inline panel. */}
+          <ActionMenu
+            label={`Más opciones de ${file.filename}`}
+            title={`Más opciones de ${file.filename}`}
+            placement={menuPlacement}
+            triggerClassName="d-icon-btn d-icon-btn-row"
+            items={[
+              {
+                label: showSheets ? "Ocultar hojas" : "Hojas",
+                onSelect: () => setShowSheets((v) => !v),
+                disabled: !isXlsx,
+              },
+              // Always present so the menu keeps the same height on every row;
+              // disabled when the file has no profile yet (the `Sin perfil`
+              // chip the row already shows).
+              {
+                label: showProfile ? "Ocultar perfil" : "Perfil",
+                onSelect: () => setShowProfile((v) => !v),
+                disabled: !profile,
+              },
+              { label: "Renombrar", onSelect: startRename },
+            ]}
+          >
+            ⋮
+          </ActionMenu>
+          {showProfile && profile && (
+            <div className="d-actions-panel">
+              <ProfileTable profile={profile} />
+            </div>
+          )}
+          {showSheets && (
+            <div className="d-actions-panel d-sheets">
+              {sheetsQuery.isLoading && !sheetsQuery.data && (
+                <span className="d-sheets-note">Leyendo las hojas…</span>
+              )}
+              {sheetsQuery.isError && !sheetsQuery.data && (
+                <span className="d-sheets-error">No se pudieron leer las hojas</span>
+              )}
+              {sheetsQuery.data && !hasMultipleSheets && (
+                <span className="d-sheets-note">Solo hay una hoja</span>
+              )}
+              {showSheets && hasMultipleSheets && sheetsQuery.data && (
+                <SheetPicker
+                  fileId={file.id}
+                  sheets={sheetsQuery.data.sheets}
+                  currentSheet={sheetsQuery.data.default_sheet}
+                />
+              )}
+            </div>
+          )}
         </div>
-        {showSheets && (
-          <div className="d-sheets">
-            {sheetsQuery.isLoading && !sheetsQuery.data && (
-              <span className="d-sheets-note">Leyendo las hojas…</span>
-            )}
-            {sheetsQuery.isError && !sheetsQuery.data && (
-              <span className="d-sheets-error">No se pudieron leer las hojas</span>
-            )}
-            {sheetsQuery.data && !hasMultipleSheets && (
-              <span className="d-sheets-note">Solo hay una hoja</span>
-            )}
-            {showSheets && hasMultipleSheets && sheetsQuery.data && (
-              <SheetPicker
-                fileId={file.id}
-                sheets={sheetsQuery.data.sheets}
-                currentSheet={sheetsQuery.data.default_sheet}
-              />
-            )}
-          </div>
-        )}
       </td>
     </tr>
   );
