@@ -210,6 +210,33 @@
   .newrow td{background:var(--accsub)}
   .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 
+  /* ---------- estados vacíos de Archivos (sección 6) ----------
+     Dos fragmentos de pantalla a escala 1:1 dentro del ancho de contenido
+     (1152px): un mini-cascarón con la sidebar real de 240px y el área de
+     página. El cromo de la llamada a la acción y de su ayuda es el del código:
+     `.d-btn-primary` (global.css:743-746), `.d-dropzone-cta`
+     (global.css:1509-1513) y `.d-dropzone-note` (global.css:1515-1518). */
+  .screen{display:flex;width:100%;min-height:440px;border:1px solid var(--bsub);border-radius:12px;background:var(--bg);overflow:hidden}
+  .screen-sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .screen-main{flex:1;min-width:0}
+  .screen-page{padding:24px}
+  .screen-title{margin:0 0 20px;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .d-btn-primary{background:var(--accent);color:var(--on-accent)}
+  .d-btn-primary:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .dropzone--off{opacity:.6;cursor:not-allowed}
+  .dropzone-cta{padding:12px 24px;font-size:14px;margin-bottom:12px}
+  .dropzone-note{margin:8px 0 0;color:var(--dim);font-size:13px}
+  .empty-state{border:1px dashed var(--bsub);border-radius:12px;padding:24px;text-align:center}
+  .empty-title{margin:0;color:var(--ink);font-weight:600}
+  .empty-msg{margin:8px 0 0;color:var(--dim)}
+  .flow-line{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:20px 0;font-size:13px;color:var(--dim)}
+  .flow-line .flow-key{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--bsub);border-radius:8px;background:var(--raised);color:var(--ink);padding:4px 10px}
+  .flow-line svg{width:16px;height:16px;flex:none;color:var(--accent)}
+  .screen-cap{margin:0 0 10px;font-size:13px;line-height:1.6;color:var(--dim)}
+  .screen-cap b{color:var(--ink);font-weight:500}
+  .screen-notes{margin:10px 0 0;font-size:12px;line-height:1.7;color:var(--dim)}
+  .screen-notes code{font-family:var(--mono);color:var(--ink)}
+
   /* ---------- secciones de la artboard ---------- */
   .board-sec{margin:0 0 40px}
   .sec-title{margin:0 0 4px;font-size:16px;font-weight:500;color:var(--ink);padding-bottom:8px;border-bottom:1px solid var(--grid)}
@@ -360,7 +387,7 @@
             </span>
           </div>
         </div>
-        <p class="sec-note"><strong>Por qué el destino se mudó a la zona de subida.</strong> El <code>&lt;select&gt;</code> de la barra ahora significa «qué sesión miro» y su default es <code>Todas</code>, que no puede ser destino de una subida: «Todas» no es una conversación donde guardar el archivo. Por eso el destino viaja donde ocurre la subida (<code>Subir a:</code> inline), con la <strong>sesión más reciente</strong> por defecto —qué pasa si el analista sube desde una vista filtrada es la decisión abierta (e) de la sección 6—. El copy y el cromo de la zona de subida son los del board 07 (<code>design/dark-cockpit/07-files.html</code>) y no cambian.</p>
+        <p class="sec-note"><strong>Por qué el destino se mudó a la zona de subida.</strong> El <code>&lt;select&gt;</code> de la barra ahora significa «qué sesión miro» y su default es <code>Todas</code>, que no puede ser destino de una subida: «Todas» no es una conversación donde guardar el archivo. Por eso el destino viaja donde ocurre la subida (<code>Subir a:</code> inline), con la <strong>sesión más reciente</strong> por defecto —qué pasa si el analista sube desde una vista filtrada es la decisión abierta (e) de la sección 7—. El copy y el cromo de la zona de subida son los del board 07 (<code>design/dark-cockpit/07-files.html</code>) y no cambian.</p>
       </section>
 
       <!-- ============ 2 · la lista agrupada ============ -->
@@ -658,7 +685,7 @@
             <div class="paginate"><button class="d-btn d-btn-secondary" type="button">Cargar más</button></div>
           </figure>
         </div>
-        <p class="sec-note"><strong>Lo que hay que decidir.</strong> Un grupo puede recibir archivos en cualquier página (la lista es newest-first, así que una página nueva puede caer en una sesión ya visible o estrenar una). Eso deja dos preguntas que van a la sección 5: cómo el header comunica que el grupo está <strong>parcialmente cargado</strong> (¿un «puede haber más» junto al conteo? ¿un conteo abierto «4+»?), y si el orden de los grupos es por <strong>actividad reciente</strong>, por nombre o por tamaño. Mientras la lista siga siendo una sola página de 50 por vez, el grupo no puede saber su total sin un endpoint agrupado (backend, T2): este board dibuja el estado cliente honesto.</p>
+        <p class="sec-note"><strong>Lo que hay que decidir.</strong> Un grupo puede recibir archivos en cualquier página (la lista es newest-first, así que una página nueva puede caer en una sesión ya visible o estrenar una). Eso deja dos preguntas que van a la sección 7: cómo el header comunica que el grupo está <strong>parcialmente cargado</strong> (¿un «puede haber más» junto al conteo? ¿un conteo abierto «4+»?), y si el orden de los grupos es por <strong>actividad reciente</strong>, por nombre o por tamaño. Mientras la lista siga siendo una sola página de 50 por vez, el grupo no puede saber su total sin un endpoint agrupado (backend, T2): este board dibuja el estado cliente honesto.</p>
       </section>
 
       <!-- ============ 4 · una sesión elegida en el filtro ============ -->
@@ -763,9 +790,98 @@
         <p class="sec-note"><strong>El conteo y el «puede haber más».</strong> Con la paginación por cursor, el conteo es parcial mientras <code>hasMore</code> sea verdadero. La propuesta accesible es que el nombre diga el conteo cargado y, cuando <code>hasMore</code> esté activo, agregue «puede haber más» (por ejemplo «Validación del repintado, 4 archivos cargados, puede haber más»), en vez de anunciar un total que el cliente no conoce. La forma visual de ese aviso es la decisión (d).</p>
       </section>
 
-      <!-- ============ 6 · decisiones ============ -->
+      <!-- ============ 6 · sin sesiones ============ -->
       <section class="board-sec" id="s6">
-        <h2 class="sec-title">6 · Decisiones — lo cerrado el 09/12/2026 y lo que sigue abierto</h2>
+        <h2 class="sec-title">6 · Cuando no hay ninguna sesión — la pantalla vacía y la que sigue</h2>
+        <p class="sec-note"><strong>Por qué esta sección.</strong> El board dibujaba la lista agrupada (sección 2), la vista de una sola sesión (sección 4) y la paginación (sección 3), pero no <strong>el estado sin ninguna sesión</strong>, que es el que el maintainer ve en una cuenta nueva y el que le mostró su captura. Con el diseño agrupado la lista <em>es</em> la vista, así que esa pantalla ya no puede conservar el cromo viejo: sin sesiones no hay nada que filtrar en <code>Ver sesión:</code>, nada que colapsar con <code>Ocultar todo</code>, ningún destino para <code>Subir a:</code>, ni tabla, ni <code>Cargar más</code>. Abajo van <strong>dos estados reales</strong> y el paso del primero al segundo. El <strong>estado 1 es el comportamiento de la app hoy</strong> —no es diseño nuevo, se cita verbatim del código para poder compararlo—; el <strong>estado 2 lo agregó el agente</strong>, porque después de la única llamada a la acción de la pantalla vacía el diseño dejaba un hueco.</p>
+
+        <h3 class="sub-title">Estado 1 · Cero sesiones — lo que la app hace hoy, tal cual</h3>
+        <figure class="stage">
+          <figcaption class="screen-cap"><b>Estado 1 · Cero sesiones.</b> No es una propuesta: es lo que la app renderiza hoy cuando la cuenta no tiene ningún chat. La rama <code>!hasSessions</code> (<code>web/src/routes/FilesView.tsx:328-347</code>) reemplaza el cromo de subida por el botón y su ayuda, dentro del mismo <code>&lt;div class="d-dropzone d-dropzone-off"&gt;</code> (<code>FilesView.tsx:328-329</code>; el atenuado es de <code>global.css:1491-1494</code>).</figcaption>
+          <div class="screen">
+            <nav class="screen-sidebar" aria-label="Navegación principal">
+              <div class="brand"><span class="dot"></span> Datara</div>
+              <a class="nav-item" href="#chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+              <a class="nav-item active" href="#archivos" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+              <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+              <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+              <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+            </nav>
+            <div class="screen-main">
+              <div class="screen-page">
+                <h4 class="screen-title">Archivos</h4>
+                <div class="dropzone dropzone--off">
+                  <svg class="dz-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13"/></svg>
+                  <button class="d-btn d-btn-primary dropzone-cta" type="button">Crear un chat</button>
+                  <p class="dropzone-note">Crea un chat para subir archivos</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+        <p class="screen-notes"><strong>Qué se ve y qué no.</strong> La <strong>sidebar</strong> va igual que siempre y el título <code>Archivos</code> también; en lugar del cromo de subida aparece un <code>&lt;button&gt;</code> real con la etiqueta <code>Crear un chat</code> (<code>FilesView.tsx:339</code>) y su línea de ayuda <code>Crea un chat para subir archivos</code> (<code>FilesView.tsx:346</code>), dentro de la misma zona punteada. <strong>No</strong> se dibuja <code>Ver sesión:</code> (no hay sesiones para filtrar), ni <code>Ocultar todo</code> (no hay grupos que colapsar), ni <code>Subir a:</code> (no hay conversación donde guardar), ni la tabla, ni <code>Cargar más</code>. Este es el estado que el maintainer mandó poder comparar; no se rediseñó.</p>
+
+        <p class="flow-line">
+          <span>Cero sesiones</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>
+          <span class="flow-key">Crear un chat</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M13 5l7 7-7 7"/></svg>
+          <span>Una sesión, todavía cero archivos</span>
+        </p>
+
+        <h3 class="sub-title">Estado 2 · Hay una sesión y todavía no hay archivos — añadido por el agente</h3>
+        <figure class="stage">
+          <figcaption class="screen-cap"><b>Estado 2 · Una sesión, cero archivos.</b> El estado inmediatamente posterior a <code>Crear un chat</code>: la barra de herramientas vuelve con <code>Todas</code> seleccionado, el cromo real de subida vuelve con <code>Subir a:</code> y la lista muestra el vacío que el código ya renderiza. <b>Añadido por el agente</b>, no pedido por el maintainer.</figcaption>
+          <div class="screen">
+            <nav class="screen-sidebar" aria-label="Navegación principal">
+              <div class="brand"><span class="dot"></span> Datara</div>
+              <a class="nav-item" href="#chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+              <a class="nav-item active" href="#archivos" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+              <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+              <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+              <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+            </nav>
+            <div class="screen-main">
+              <div class="screen-page">
+                <h4 class="screen-title">Archivos</h4>
+                <div class="tool-row">
+                  <label class="tool-label" for="empty-session-filter">Ver sesión:</label>
+                  <div class="combo">
+                    <button class="combo-control" type="button" id="empty-session-filter" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="combo-value">Todas</span>
+                      <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="dropzone">
+                  <svg class="dz-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13"/></svg>
+                  Arrastra y suelta un archivo CSV, XLSX, JSON o TSV, o haz clic para elegirlo
+                  <div class="dz-dest">
+                    <label class="tool-label" for="empty-upload-dest">Subir a:</label>
+                    <span class="d-select-wrap d-select-wrap-inline">
+                      <select class="d-select" id="empty-upload-dest" aria-label="Subir a">
+                        <option selected>New chat</option>
+                      </select>
+                      <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </span>
+                  </div>
+                </div>
+                <div class="empty-state">
+                  <p class="empty-title">Todavía no hay archivos.</p>
+                  <p class="empty-msg">Sube un archivo para empezar a analizarlo.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </figure>
+        <p class="screen-notes"><strong>Por qué el agente agregó este estado.</strong> Después de <code>Crear un chat</code> hay una sesión pero ningún archivo, y el board no lo dibujaba: la pantalla vacía tenía una sola salida y no se veía su resultado, así que el diseño dejaba un hueco justo en el único paso disponible. Ahora hay sesión, entonces vuelve la <strong>fila</strong> —<code>Ver sesión:</code> con <code>Todas</code> y <strong>sin</strong> <code>Ocultar todo</code>, porque ningún grupo está abierto—, vuelve el <strong>cromo real de subida</strong> con <code>Subir a:</code> apuntando a esa sesión, y la lista vacía muestra el texto que el código ya tiene: <code>Todavía no hay archivos.</code> (<code>FilesView.tsx:425</code>) y <code>Sube un archivo para empezar a analizarlo.</code> (<code>FilesView.tsx:426</code>), dentro del <code>EmptyState</code> de la rama «Todas las sesiones» (<code>FilesView.tsx:424-427</code>). Se eligió esa rama porque la barra muestra <code>Todas</code>; la rama por sesión dice otro texto (<code>FilesView.tsx:418-421</code>) y sería inconsistente con la barra. El nombre de la sesión recién creada, <code>New chat</code>, es el default del backend (<code>server/api/routers/sessions.py:79</code>) y no se inventó: es lo que devuelve <code>POST /api/sessions</code> sin título.</p>
+
+        <p class="sec-note"><strong>Accesibilidad de los dos estados.</strong> La llamada a la acción del estado 1 es un <code>&lt;button type="button"&gt;</code> real, igual que en el código (<code>FilesView.tsx:333-340</code>), y lleva el <strong>anillo de foco</strong> que el board ya define (<code>:focus-visible{outline:2px solid var(--ring);outline-offset:2px}</code>, el token <code>accent-focus-ring</code>). Su <strong>nombre accesible dice lo que hace</strong> —<code>Crear un chat</code>, y <code>Creando chat…</code> mientras está pendiente (<code>FilesView.tsx:339</code>)—, así que <strong>la línea de ayuda no es la única portadora del significado</strong>: el verbo está en el propio botón. Lo que el nombre <em>no</em> dice es <em>para qué</em> sirve —el «para subir archivos» vive solo en la ayuda—; la recomendación de accesibilidad es atarlos con <code>aria-describedby</code> apuntando a la nota, para que el lector de pantalla anuncie el botón y su motivo juntos. En el estado 2, el vacío de la lista es texto plano del <code>EmptyState</code> (sin <code>role</code>), así que se lee en el orden del documento y no se anuncia solo; el estado lo carga la barra, que vuelve a estar presente.</p>
+      </section>
+
+      <!-- ============ 7 · decisiones ============ -->
+      <section class="board-sec" id="s7">
+        <h2 class="sec-title">7 · Decisiones — lo cerrado el 09/12/2026 y lo que sigue abierto</h2>
         <p class="sec-note">El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong>, <strong>(b)</strong> y <strong>(d)</strong>; y resolvió <strong>(c)</strong> pidiendo quitar la barra vieja y sumar el buscador y el «Ocultar todo». El ítem <strong>(b)</strong> original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista: el modelo de datos no admite archivos sin sesión (ver la nota de la sección 2). La lista queda (a)-(e) sin hueco. Acá queda cada decisión con la recomendación aceptada citada en una línea, incluido el destino de la subida, que quedó en la sesión más reciente.</p>
         <div class="decisions">
           <div class="decision">
