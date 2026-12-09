@@ -1667,6 +1667,30 @@ class SqliteStore:
         rows = await self.conn.execute_fetchall(sql, tuple(params))
         return [dict(r) for r in rows]
 
+    async def list_file_groups(self, user_id: int) -> list[dict[str, Any]]:
+        """List one group header per chat session that has at least one file.
+
+        Additive companion to ``list_files_with_session``: instead of the flat
+        file rows, it returns session-level headers with an exact
+        ``COUNT(f.id)`` and orders the groups by recent session activity
+        (``updated_at DESC, id DESC``; the id tiebreaker keeps equal
+        timestamps deterministic). The inner JOIN drops sessions that own no
+        files, and the ``cs.user_id`` join condition keeps another user's
+        sessions out even though the files row is already user-filtered.
+        """
+        sql = (
+            "SELECT cs.id AS session_id, cs.title AS session_title, "
+            "       cs.updated_at, COUNT(f.id) AS file_count "
+            "FROM files f "
+            "JOIN chat_sessions cs "
+            "  ON cs.id = f.chat_session AND cs.user_id = ? "
+            "WHERE f.user_id = ? "
+            "GROUP BY cs.id, cs.title, cs.updated_at "
+            "ORDER BY cs.updated_at DESC, cs.id DESC"
+        )
+        rows = await self.conn.execute_fetchall(sql, (user_id, user_id))
+        return [dict(r) for r in rows]
+
     async def get_file(self, file_id: int, user_id: int) -> dict[str, Any] | None:
         """Get a file by id, enforcing ownership via user_id filter."""
         rows = await self.conn.execute_fetchall(
