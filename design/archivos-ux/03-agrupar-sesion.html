@@ -96,26 +96,23 @@
   /* ---------- barra de herramientas unificada (una sola fila) ----------
      Reemplaza la barra vieja «Ver archivos: (o) Solo esta sesión (o) Todas las
      sesiones». Es el mismo patrón `label` + control de 14px de los boards
-     anteriores —no una barra nueva—: el buscador ocupa el ancho que liberaron los
-     radios y «Ocultar todo» va al extremo derecho. El combo filtra la lista de
-     sesiones por nombre mientras se escribe. */
+     anteriores —no una barra nueva—: el desplegable de sesión ocupa el ancho que
+     liberaron los radios y «Ocultar todo» va al extremo derecho. `Ver sesión:` es
+     el <select> del cromo cockpit (global.css:860-975), el mismo que usa el resto
+     del board: `Todas` por defecto y una opción por sesión, sin campo de texto. */
   .tool-row{display:flex;align-items:flex-start;gap:16px;margin:0 0 16px}
   .tool-label{font-size:14px;line-height:1.6;color:var(--ink);white-space:nowrap;padding-top:7px}
+  .tool-filter{flex:0 1 360px;min-width:280px}
+  /* El popup de un <select> nativo no vive en el DOM: el segundo estado lo
+     dibuja como bloque decorativo (`aria-hidden`), pegado al control real. */
+  .select-pop{margin:4px 0 0;padding:4px;background:var(--raised);border:1px solid var(--bsub);border-radius:8px}
+  .select-pop-opt{display:block;padding:7px 10px;border-radius:6px;font-size:14px;line-height:1.4;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .select-pop-opt.is-selected{background:var(--accsub);color:var(--accent)}
   .combo{position:relative;flex:0 1 360px;min-width:280px}
   .combo-control{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;text-align:left}
   .combo-control:hover{border-color:var(--bhover)}
-  .combo--open .combo-control{border-color:var(--accent)}
   .combo-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .combo-chev{width:16px;height:16px;flex:none;color:var(--dim)}
-  .combo-search{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
-  .combo-search svg{width:16px;height:16px;flex:none;color:var(--dim)}
-  .combo-input{border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;padding:0;width:100%;min-width:0;outline:none}
-  .combo-input::placeholder{color:var(--faint)}
-  .combo-list{margin:6px 0 0;padding:4px;list-style:none;background:var(--raised);border:1px solid var(--bsub);border-radius:8px}
-  .combo-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:6px;font-size:14px;color:var(--ink);cursor:pointer}
-  .combo-list li:hover{background:var(--surf)}
-  .combo-list li[aria-selected="true"]{color:var(--accent)}
-  .combo-list .combo-count{font-family:var(--mono);font-size:12px;color:var(--dim)}
   .tool-hide{margin-left:auto;align-self:center;flex:none}
   .tool-states{display:flex;flex-direction:column;gap:6px;margin-top:12px}
   .tool-states figure{margin:0;border:1px solid var(--bsub);border-radius:10px;background:var(--surf);padding:14px 16px}
@@ -293,46 +290,65 @@
   <div class="main">
     <div class="page">
       <h1 class="page-title">Archivos</h1>
-      <p class="page-lead">Tercer board del frente Archivos UX, y la dirección que el maintainer pidió primero (S2): <strong>agrupar la lista por sesión</strong> en vez de repetir la sesión en cada fila. El board reusa la tabla y la fila real del código (<code>design/archivos-ux/02-barra-tamano.html</code>) y ahora suma la revisión que el maintainer contestó: <strong>una sola barra de herramientas</strong> (buscador de sesión + «Ocultar todo», en lugar del viejo par de radios), el <strong>destino de la subida dentro de la zona de subida</strong>, y el caso de <strong>una sesión elegida en el filtro</strong>. Es <strong>solo diseño</strong> (S7): primero el board, después el código.</p>
+      <p class="page-lead">Tercer board del frente Archivos UX, y la dirección que el maintainer pidió primero (S2): <strong>agrupar la lista por sesión</strong> en vez de repetir la sesión en cada fila. El board reusa la tabla y la fila real del código (<code>design/archivos-ux/02-barra-tamano.html</code>) y ahora suma la revisión que el maintainer contestó: <strong>una sola barra de herramientas</strong> (desplegable de sesión + «Ocultar todo», en lugar del viejo par de radios), el <strong>destino de la subida dentro de la zona de subida</strong>, y el caso de <strong>una sesión elegida en el filtro</strong>. Es <strong>solo diseño</strong> (S7): primero el board, después el código.</p>
 
       <!-- ============ 1 · la barra unificada ============ -->
       <section class="board-sec" id="s1">
-        <h2 class="sec-title">1 · La barra de herramientas, unificada en una sola fila — buscador de sesión + «Ocultar todo»</h2>
-        <p class="sec-note"><strong>Qué cambia.</strong> La vieja barra <code>Ver archivos: (o) Solo esta sesión (o) Todas las sesiones</code> desaparece: los dos modos de vista se van y <strong>la lista agrupada ES la vista</strong>. En su lugar queda <strong>una sola fila</strong> —el mismo patrón <code>label</code> + control de 14px de los boards anteriores, no una barra nueva—: a la izquierda <code>Ver sesión:</code> con un <strong>buscador de sesión</strong> cuya primera opción es <code>Todas</code> y que filtra la lista por nombre mientras escribes; a la derecha, un botón <code>Ocultar todo</code> que colapsa todos los grupos abiertos. El buscador ocupa el ancho que liberaron los radios y el botón queda al extremo derecho de la fila.</p>
+        <h2 class="sec-title">1 · La barra de herramientas, unificada en una sola fila — desplegable de sesión + «Ocultar todo»</h2>
+        <p class="sec-note"><strong>Qué cambia.</strong> La vieja barra <code>Ver archivos: (o) Solo esta sesión (o) Todas las sesiones</code> desaparece: los dos modos de vista se van y <strong>la lista agrupada ES la vista</strong>. En su lugar queda <strong>una sola fila</strong> —el mismo patrón <code>label</code> + control de 14px de los boards anteriores, no una barra nueva—: a la izquierda <code>Ver sesión:</code> con un <strong>desplegable</strong> de sesiones, el mismo <code>&lt;select&gt;</code> del cromo cockpit que el resto del board ya usa para privacidad y para <code>Subir a:</code>; a la derecha, un botón <code>Ocultar todo</code> que colapsa todos los grupos abiertos. El desplegable ocupa el ancho que liberaron los radios y el botón queda al extremo derecho de la fila. <strong>No hay campo de búsqueda ni lista que se acote al tipear</strong>: el maintainer la rechazó el 09/12/2026 (el registro verbatim está al pie) y este board redibuja el desplegable que la app entrega (<code>FilesView.tsx:296-319</code>).</p>
 
         <div class="tool-states">
           <figure>
-            <figcaption>Fila en reposo · «Todas» seleccionado · «Ocultar todo» habilitado (hay dos grupos abiertos)</figcaption>
+            <figcaption>Desplegable en reposo · «Todas» seleccionado · «Ocultar todo» habilitado (hay dos grupos abiertos)</figcaption>
             <div class="tool-row">
               <label class="tool-label" for="session-filter">Ver sesión:</label>
-              <div class="combo">
-                <button class="combo-control" type="button" id="session-filter" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="combo-value">Todas</span>
-                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
+              <div class="tool-filter">
+                <span class="d-select-wrap">
+                  <select class="d-select" id="session-filter" aria-label="Ver sesión">
+                    <option selected>Todas</option>
+                    <option>Validación del repintado</option>
+                    <option>One row check</option>
+                    <option>Ventas Q4</option>
+                    <option>Análisis de márgenes</option>
+                    <option>Comparar regiones</option>
+                    <option>Inventario 2026</option>
+                    <option>Reporte mensual</option>
+                  </select>
+                  <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </div>
               <button class="d-btn d-btn-secondary tool-hide" type="button">Ocultar todo</button>
             </div>
           </figure>
 
           <figure>
-            <figcaption>Buscador abierto · la consulta «re» filtra la lista a 3 de 7 sesiones</figcaption>
+            <figcaption>Desplegable abierto · la lista de opciones como la abre un &lt;select&gt;: «Todas» primero y después una opción por sesión</figcaption>
             <div class="tool-row">
-              <label class="tool-label" for="session-search">Ver sesión:</label>
-              <div class="combo combo--open">
-                <div class="combo-control">
-                  <span class="combo-search">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
-                    <input class="combo-input" id="session-search" type="text" role="combobox" aria-expanded="true" aria-controls="session-listbox" aria-label="Buscar sesión" value="re" autocomplete="off" spellcheck="false">
-                  </span>
-                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              <label class="tool-label" for="session-filter-open">Ver sesión:</label>
+              <div class="tool-filter">
+                <span class="d-select-wrap">
+                  <select class="d-select" id="session-filter-open" aria-label="Ver sesión">
+                    <option selected>Todas</option>
+                    <option>Validación del repintado</option>
+                    <option>One row check</option>
+                    <option>Ventas Q4</option>
+                    <option>Análisis de márgenes</option>
+                    <option>Comparar regiones</option>
+                    <option>Inventario 2026</option>
+                    <option>Reporte mensual</option>
+                  </select>
+                  <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+                <div class="select-pop" aria-hidden="true">
+                  <span class="select-pop-opt is-selected">Todas</span>
+                  <span class="select-pop-opt">Validación del repintado</span>
+                  <span class="select-pop-opt">One row check</span>
+                  <span class="select-pop-opt">Ventas Q4</span>
+                  <span class="select-pop-opt">Análisis de márgenes</span>
+                  <span class="select-pop-opt">Comparar regiones</span>
+                  <span class="select-pop-opt">Inventario 2026</span>
+                  <span class="select-pop-opt">Reporte mensual</span>
                 </div>
-                <ul class="combo-list" id="session-listbox" role="listbox" aria-label="Sesiones">
-                  <li role="option" aria-selected="false">Todas <span class="combo-count">todas las sesiones</span></li>
-                  <li role="option" aria-selected="true">Validación del repintado <span class="combo-count">4 archivos</span></li>
-                  <li role="option" aria-selected="false">Comparar regiones <span class="combo-count">3 archivos</span></li>
-                  <li role="option" aria-selected="false">Reporte mensual <span class="combo-count">6 archivos</span></li>
-                </ul>
               </div>
             </div>
           </figure>
@@ -341,31 +357,49 @@
             <figcaption>«Ocultar todo» deshabilitado · todos los grupos están colapsados</figcaption>
             <div class="tool-row">
               <label class="tool-label" for="session-filter-collapsed">Ver sesión:</label>
-              <div class="combo">
-                <button class="combo-control" type="button" id="session-filter-collapsed" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="combo-value">Todas</span>
-                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
+              <div class="tool-filter">
+                <span class="d-select-wrap">
+                  <select class="d-select" id="session-filter-collapsed" aria-label="Ver sesión">
+                    <option selected>Todas</option>
+                    <option>Validación del repintado</option>
+                    <option>One row check</option>
+                    <option>Ventas Q4</option>
+                    <option>Análisis de márgenes</option>
+                    <option>Comparar regiones</option>
+                    <option>Inventario 2026</option>
+                    <option>Reporte mensual</option>
+                  </select>
+                  <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </div>
               <button class="d-btn d-btn-secondary tool-hide" type="button" disabled>Ocultar todo</button>
             </div>
           </figure>
 
           <figure>
-            <figcaption>«Ocultar todo» ausente · hay una sola sesión elegida, no hay nada que colapsar</figcaption>
+            <figcaption>«Ocultar todo» ausente · hay una sola sesión elegida: ese grupo se muestra ya desplegado y no hay nada que colapsar</figcaption>
             <div class="tool-row">
               <label class="tool-label" for="session-filter-one-state">Ver sesión:</label>
-              <div class="combo">
-                <button class="combo-control" type="button" id="session-filter-one-state" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="combo-value">Validación del repintado</span>
-                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                </button>
+              <div class="tool-filter">
+                <span class="d-select-wrap">
+                  <select class="d-select" id="session-filter-one-state" aria-label="Ver sesión">
+                    <option>Todas</option>
+                    <option selected>Validación del repintado</option>
+                    <option>One row check</option>
+                    <option>Ventas Q4</option>
+                    <option>Análisis de márgenes</option>
+                    <option>Comparar regiones</option>
+                    <option>Inventario 2026</option>
+                    <option>Reporte mensual</option>
+                  </select>
+                  <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
               </div>
             </div>
           </figure>
         </div>
 
-        <p class="sec-note">El botón existe solo cuando hay <strong>al menos un grupo abierto</strong>: se <strong>deshabilita</strong> cuando todos están colapsados y <strong>no se dibuja</strong> cuando el filtro dejó una sola sesión a la vista —un único grupo, del todo, no tiene qué colapsar—. Ese estado, el que reemplaza al viejo «Solo esta sesión», está dibujado en la sección 4.</p>
+        <p class="sec-note"><strong>Qué hace el desplegable.</strong> Arranca en <code>Todas</code>, que muestra <strong>todos los grupos</strong> con solo el más reciente abierto. Elegir una sesión muestra <strong>solo ese grupo y ya desplegado</strong> (<code>FilesView.tsx:181-205</code>), y entonces <code>Ocultar todo</code> <strong>no se dibuja</strong>: con una única sesión a la vista no hay nada que colapsar (<code>showCollapseAll = visibleGroups.length &gt; 1</code>, <code>FilesView.tsx:223</code>). Con varias sesiones a la vista el botón existe, se <strong>habilita</strong> con al menos un grupo abierto y se <strong>deshabilita</strong> cuando todos están colapsados. Ese estado —el que reemplaza al viejo «Solo esta sesión»— está dibujado en la sección 4.</p>
 
         <h3 class="sub-title">La zona de subida — el destino vive donde ocurre la subida, no en la barra</h3>
         <div class="dropzone">
@@ -387,7 +421,7 @@
             </span>
           </div>
         </div>
-        <p class="sec-note"><strong>Por qué el destino se mudó a la zona de subida.</strong> El <code>&lt;select&gt;</code> de la barra ahora significa «qué sesión miro» y su default es <code>Todas</code>, que no puede ser destino de una subida: «Todas» no es una conversación donde guardar el archivo. Por eso el destino viaja donde ocurre la subida (<code>Subir a:</code> inline), con la <strong>sesión más reciente</strong> por defecto —qué pasa si el analista sube desde una vista filtrada es la decisión abierta (e) de la sección 7—. El copy y el cromo de la zona de subida son los del board 07 (<code>design/dark-cockpit/07-files.html</code>) y no cambian.</p>
+        <p class="sec-note"><strong>Por qué el destino se mudó a la zona de subida.</strong> El <code>&lt;select&gt;</code> de la barra ahora significa «qué sesión miro» y su default es <code>Todas</code>, que no puede ser destino de una subida: «Todas» no es una conversación donde guardar el archivo. Por eso el destino viaja donde ocurre la subida (<code>Subir a:</code> inline), con la <strong>sesión más reciente</strong> por defecto —qué pasa si el analista sube desde una vista con una sesión elegida es la decisión abierta (e) de la sección 7—. El copy y el cromo de la zona de subida son los del board 07 (<code>design/dark-cockpit/07-files.html</code>) y no cambian.</p>
       </section>
 
       <!-- ============ 2 · la lista agrupada ============ -->
@@ -793,7 +827,7 @@
       <!-- ============ 6 · sin sesiones ============ -->
       <section class="board-sec" id="s6">
         <h2 class="sec-title">6 · Cuando no hay ninguna sesión — la pantalla vacía y la que sigue</h2>
-        <p class="sec-note"><strong>Por qué esta sección.</strong> El board dibujaba la lista agrupada (sección 2), la vista de una sola sesión (sección 4) y la paginación (sección 3), pero no <strong>el estado sin ninguna sesión</strong>, que es el que el maintainer ve en una cuenta nueva y el que le mostró su captura. Con el diseño agrupado la lista <em>es</em> la vista, así que esa pantalla ya no puede conservar el cromo viejo: sin sesiones no hay nada que filtrar en <code>Ver sesión:</code>, nada que colapsar con <code>Ocultar todo</code>, ningún destino para <code>Subir a:</code>, ni tabla, ni <code>Cargar más</code>. Abajo van <strong>dos estados reales</strong> y el paso del primero al segundo. El <strong>estado 1 es el comportamiento de la app hoy</strong> —no es diseño nuevo, se cita verbatim del código para poder compararlo—; el <strong>estado 2 lo agregó el agente</strong>, porque después de la única llamada a la acción de la pantalla vacía el diseño dejaba un hueco.</p>
+        <p class="sec-note"><strong>Por qué esta sección.</strong> El board dibujaba la lista agrupada (sección 2), la vista de una sola sesión (sección 4) y la paginación (sección 3), pero no <strong>el estado sin ninguna sesión</strong>, que es el que el maintainer ve en una cuenta nueva y el que le mostró su captura. Con el diseño agrupado la lista <em>es</em> la vista, así que esa pantalla ya no puede conservar el cromo viejo: sin sesiones no hay nada que elegir en <code>Ver sesión:</code>, nada que colapsar con <code>Ocultar todo</code>, ningún destino para <code>Subir a:</code>, ni tabla, ni <code>Cargar más</code>. Abajo van <strong>dos estados reales</strong> y el paso del primero al segundo. El <strong>estado 1 es el comportamiento de la app hoy</strong> —no es diseño nuevo, se cita verbatim del código para poder compararlo—; el <strong>estado 2 lo agregó el agente</strong>, porque después de la única llamada a la acción de la pantalla vacía el diseño dejaba un hueco.</p>
 
         <h3 class="sub-title">Estado 1 · Cero sesiones — lo que la app hace hoy, tal cual</h3>
         <figure class="stage">
@@ -819,7 +853,7 @@
             </div>
           </div>
         </figure>
-        <p class="screen-notes"><strong>Qué se ve y qué no.</strong> La <strong>sidebar</strong> va igual que siempre y el título <code>Archivos</code> también; en lugar del cromo de subida aparece un <code>&lt;button&gt;</code> real con la etiqueta <code>Crear un chat</code> (<code>FilesView.tsx:339</code>) y su línea de ayuda <code>Crea un chat para subir archivos</code> (<code>FilesView.tsx:346</code>), dentro de la misma zona punteada. <strong>No</strong> se dibuja <code>Ver sesión:</code> (no hay sesiones para filtrar), ni <code>Ocultar todo</code> (no hay grupos que colapsar), ni <code>Subir a:</code> (no hay conversación donde guardar), ni la tabla, ni <code>Cargar más</code>. Este es el estado que el maintainer mandó poder comparar; no se rediseñó.</p>
+        <p class="screen-notes"><strong>Qué se ve y qué no.</strong> La <strong>sidebar</strong> va igual que siempre y el título <code>Archivos</code> también; en lugar del cromo de subida aparece un <code>&lt;button&gt;</code> real con la etiqueta <code>Crear un chat</code> (<code>FilesView.tsx:339</code>) y su línea de ayuda <code>Crea un chat para subir archivos</code> (<code>FilesView.tsx:346</code>), dentro de la misma zona punteada. <strong>No</strong> se dibuja <code>Ver sesión:</code> (no hay sesiones para elegir), ni <code>Ocultar todo</code> (no hay grupos que colapsar), ni <code>Subir a:</code> (no hay conversación donde guardar), ni la tabla, ni <code>Cargar más</code>. Este es el estado que el maintainer mandó poder comparar; no se rediseñó.</p>
 
         <p class="flow-line">
           <span>Cero sesiones</span>
@@ -882,7 +916,7 @@
       <!-- ============ 7 · decisiones ============ -->
       <section class="board-sec" id="s7">
         <h2 class="sec-title">7 · Decisiones — lo cerrado el 09/12/2026 y lo que sigue abierto</h2>
-        <p class="sec-note">El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong>, <strong>(b)</strong> y <strong>(d)</strong>; y resolvió <strong>(c)</strong> pidiendo quitar la barra vieja y sumar el buscador y el «Ocultar todo». El ítem <strong>(b)</strong> original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista: el modelo de datos no admite archivos sin sesión (ver la nota de la sección 2). La lista queda (a)-(e) sin hueco. Acá queda cada decisión con la recomendación aceptada citada en una línea, incluido el destino de la subida, que quedó en la sesión más reciente.</p>
+        <p class="sec-note">El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong>, <strong>(b)</strong> y <strong>(d)</strong>; y resolvió <strong>(c)</strong> pidiendo quitar la barra vieja y sumar el desplegable de sesión y el «Ocultar todo». El ítem <strong>(b)</strong> original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista: el modelo de datos no admite archivos sin sesión (ver la nota de la sección 2). La lista queda (a)-(e) sin hueco. Acá queda cada decisión con la recomendación aceptada citada en una línea, incluido el destino de la subida, que quedó en la sesión más reciente.</p>
         <div class="decisions">
           <div class="decision">
             <h3>(a) Grupos abiertos o colapsados <span class="badge badge--ok">decidido 09/12/2026</span></h3>
@@ -896,7 +930,7 @@
           </div>
           <div class="decision">
             <h3>(c) La barra, unificada <span class="badge badge--ok">decidido 09/12/2026</span></h3>
-            <p class="rec"><b>Aceptado:</b> quitar <code>Ver archivos: (o) Solo esta sesión (o) Todas las sesiones</code> y el <code>Subir a la sesión:</code> de la izquierda; dejar <b>una sola fila</b> con <code>Ver sesión:</code> (buscador, default <code>Todas</code>) y un <code>Ocultar todo</code> que existe solo con al menos un grupo abierto, y <b>mudar el destino de la subida a la zona de subida</b>.</p>
+            <p class="rec"><b>Aceptado:</b> quitar <code>Ver archivos: (o) Solo esta sesión (o) Todas las sesiones</code> y el <code>Subir a la sesión:</code> de la izquierda; dejar <b>una sola fila</b> con <code>Ver sesión:</code> (desplegable, default <code>Todas</code>) y un <code>Ocultar todo</code> que existe solo con al menos un grupo abierto, y <b>mudar el destino de la subida a la zona de subida</b>.</p>
             <p class="trade"><b>Por qué:</b> un <code>&lt;select&gt;</code> cuyo default es <code>Todas</code> ya no puede ser destino de subida (no hay conversación dónde guardar); por eso el destino vive donde ocurre la subida. La fila y el dropzone están en la sección 1.</p>
           </div>
           <div class="decision">
@@ -930,7 +964,9 @@
   <br>
   <strong>Alcance.</strong> Este board es <strong>solo diseño</strong> (S7): primero el board, después el código. Nada de lo que se dibuja aquí se implementó; la agrupación (T2) está <strong>diferida, no descartada</strong>, y cada cambio de comportamiento irá en su commit con su review nativa, separado del repintado.
   <br><br>
-  <strong>Registro de decisiones · 09/12/2026.</strong> El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong> —el grupo más reciente abierto y el resto colapsado—, <strong>(b)</strong> —orden por actividad reciente, el que el cursor ya respeta— y <strong>(d)</strong> —un grupo parcial dice «4 archivos · puede haber más» atado a <code>hasMore</code>, nunca un total inventado—. Resolvió <strong>(c)</strong> quitando la barra vieja (<code>Ver archivos: Solo esta sesión / Todas las sesiones</code> y el <code>Subir a la sesión:</code> de la izquierda) y sumando <strong>una sola fila</strong> con un <strong>buscador de sesión</strong> por nombre —<code>Todas</code> por defecto, filtrado visible con varias sesiones— y un <strong>«Ocultar todo»</strong> que se activa solo con al menos una sesión ampliada, se deshabilita sin ninguna y <strong>no existe</strong> cuando el filtro deja una única sesión (ahí se muestra esa, desplegada; sección 4). Como un <code>&lt;select&gt;</code> que por defecto dice <code>Todas</code> no puede ser destino de una subida, el <strong>destino se mudó a la zona de subida</strong> (<code>Subir a:</code> inline, con la sesión más reciente por defecto; sección 1). <strong>El ítem (b) original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista</strong>: la tabla <code>files</code> declara <code>chat_session TEXT NOT NULL … ON DELETE CASCADE</code> (<code>server/migrations/0001_init.sql:45</code>) y el esquema vivo devuelve 0 archivos sin sesión y 0 huérfanos, así que un archivo sin sesión no existe y la sección se eliminó del board (los <code>archives</code>, que sí sobreviven al borrado de su chat con <code>ON DELETE SET NULL</code>, viven en otra tabla: <code>server/migrations/0005_archives_survive_session_delete.sql</code>). Quesó decidido también el destino de la subida, <strong>(e)</strong>: <code>Subir a:</code> arranca en la <strong>sesión más reciente</strong>, con el costo asumido de que subir desde una vista filtrada pueda caer en otra conversación que la de la pantalla. Con esto el board no tiene decisiones abiertas.
+  <strong>Registro de decisiones · 09/12/2026.</strong> El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong> —el grupo más reciente abierto y el resto colapsado—, <strong>(b)</strong> —orden por actividad reciente, el que el cursor ya respeta— y <strong>(d)</strong> —un grupo parcial dice «4 archivos · puede haber más» atado a <code>hasMore</code>, nunca un total inventado—. Resolvió <strong>(c)</strong> quitando la barra vieja (<code>Ver archivos: Solo esta sesión / Todas las sesiones</code> y el <code>Subir a la sesión:</code> de la izquierda) y sumando <strong>una sola fila</strong> con un <strong>desplegable de sesión</strong> —<code>Todas</code> por defecto y una opción por sesión— y un <strong>«Ocultar todo»</strong> que se activa solo con al menos una sesión ampliada, se deshabilita sin ninguna y <strong>no existe</strong> cuando el filtro deja una única sesión (ahí se muestra esa, desplegada; sección 4). Como un <code>&lt;select&gt;</code> que por defecto dice <code>Todas</code> no puede ser destino de una subida, el <strong>destino se mudó a la zona de subida</strong> (<code>Subir a:</code> inline, con la sesión más reciente por defecto; sección 1). <strong>El ítem (b) original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista</strong>: la tabla <code>files</code> declara <code>chat_session TEXT NOT NULL … ON DELETE CASCADE</code> (<code>server/migrations/0001_init.sql:45</code>) y el esquema vivo devuelve 0 archivos sin sesión y 0 huérfanos, así que un archivo sin sesión no existe y la sección se eliminó del board (los <code>archives</code>, que sí sobreviven al borrado de su chat con <code>ON DELETE SET NULL</code>, viven en otra tabla: <code>server/migrations/0005_archives_survive_session_delete.sql</code>). Quesó decidido también el destino de la subida, <strong>(e)</strong>: <code>Subir a:</code> arranca en la <strong>sesión más reciente</strong>, con el costo asumido de que subir desde una vista con una sesión elegida pueda caer en otra conversación que la de la pantalla. Con esto el board no tiene decisiones abiertas.
+  <br><br>
+  <strong>Registro de decisiones · 09/12/2026 (segunda vuelta, el desplegable de sesión).</strong> El maintainer rechazó la búsqueda de texto del filtro de sesión, verbatim: <em>«Como buscador no es muy bueno, mejor quita eso de que busque y que sea un desplegable con las opciones Todas por defecto y las distintas sesiones.»</em> Esa búsqueda fue una <strong>desviación del agente</strong>, no una decisión suya: entró en este mismo board (sección 1) y de ahí pasó al código, contra lo que el frente registra en <strong>S8</strong> —<code>Ver sesión:</code> como desplegable con <code>Todas</code> por defecto y una opción por sesión—. <strong>Lo que la app entrega es el desplegable</strong>: elegir una sesión muestra solo ese grupo, ya desplegado, y <code>Ocultar todo</code> desaparece; no hay campo de búsqueda ni lista que se acote al tipear. El board quedó sincronizado con eso: la sección 1 redibuja el desplegable y sus captions describen lo que hace el control.
 </p>
 </body>
 </html>
