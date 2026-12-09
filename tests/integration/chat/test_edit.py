@@ -487,7 +487,7 @@ class TestEditQuestionHistoryTruncatedEvent:
 
 class TestEditQuestionRetitle:
     def _new_chat(self, client, auth_cookie):
-        """A session with the default 'New chat' title (auto-title eligible)."""
+        """A session with the default Spanish title (auto-title eligible)."""
         resp = client.post(
             "/api/sessions",
             json={},

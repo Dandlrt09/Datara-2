@@ -32,6 +32,13 @@ USER_AGENT_MAX_LENGTH = 120
 # seconds, so a polling page (the chat) cannot turn every request into a write.
 ACTIVITY_TOUCH_SECONDS = 300
 
+# Default title for a chat session created without one. This is user-facing
+# copy, so it follows the neutral-Spanish rule in AGENTS.md. It is kept as a
+# local literal rather than imported from ``server.api.routers.sessions``
+# because that router imports this store module; importing it back would create
+# an import cycle. Keep in sync with ``DEFAULT_SESSION_TITLE`` there.
+DEFAULT_SESSION_TITLE = "Chat nuevo"
+
 # ── Accent folding ───────────────────────────────────────────────────────────
 # SQLite's ``lower()`` is ASCII-only and SQLite has no ``unaccent``; migrations
 # here are ``.sql``-only, so an accent-folded column cannot be backfilled in
@@ -939,7 +946,7 @@ class SqliteStore:
         self,
         session_id: str,
         user_id: int,
-        title: str = "New chat",
+        title: str = DEFAULT_SESSION_TITLE,
     ) -> dict[str, Any]:
         cursor = await self.conn.execute(
             "INSERT INTO chat_sessions (id, user_id, title) VALUES (?, ?, ?)",

@@ -26,6 +26,11 @@ router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 # Rename validation bound (plain titles; the auto-title path truncates to 48).
 SESSION_TITLE_MAX_LENGTH = 200
 
+# Default title for a session created without one. This is user-facing copy,
+# so it follows the neutral-Spanish rule in AGENTS.md; the identifier stays
+# English.
+DEFAULT_SESSION_TITLE = "Chat nuevo"
+
 
 class CreateSessionRequest(BaseModel):
     title: str | None = None
@@ -76,7 +81,7 @@ async def create_session(
 ):
     """Create a new chat session for the current user."""
     session_id = "ses_" + secrets.token_urlsafe(16)
-    title = body.title or "New chat"
+    title = body.title or DEFAULT_SESSION_TITLE
     session = await store.create_chat_session(session_id, user["id"], title)
     response = SessionResponse(
         id=session["id"],
