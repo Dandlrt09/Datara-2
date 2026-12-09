@@ -116,6 +116,10 @@
      aviso, así que un color de estado inventaría un umbral que no existe. */
   .size-cell{display:flex;flex-direction:column;gap:5px;min-width:0}
   .size-num{display:block;line-height:1.4}
+  /* El tope se escribe en la celda: el número sigue siendo lo primario y el
+     «de 100 MB» lo acompaña en una línea apagada. Decisión del maintainer del
+     05/12/2026 (L8 del feature doc); antes vivía solo en el texto accesible. */
+  .size-limit{display:block;color:var(--dim);font-size:11px;line-height:1.3;white-space:nowrap}
   .size-bar{position:relative;display:block;width:100%;height:4px;border-radius:9999px;background:var(--track);overflow:hidden}
   .size-fill{display:block;height:100%;border-radius:inherit;background:var(--accent);min-width:2px}
   /* Estado «límite no leído»: la vía se dibuja rayada y sin relleno. Nunca se
@@ -203,8 +207,8 @@
                 <td class="num"><span class="dash">—</span></td>
                 <td class="num size-cell" data-size-state="tiny" title="1,2 KB de 100 MB — límite por archivo">
                   <span class="size-num">1,2 KB</span>
+                  <span class="size-limit">de 100 MB</span>
                   <span class="size-bar" aria-hidden="true" data-bar="tiny"><i class="size-fill" style="width:.09%"></i></span>
-                  <span class="sr-only"> de 100 MB</span>
                 </td>
                 <td><span class="dash">—</span></td>
                 <td>
@@ -232,8 +236,8 @@
                 <td class="num">3.204</td>
                 <td class="num size-cell" data-size-state="normal" title="25.088,4 KB de 100 MB — límite por archivo">
                   <span class="size-num">25.088,4 KB</span>
+                  <span class="size-limit">de 100 MB</span>
                   <span class="size-bar" aria-hidden="true" data-bar="normal"><i class="size-fill" style="width:24.5%"></i></span>
-                  <span class="sr-only"> de 100 MB</span>
                 </td>
                 <td>Ventas 2026</td>
                 <td>
@@ -261,8 +265,8 @@
                 <td class="num">4.812</td>
                 <td class="num size-cell" data-size-state="close" title="94.208,6 KB de 100 MB — límite por archivo">
                   <span class="size-num">94.208,6 KB</span>
+                  <span class="size-limit">de 100 MB</span>
                   <span class="size-bar" aria-hidden="true" data-bar="close"><i class="size-fill" style="width:92%"></i></span>
-                  <span class="sr-only"> de 100 MB</span>
                 </td>
                 <td>Ventas 2026</td>
                 <td>
@@ -413,6 +417,8 @@
   <strong>Las alternativas que se rechazaron.</strong> (a) <strong>Reemplazar el número por la barra</strong>: un test pinea el tamaño como texto (<code>web/src/__tests__/FilesView.test.tsx:705</code>, <code>expect(getByText("1.500 KB"))</code>), el número es lo que el usuario copia y compara, y una barra sola pierde la cifra exacta. (b) <strong>Una barra sin estado «desconocido»</strong>: asume que el límite siempre está, cuando hoy no llega; sin el rayado, un límite faltante se pintaría lleno o vacío y diría lo contrario de la verdad. (c) <strong>Una barra con color de estado</strong>: inventa umbrales que el backend no modela y le pone color a data, que el sistema reserva para áreas de estado chicas.
   <br>
   <strong>El único elemento nuevo, y lo que no se toca.</strong> La barra es lo único que este board agrega; todo el resto de la fila existe en el código y cita su <code>path:linea</code>. La barra es honesta sobre ser nueva: se dibuja sobre la celda real, no se inventan columnas ni controles. Este board es solo diseño (S7): primero el board, después el código; el campo de API que la alimenta llega en el commit de implementación, con su propia review.
+  <br>
+  <strong>Resuelto el 05/12/2026 (L8 del feature doc).</strong> Tres decisiones del maintainer, y una mueve este board: (1) <strong>sin umbral ni color</strong> — la cercanía se sigue leyendo por la longitud del relleno, así que la pregunta abierta de arriba queda cerrada como «no»; (2) <strong>solo se expone el límite por archivo</strong> (<code>max_upload_bytes</code>), no los de sesión ni usuario — la barra no los necesita y el backend ya devuelve el resuelto en cada request; (3) <strong>el «de 100 MB» se escribe en la celda</strong> (celdas 1-3, línea <code>.size-limit</code> visible debajo del número) en vez de vivir solo en el texto accesible: es el único punto donde el board quedó corto y se corrigió con la decisión. El estado «límite no leído» queda igual y el número sigue siendo el texto primario.
 </p>
 </body>
 </html>

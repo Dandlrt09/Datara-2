@@ -1633,6 +1633,84 @@ already say which conversation is open. */
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- Size cell: the bar against the resolved upload limit ----------
+   Design: design/archivos-ux/02-barra-tamano.html. The filled track IS the
+   per-file limit, so "close to the limit" reads as how little track is left,
+   never as a colour: the backend models a hard cap, not a warning zone, and a
+   status colour would invent a threshold that does not exist. The bar is a
+   decorative second channel (aria-hidden); the cell's text carries the numbers,
+   and the number itself stays the primary, always-true reading.
+
+   Deliberately NOT a flex container: a <td> with `display: flex` leaves the
+   table layout, so Chromium wraps it in an anonymous table-cell. That wrapper
+   is as tall as the row while the flex box keeps only its content height, and
+   the gap between them has no background -- the page background (#0a0b0d)
+   shows through as a black band under the cell whenever a row is taller than
+   its content (any row with an opened Perfil/Hojas panel). The three lines are
+   block-level already, so plain block flow stacks them and vertical-align
+   keeps the stack centred like every other cell. */
+.d-files-size-cell {
+  min-width: 0;
+}
+
+.d-files-size-num {
+  display: block;
+  line-height: 1.4;
+}
+
+.d-files-size-limit {
+  display: block;
+  /* The 5px rhythm the flex gap used to give, now in block flow. */
+  margin-top: 5px;
+  color: var(--d-ink-dim);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.d-files-size-bar {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--d-gridline);
+  overflow: hidden;
+}
+
+.d-files-size-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--d-accent);
+  /* A file far below the limit keeps a visible sliver: its true share
+     (0.0012%) would round to invisible and read as "no file". */
+  min-width: 2px;
+}
+
+/* The limit was not read: a hatched empty track, never a full or an empty bar,
+   because either would state a value we do not have. */
+.d-files-size-bar-unknown {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--d-ink-faint) 0 3px,
+    transparent 3px 9px
+  );
+}
+
+/* Screen-reader-only text; the app had no helper for this. */
+.d-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .d-files-name {
   font-family: var(--d-font-mono);
   font-size: 13px;
