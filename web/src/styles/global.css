@@ -1408,9 +1408,9 @@ already say which conversation is open. */
 
 /* Grouped Files screen — one tool row (S8).
    The old `Ver archivos:` radios and the `Subir a la sesión:` select left the
-   top bar: the grouped list is the only view. One row holds the session search
-   (empty = Todas) and, only when more than one group is visible, the
-   collapse-all control pushed to the far right. */
+   top bar: the grouped list is the only view. One row holds the session
+   dropdown (`Todas` + one option per session) and, only when more than one
+   group is visible, the collapse-all control pushed to the far right. */
 .d-tool-row {
   display: flex;
   align-items: center;
@@ -1424,14 +1424,12 @@ already say which conversation is open. */
   white-space: nowrap;
 }
 
-.d-files-search {
+/* The session dropdown wears the shared `.d-select-wrap` skin; it keeps the
+   width the retired search field used to hold. */
+.d-tool-row .d-select-wrap-inline {
   flex: 1;
   max-width: 360px;
   min-width: 220px;
-}
-
-.d-files-search::placeholder {
-  color: var(--d-ink-faint);
 }
 
 .d-tool-hide {

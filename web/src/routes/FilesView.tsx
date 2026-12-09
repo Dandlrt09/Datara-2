@@ -136,8 +136,9 @@ export default function FilesView() {
   // Which groups are open. `null` means "not touched yet": the most recent
   // group is expanded by default and the rest stay collapsed.
   const [expandedState, setExpandedState] = useState<Set<string> | null>(null);
-  // Text search over the visible group titles; empty means "Todas".
-  const [search, setSearch] = useState("");
+  // Session filter (the `Ver sesión:` dropdown): the chosen session id, or
+  // `""` for `Todas`. It never changes the upload destination.
+  const [sessionFilter, setSessionFilter] = useState("");
   // Set right after a multi-sheet upload so the picker can be shown before
   // the user leaves the page; cleared once a sheet is chosen.
   const [uploadedSheets, setUploadedSheets] = useState<{
@@ -176,11 +177,9 @@ export default function FilesView() {
   const uploadSessionId = selectedUploadSessionId ?? sessionList[0]?.id ?? null;
 
   const groups = groupsQuery.data ?? [];
-  const normalizedSearch = search.trim().toLowerCase();
-  const visibleGroups = normalizedSearch
-    ? groups.filter((g) =>
-        g.session_title.toLowerCase().includes(normalizedSearch),
-      )
+  // `Todas` (`""`) shows every group; a chosen session shows only its own.
+  const visibleGroups = sessionFilter
+    ? groups.filter((g) => g.session_id === sessionFilter)
     : groups;
 
   // F7 (T10): resolve the group read's real observer state, so a paused
@@ -199,7 +198,11 @@ export default function FilesView() {
   const defaultExpanded = new Set(
     groups.length > 0 ? [groups[0].session_id] : [],
   );
-  const expanded = expandedState ?? defaultExpanded;
+  // A chosen session is always shown open; `Todas` keeps the default (only
+  // the most recent expanded) or the user's own toggles.
+  const expanded = sessionFilter
+    ? new Set([sessionFilter])
+    : expandedState ?? defaultExpanded;
 
   const toggleGroup = (sessionId: string) => {
     setExpandedState((prev) => {
@@ -284,25 +287,36 @@ export default function FilesView() {
     <div className="d-files">
       <h1 className="d-page-title">Archivos</h1>
 
-      {/* Single tool row: a title search (`Todas` when empty) and the
-          collapse-all control. The old radios and the destination select are
-          gone; the destination moved into the dropzone below. With no sessions
-          there is nothing to filter or collapse, so the row is not rendered. */}
+      {/* Single tool row: the session dropdown (`Todas` + one option per
+          session) and the collapse-all control. The old radios and the
+          destination select are gone; the destination moved into the dropzone
+          below. With no sessions there is nothing to filter or collapse, so
+          the row is not rendered. */}
       {hasSessions && (
         <div className="d-tool-row">
-          <label className="d-tool-label" htmlFor="files-session-search">
+          <label className="d-tool-label" htmlFor="files-session-filter">
             Ver sesión:
           </label>
-          <input
-            id="files-session-search"
-            className="d-input d-files-search"
-            type="search"
-            value={search}
-            placeholder="Todas"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <SelectFrame>
+            <select
+              id="files-session-filter"
+              className="d-select"
+              value={sessionFilter}
+              onChange={(e) => {
+                setSessionFilter(e.target.value);
+                // `Todas` returns to the default view: every group, only the
+                // most recent expanded, never the previous filter's state.
+                setExpandedState(null);
+              }}
+            >
+              <option value="">Todas</option>
+              {sessionList.map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.title}
+                </option>
+              ))}
+            </select>
+          </SelectFrame>
           {showCollapseAll && (
             <button
               type="button"
@@ -324,7 +338,15 @@ export default function FilesView() {
           <div>
             <button
               type="button"
-              onClick={handleCreateSession}
+              // The dropzone root opens the file dialog on any click that
+              // bubbles to it; this call to action lives inside the dropzone,
+              // so it stops its own. Today the hidden input is disabled in this
+              // state and the click would be a no-op, but the guard keeps the
+              // two from colliding the day the input is enabled here.
+              onClick={(event) => {
+                event.stopPropagation();
+                handleCreateSession();
+              }}
               disabled={createSession.isPending}
               className="d-btn d-btn-primary d-dropzone-cta"
             >
@@ -343,7 +365,15 @@ export default function FilesView() {
           <p>Arrastra y suelta un archivo CSV, XLSX, JSON o TSV, o haz clic para elegirlo</p>
         )}
         {hasSessions && (
-          <div className="d-drop-dest">
+          <div
+            className="d-drop-dest"
+            // The dropzone root opens the file dialog on ANY click that
+            // bubbles to it. The destination lives inside the dropzone (an
+            // approved placement), so its clicks stop here: a click elsewhere
+            // in the dropzone has no `.d-drop-dest` in its path and still
+            // reaches the root.
+            onClick={(event) => event.stopPropagation()}
+          >
             <label className="d-tool-label" htmlFor="files-upload-dest">
               Subir a:
             </label>

@@ -333,8 +333,10 @@ describe("FilesView", () => {
     expect(collapseAll().disabled).toBe(true);
   });
 
-  // Case 3 -- the search filters groups by title; with one match Ocultar todo is gone.
-  it("filters groups by session title and drops Ocultar todo with a single match", () => {
+  // S8 (regression) -- the session filter is a native dropdown: `Todas` first
+  // and selected by default, then one option per session. It is not the
+  // search field the first grouped release shipped.
+  it("renders the session filter as a select with Todas first and one option per session", () => {
     useSessionsMock.mockReturnValue({
       data: [
         { id: "ses-2", title: "Beta" },
@@ -349,17 +351,95 @@ describe("FilesView", () => {
     );
     renderWithProviders(<FilesView />);
 
-    expect(screen.getByRole("button", { name: /Alpha/ })).toBeTruthy();
+    const select = screen.getByLabelText(/Ver sesión/) as HTMLSelectElement;
+    expect(select.tagName).toBe("SELECT");
+    expect(select.value).toBe("");
+    expect(Array.from(select.options).map((o) => o.textContent)).toEqual([
+      "Todas",
+      "Beta",
+      "Alpha",
+    ]);
+  });
+
+  // S8 -- choosing a session restricts the list to that group, already
+  // expanded and with no `Ocultar todo`; `Todas` restores every group with
+  // only the most recent expanded.
+  it("shows only the chosen session expanded and hides Ocultar todo", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Beta" },
+        { id: "ses-1", title: "Alpha" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [
+          groupOf("ses-2", "Beta", { updated_at: "2024-01-02T00:00:00Z" }),
+          groupOf("ses-1", "Alpha", { updated_at: "2024-01-01T00:00:00Z" }),
+        ],
+      }),
+    );
+    const { container } = renderWithProviders(<FilesView />);
+
+    const select = screen.getByLabelText(/Ver sesión/) as HTMLSelectElement;
+    expect(groupHeads(container)).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Ocultar todo" })).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(/Ver sesión/), {
-      target: { value: "Beta" },
-    });
-
-    expect(screen.queryByRole("button", { name: /Alpha/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /Beta/ })).toBeTruthy();
-    // Exactly one group left: nothing to collapse.
+    // The OLDER session is the one chosen; its group is shown, forced open.
+    fireEvent.change(select, { target: { value: "ses-1" } });
+    const chosen = groupHeads(container);
+    expect(chosen).toHaveLength(1);
+    expect(chosen[0].getAttribute("aria-label")).toContain("Alpha");
+    expect(chosen[0].getAttribute("aria-expanded")).toBe("true");
     expect(screen.queryByRole("button", { name: "Ocultar todo" })).toBeNull();
+
+    // `Todas` brings every group back, only the most recent one open.
+    fireEvent.change(select, { target: { value: "" } });
+    const restored = groupHeads(container);
+    expect(restored).toHaveLength(2);
+    expect(restored[0].getAttribute("aria-label")).toContain("Beta");
+    expect(restored[0].getAttribute("aria-expanded")).toBe("true");
+    expect(restored[1].getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // P2 (regression) -- the destination select sits inside the dropzone, whose
+  // root opens the file picker on ANY click that bubbles to it. Interacting
+  // with the destination must never open the picker; a click anywhere else in
+  // the dropzone still must.
+  it("keeps the destination select from opening the file picker", () => {
+    const clickSpy = vi
+      .spyOn(HTMLInputElement.prototype, "click")
+      .mockImplementation(() => {});
+    try {
+      useSessionsMock.mockReturnValue({
+        data: [
+          { id: "ses-2", title: "Newer" },
+          { id: "ses-1", title: "Older" },
+        ],
+        isLoading: false,
+      });
+      const { container } = renderWithProviders(<FilesView />);
+
+      const dest = screen.getByRole("combobox", { name: "Subir a" });
+      // It really lives inside the dropzone, so the click reaches the root.
+      const dropzone = container.querySelector(".d-dropzone") as HTMLElement;
+      expect(dropzone.contains(dest)).toBe(true);
+
+      fireEvent.click(dest);
+      expect(clickSpy).not.toHaveBeenCalled();
+
+      // Keyboard activation (Enter/Space) on the select must not bubble into
+      // the root handler either.
+      fireEvent.keyDown(dest, { key: "Enter", code: "Enter" });
+      expect(clickSpy).not.toHaveBeenCalled();
+
+      // A click elsewhere in the dropzone still opens the picker.
+      fireEvent.click(screen.getByText(/Arrastra y suelta/));
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      clickSpy.mockRestore();
+    }
   });
 
   // Case 4 -- a group with hasMore says "puede haber más" and paginates alone.
