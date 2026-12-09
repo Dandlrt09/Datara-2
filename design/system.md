@@ -1,7 +1,9 @@
 # Datara design system — Dark Cockpit
 
-Source of truth: the code. Every value below was harvested read-only from
-`web/src/design/tokens.ts` (visual), `web/src/design/motion.ts` (temporal),
+Source of truth: the code. Every value below was re-harvested read-only from the code on 2026-12-09 (the first
+harvest was 2026-12-07); the token tables were re-matched against the code and still agree exactly, and what
+changed in the code since then is recorded in the Files table family, Components and Motion sections. The
+harvest reads `web/src/design/tokens.ts` (visual), `web/src/design/motion.ts` (temporal),
 `web/src/design/plotlyTheme.ts` (chart chrome) and `web/src/styles/global.css`
 (the CSS custom-property mirror and the shared `.d-*` classes). The lineage is
 the Stitch project **"Datara 2"** (`projects/3486248253496782987`), design
@@ -173,8 +175,15 @@ Forbidden on tables, charts, chat content and forms.
 `motion.ts` also exposes `transition(property, { durationMs, easingValue, delayMs })`, the helper inline-styled surfaces
 use so no call site hand-writes a duration. The CSS mirror lives in `web/src/styles/global.css`: `--d-duration-*`,
 `--d-ease-*`, `--d-shift-*` and the composite `--d-transition-control`, plus the keyframes `d-fade-in`, `d-rise`,
-`d-rise-sm`, `d-scale-in`, `d-pulse` (the only loop) and `d-shimmer`. The `.d-stagger` utility delays direct children
-60ms apart, up to ten.
+`d-rise-sm`, `d-scale-in`, `d-pulse` (the only loop), `d-shimmer`, `d-row-in` (a table row arriving once, 4px from
+below, `global.css:219`) and `d-dialog-in` (a dialog settling into place: `shift-md` travel plus `scale(0.98)`,
+`global.css:231`). The `.d-stagger` utility delays direct children 60ms apart, up to ten; the Files table staggers
+its first six rows 0/60/120/180/240/300ms (`global.css:1620-1629`).
+
+The `@media (prefers-reduced-motion: reduce)` block (`web/src/styles/global.css:442-453`) is the mechanical
+guarantee of this section's reduced-motion rule: it collapses every `animation-duration` and `transition-duration`
+to `0.01ms` (not `none`, so `animationend` still fires for a flow that sequences on that event), zeroes every
+delay and iteration count, and sets `scroll-behavior: auto`.
 
 Rules of motion:
 
@@ -194,8 +203,12 @@ Rules of motion:
 - **Selects** (`.d-select` plus `.d-select-wrap` / `.d-select-wrap-inline` / `.d-select-chev`): opt-in cockpit skin for
   the privacy and sheet controls. The wrapper positions the system chevron over the native control; `.d-select` owns the
   border, hover and focus states. Without the opt-in, components render the historical bare `<select>`.
-- **Tables** (`.d-table`): sticky header in `ink-dim` uppercase 12px, mono numerals right-aligned, no zebra stripes
-  (1px `gridline` row borders only), row hover is `surface-raised`. The table header is itself the sort control.
+- **Files table** (`.d-files-table`, source `:1553-1746`): the Archivos screen's table. There is **no** generic
+  `.d-table` class in the CSS — the old **Tables** bullet named a phantom control. The real table is `table-layout:
+  fixed` with a six-column `<colgroup>`, a sticky `th` on `bg-base`, 12px uppercase 500 `+0.04em` in `ink-dim`, mono
+  tabular numerals, no zebra stripes (1px `gridline` row borders only), row hover `surface-raised`, and a one-shot
+  `d-row-in` reveal staggered 60ms per row. The whole family — wrapper, `<colgroup>`, cell helpers and the size cell
+  — is detailed under **Files table family** below.
 - **Charts** (`web/src/design/plotlyTheme.ts`): transparent paper and plot background, `gridline` grid, mono 11px tick
   labels, `ink-dim` axes in the sans stack, themed hover tooltip and modebar. The figure always wins on anything it
   declares; the theme supplies defaults only. No `colorway`: the system has no multi-series ramp and shipping one would
@@ -207,6 +220,14 @@ Rules of motion:
   user block at the bottom. Icons 20px stroke, always with labels.
 - **Chat** (`.d-chat-column`, `.d-chats`, `.d-composer`): conversation column max-width 760px centered; session bar
   260px on the left; composer row shared with the artifact tools.
+- **Composer row** (`.d-composer-row`, `.d-composer-trigger`, `global.css:656`/`:664`): the flex row (8px gap,
+  `content-max` 760px centred) shared by the chat composer and the artifact tools; the trigger is a 36px pill on
+  `surface-raised` whose `+` rotates 45° into an `x` while `aria-expanded="true"`.
+- **Shell main region** (`.d-shell-main`, `global.css:425`): flex-fills the shell beside the 240px sidebar,
+  `overflow: auto` with 24px padding — the content canvas the data screens live in.
+- **Row menu trigger** (`.d-icon-btn-row`, `global.css:581`): the always-visible variant of `.d-icon-btn` (which
+  starts at `opacity: 0` until the container hovers). It keeps the shared chrome and only deviates on visibility,
+  with a 24×24 minimum target (WCAG 2.2 SC 2.5.8), so a row's ⋮ menu stays reachable by touch and keyboard.
 - **Artifacts** (`.d-artifact-overlay`, `.d-artifact-scrim`, `.d-artifact-dialog`): full-width dialog over a flat 40%
   black scrim, radius 10px and `shadow-lg`; never glass over data.
 - **Crossing panel** (`.d-crossing*`): the quiet one-row bar, the step list with one active decision, the Venn join
@@ -214,7 +235,51 @@ Rules of motion:
 - **Content canvas**: data screens (tables) use the full width; the chat column is capped at 760px.
 - **Auth screens**: share the tokens but have no shell — one centered card on `bg-base`.
 - **Responsive (desktop-first)**: ≥1024px full 240px sidebar; 768–1023px 64px icon rail with tooltips; <768px
-  off-canvas drawer. Tables scroll horizontally inside their card.
+  off-canvas drawer. Tables scroll horizontally inside their card. Below 1440px the Files table's wrapper
+  (`.d-files-table-scroll`) switches to `overflow-x: auto` (`global.css:1557-1560`), so the 1152px table only clips
+  horizontally where it genuinely overflows; at 1440 and up the wrapper is `overflow: visible` so it cannot cut the
+  last row's menu.
+
+## Files table family
+
+The Archivos screen's table, harvested from `web/src/styles/global.css:1553-1746`. It is not a generic `.d-table`
+(that class does not exist); every rule below is the code.
+
+- **Wrapper `.d-files-table-scroll`** (`:1553-1560`): `overflow: visible`; `overflow-x: auto` only under
+  `@media (max-width: 1439px)`. Clipping the block axis would cut the last row's menu, so the base wrapper does not
+  clip and the scroll comes back only where the table actually overflows.
+- **Table `.d-files-table`** (`:1565-1569`): `width: 100%`, `border-collapse: collapse`, `table-layout: fixed`.
+- **`<colgroup>` widths** (`:1581-1586`): six decided columns summing 1152px — the room a 240px sidebar plus 24px
+  page padding leave at a 1440 viewport, so the table fits with no horizontal scroll. 210/108/96/122/159/457.
+- **Sticky `th`** (`:1588-1602`): `position: sticky; top: 0`, background `--d-bg-base`, `padding: --d-shift-md
+  --d-shift-sm`, `--d-border-subtle` bottom border, 12px / 500 / `+0.04em` uppercase in `--d-ink-dim`, `white-space:
+  nowrap`.
+- **`td`** (`:1604-1613`): `padding: 12px --d-shift-sm`, `--d-gridline` bottom border, `vertical-align: middle`, a
+  `background-color` transition on `--d-duration-fast`; the last row drops its bottom border (`:1610-1613`).
+- **Row hover** (`:1615-1617`): `--d-surface-raised` on every `td`. No zebra stripes.
+- **Row reveal** (`:1620-1629`): `d-row-in` once per row, staggered 0/60/120/180/240/300ms for the first six rows (the
+  sixth onward all sit at 300ms; there is no further stagger).
+- **`.d-files-num`** (`:1631-1634`): `--d-font-mono` with `font-variant-numeric: tabular-nums`, the numeric lanes.
+- **`.d-files-name`** (`:1714-1718`): mono 13px `--d-ink`.
+- **`.d-files-dash`** (`:1720-1722`): `--d-ink-faint`, the missing-value mark.
+- **`.d-files-format`** (`:1724-1736`): inline-flex, 6px gap, a 14px stroke svg in `--d-ink-dim` plus the format label.
+- **`.d-files-chip`** (`:1738-1746`): the small warning-family "Sin perfil" marker — 2px 6px padding, radius 4px,
+  `--d-warning` border, `--d-warning-surface` fill, `--d-warning-text`, 12px 500.
+- **`.d-sr-only`** (`:1702-1712`): the screen-reader-only helper (1px clip technique), added for the size cell.
+
+### Size cell
+
+`.d-files-size-cell` is **block flow**, not a flex container (`min-width: 0`, `global.css:1652-1654`). A `<td>` with
+`display: flex` leaves the table layout: Chromium wraps it in an anonymous table-cell that is as tall as the row,
+while the flex box keeps only its own content height, and the gap between the two has no background — a row taller
+than its content (any row with an opened Perfil/Hojas panel) showed the page background as a black band. The
+comment at `global.css:1636-1651` records it. The cell is centred by the table cell's `vertical-align: middle`
+(`global.css:1610`); `.d-files-size-limit` and `.d-files-size-bar` each carry `margin-top: 5px`
+(`global.css:1661-1668`, `:1671-1679`) instead of the flex `gap` the layout used to provide. The bar track is
+`--d-gridline`, the fill is `--d-accent` with `min-width: 2px` (`global.css:1681-1691`), and the unread-limit state
+is the hatched `repeating-linear-gradient(90deg, --d-ink-faint 0 3px, transparent 3px 9px)` with no fill
+(`global.css:1693-1703`). The number stays the primary reading; the bar is `aria-hidden` and the cell's
+screen-reader text carries the two true numbers.
 
 ## Legacy aliases
 

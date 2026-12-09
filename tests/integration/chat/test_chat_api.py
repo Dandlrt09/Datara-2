@@ -329,14 +329,15 @@ class TestChatSSE:
             f"STREAMING_ENDED must be emitted on the error path: {event_types}"
 
     def test_chat_emits_titled_on_auto_title(self, client, auth_cookie, mock_llm):
-        """Chat emits TITLED on bus when auto-title is generated for a 'New chat' session."""
+        """Chat emits TITLED on bus when auto-title is generated for a legacy
+        'New chat' session (compatibility with rows stored before the copy fix)."""
         from server.api import event_bus as _bus_module
         from server.services.events import EventBus, SessionEventType
 
         bus: EventBus = _bus_module.bus
         assert bus is not None
 
-        # Create a session with "New chat" title to trigger auto-title
+        # A stored legacy "New chat" title still counts as untitled.
         resp = client.post(
             "/api/sessions",
             json={"title": "New chat"},
@@ -383,6 +384,55 @@ class TestChatSSE:
         # TITLED should appear before STREAMING_STARTED (fires at route level)
         assert titled_idx < started_idx, \
             f"TITLED should come before STREAMING_STARTED: {ordered_names}"
+
+
+# ── Default-title copy and auto-title sentinel ────────────────────────────
+
+
+class TestAutoTitleDefaultTitle:
+    """The session default title is neutral Spanish (`Chat nuevo`), and the
+    auto-title sentinel treats both that default and the legacy English
+    `New chat` as "still untitled", so pre-existing rows keep getting named
+    by their first question."""
+
+    def _untitled_session(self, client, auth_cookie, title: str) -> str:
+        resp = client.post(
+            "/api/sessions",
+            json={"title": title},
+            headers={"Cookie": auth_cookie},
+        )
+        assert resp.status_code == 201
+        sid = resp.json()["id"]
+        upload_csv(client, auth_cookie, sid)
+        return sid
+
+    def _stored_title(self, store, sid: str) -> str:
+        user_id = asyncio.run(store.get_user_by_email("chat@example.com"))["id"]
+        return asyncio.run(store.get_chat_session(sid, user_id))["title"]
+
+    def test_auto_title_replaces_spanish_default(
+        self, client, auth_cookie, store, mock_llm
+    ):
+        sid = self._untitled_session(client, auth_cookie, "Chat nuevo")
+        resp = client.post(
+            f"/api/sessions/{sid}/chat",
+            json={"question": "analiza el dataset"},
+            headers={"Cookie": auth_cookie},
+        )
+        assert resp.status_code == 200
+        assert self._stored_title(store, sid) == "analiza el dataset"
+
+    def test_auto_title_replaces_legacy_english_default(
+        self, client, auth_cookie, store, mock_llm
+    ):
+        sid = self._untitled_session(client, auth_cookie, "New chat")
+        resp = client.post(
+            f"/api/sessions/{sid}/chat",
+            json={"question": "pregunta legacy"},
+            headers={"Cookie": auth_cookie},
+        )
+        assert resp.status_code == 200
+        assert self._stored_title(store, sid) == "pregunta legacy"
 
 
 # ── Typed error-code emission (error taxonomy, Enmienda 1) ────────────────

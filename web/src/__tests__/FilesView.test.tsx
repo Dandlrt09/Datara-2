@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent, within } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import FilesView from "../routes/FilesView";
 import { ApiError } from "../lib/api";
 
-const { useFilesMock, useFilesGlobalMock, useSessionsMock, useUploadFileMock, useDeleteFileMock, useCreateSessionMock, useFileSheetsMock, useSelectFileSheetMock, useProfileMock, useRenameFileMock, useSettingsMock } =
+const { useFilesMock, useFilesGlobalMock, useFileGroupsMock, useSessionsMock, useUploadFileMock, useDeleteFileMock, useCreateSessionMock, useFileSheetsMock, useSelectFileSheetMock, useProfileMock, useRenameFileMock, useSettingsMock } =
   vi.hoisted(() => ({
     useFilesMock: vi.fn(),
     useFilesGlobalMock: vi.fn(),
+    useFileGroupsMock: vi.fn(),
     useSessionsMock: vi.fn(),
     useUploadFileMock: vi.fn(),
     useDeleteFileMock: vi.fn(),
@@ -27,7 +28,10 @@ vi.mock("../queries/useSettings", () => ({
 }));
 
 vi.mock("../queries/useFiles", () => ({
-  useFiles: (sessionId: string | null) => useFilesMock(sessionId),
+  useFiles: (sessionId: string | null, enabled?: boolean) =>
+    useFilesMock(sessionId, enabled),
+  // The grouped view's header source (GET /api/files/groups).
+  useFileGroups: () => useFileGroupsMock(),
   useFilesGlobal: () => useFilesGlobalMock(),
   useUploadFile: () => useUploadFileMock(),
   useDeleteFile: () => useDeleteFileMock(),
@@ -72,9 +76,40 @@ function listResult(overrides: Record<string, unknown> = {}) {
   };
 }
 
-/** Switch the visible list to the cross-session view. */
-function selectAllView() {
-  fireEvent.click(screen.getByRole("radio", { name: "Todas las sesiones" }));
+/** Shape returned by `useFileGroups` (the grouped header source). */
+function groupsResult(overrides: Record<string, unknown> = {}) {
+  return {
+    data: [],
+    isPending: false,
+    isFetching: false,
+    fetchStatus: "idle" as const,
+    isSuccess: true,
+    error: null,
+    refetch: vi.fn(),
+    ...overrides,
+  };
+}
+
+/** One group header matching the backend `FileGroup` shape. */
+function groupOf(
+  session_id: string,
+  session_title: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    session_id,
+    session_title,
+    updated_at: "2024-01-01T00:00:00Z",
+    file_count: 1,
+    ...overrides,
+  };
+}
+
+/** The rendered group header buttons, in DOM order. */
+function groupHeads(container: HTMLElement): HTMLButtonElement[] {
+  return Array.from(
+    container.querySelectorAll(".d-files-group-head"),
+  ) as HTMLButtonElement[];
 }
 
 /** Opens the row's ⋮ menu, addressed by the file it belongs to. */
@@ -89,8 +124,7 @@ function menuItem(name: string): HTMLButtonElement {
   return screen.getByRole("menuitem", { name }) as HTMLButtonElement;
 }
 
-// The per-session endpoint returns `FileResponse` (no session metadata); the
-// session view fills the Session column from the selected session.
+// The per-session endpoint returns `FileResponse` (no session metadata).
 const sessionFile = {
   id: 42,
   filename: "sales.csv",
@@ -101,23 +135,19 @@ const sessionFile = {
   has_profile: true,
 };
 
-// The global endpoint returns `FileListItem` (carries the session metadata).
-const globalFile = {
-  ...sessionFile,
-  chat_session_id: "ses-1",
-  session_title: "Session 1",
-};
-
 describe("FilesView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Default: one session, loading false
+    // Default: one session with one group.
     useSessionsMock.mockReturnValue({
       data: [{ id: "ses-1", title: "Session 1" }],
       isLoading: false,
     });
-    // Default: both list sources resolved and empty; the view defaults to the
-    // session source, so most tests override `useFilesMock`.
+    // Default: one group, most recent, expanded by default.
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({ data: [groupOf("ses-1", "Session 1")] }),
+    );
+    // Default: the per-group list resolved and empty.
     useFilesMock.mockReturnValue(listResult());
     useFilesGlobalMock.mockReturnValue(listResult());
     // Default: the limit was not read, so the bar draws its unknown state.
@@ -162,36 +192,311 @@ describe("FilesView", () => {
     expect(screen.getByText("Archivos")).toBeTruthy();
   });
 
-  it("defaults to 'Solo esta sesión' and queries the selected session", () => {
-    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
-    renderWithProviders(<FilesView />);
+  // Case 1 -- groups ordered by recent activity, only the most recent expanded,
+  // and the header toggles aria-expanded on click.
+  it("renders groups by recent activity with only the most recent expanded", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Beta" },
+        { id: "ses-1", title: "Alpha" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [
+          groupOf("ses-2", "Beta", { updated_at: "2024-01-02T00:00:00Z" }),
+          groupOf("ses-1", "Alpha", { updated_at: "2024-01-01T00:00:00Z" }),
+        ],
+      }),
+    );
+    const { container } = renderWithProviders(<FilesView />);
 
-    const sessionRadio = screen.getByRole("radio", {
-      name: "Solo esta sesión",
-    }) as HTMLInputElement;
-    expect(sessionRadio.checked).toBe(true);
-    expect(useFilesMock).toHaveBeenCalledWith("ses-1");
-    expect(screen.getByText("sales.csv")).toBeTruthy();
+    const heads = groupHeads(container);
+    expect(heads).toHaveLength(2);
+    expect(heads[0].getAttribute("aria-label")).toContain("Beta");
+    expect(heads[1].getAttribute("aria-label")).toContain("Alpha");
+    // Only the most recent group starts expanded.
+    expect(heads[0].getAttribute("aria-expanded")).toBe("true");
+    expect(heads[1].getAttribute("aria-expanded")).toBe("false");
+
+    // The header is a real button that flips its state.
+    fireEvent.click(heads[1]);
+    expect(heads[1].getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(heads[1]);
+    expect(heads[1].getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("shows 'No hay archivos en esta sesión.' when the selected session has none", () => {
+  // S10 -- only the EXPANDED group opts its files hook in; a collapsed group
+  // renders with the gate off, so mounting does not fan out one request per
+  // session. The default-expanded (most recent) group is the only one on.
+  it("gates the per-session files hook on each group's expanded state", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Beta" },
+        { id: "ses-1", title: "Alpha" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [
+          groupOf("ses-2", "Beta", { updated_at: "2024-01-02T00:00:00Z" }),
+          groupOf("ses-1", "Alpha", { updated_at: "2024-01-01T00:00:00Z" }),
+        ],
+      }),
+    );
     renderWithProviders(<FilesView />);
-    expect(screen.getByText("No hay archivos en esta sesión.")).toBeTruthy();
+
+    const lastCallFor = (id: string) => {
+      const calls = useFilesMock.mock.calls.filter(([sid]) => sid === id);
+      return calls[calls.length - 1];
+    };
+    // Most recent (Beta) is expanded by default; Alpha stays collapsed.
+    expect(lastCallFor("ses-2")?.[1]).toBe(true);
+    expect(lastCallFor("ses-1")?.[1]).toBe(false);
+
+    // Expanding Alpha opts its hook in.
+    fireEvent.click(screen.getByRole("button", { name: /Alpha/ }));
+    expect(lastCallFor("ses-1")?.[1]).toBe(true);
+  });
+
+  // S10 -- the header is honest without loading anything (the exact
+  // file_count from the groups endpoint) and the expanded body carries its own
+  // loading state instead of the whole screen's.
+  it("keeps the exact file_count in the header while the group loads its own files", () => {
+    useSessionsMock.mockReturnValue({
+      data: [{ id: "ses-1", title: "Session 1" }],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [groupOf("ses-1", "Session 1", { file_count: 12 })],
+      }),
+    );
+    useFilesMock.mockReturnValue(
+      listResult({
+        data: undefined,
+        isLoading: true,
+        isPending: true,
+        isSuccess: false,
+      }),
+    );
+    renderWithProviders(<FilesView />);
+
+    const head = screen.getByRole("button", { name: /Session 1/ });
+    expect(head.getAttribute("aria-label")).toBe("Session 1, 12 archivos");
+    expect(head.textContent).toContain("12 archivos");
+    // The count is exact, so nothing invented is appended while loading.
+    expect(screen.queryByText("· puede haber más")).toBeNull();
+    // The expanded body shows its own loading state.
+    expect(
+      screen.getByText("Cargando los archivos de la sesión…"),
+    ).toBeTruthy();
+  });
+
+  // Case 2 -- Ocultar todo is enabled only with an expanded group and closes everything.
+  it("enables Ocultar todo only with an expanded group and collapses everything", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Beta" },
+        { id: "ses-1", title: "Alpha" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [groupOf("ses-2", "Beta"), groupOf("ses-1", "Alpha")],
+      }),
+    );
+    const { container } = renderWithProviders(<FilesView />);
+    const heads = groupHeads(container);
+
+    const collapseAll = () =>
+      screen.getByRole("button", { name: "Ocultar todo" }) as HTMLButtonElement;
+
+    // The most recent group is expanded by default.
+    expect(collapseAll().disabled).toBe(false);
+
+    // Collapsing the only expanded group disables the control.
+    fireEvent.click(heads[0]);
+    expect(collapseAll().disabled).toBe(true);
+
+    // Expanding any group enables it again.
+    fireEvent.click(heads[1]);
+    expect(collapseAll().disabled).toBe(false);
+
+    // It closes every group.
+    fireEvent.click(collapseAll());
+    expect(heads[0].getAttribute("aria-expanded")).toBe("false");
+    expect(heads[1].getAttribute("aria-expanded")).toBe("false");
+    expect(collapseAll().disabled).toBe(true);
+  });
+
+  // Case 3 -- the search filters groups by title; with one match Ocultar todo is gone.
+  it("filters groups by session title and drops Ocultar todo with a single match", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Beta" },
+        { id: "ses-1", title: "Alpha" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [groupOf("ses-2", "Beta"), groupOf("ses-1", "Alpha")],
+      }),
+    );
+    renderWithProviders(<FilesView />);
+
+    expect(screen.getByRole("button", { name: /Alpha/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ocultar todo" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Ver sesión/), {
+      target: { value: "Beta" },
+    });
+
+    expect(screen.queryByRole("button", { name: /Alpha/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Beta/ })).toBeTruthy();
+    // Exactly one group left: nothing to collapse.
+    expect(screen.queryByRole("button", { name: "Ocultar todo" })).toBeNull();
+  });
+
+  // Case 4 -- a group with hasMore says "puede haber más" and paginates alone.
+  it("shows puede haber más per group and paginates only that group", () => {
+    const loadMoreAlpha = vi.fn();
+    const loadMoreBeta = vi.fn();
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-1", title: "Alpha" },
+        { id: "ses-2", title: "Beta" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [
+          groupOf("ses-1", "Alpha", { file_count: 1 }),
+          groupOf("ses-2", "Beta", { file_count: 1 }),
+        ],
+      }),
+    );
+    useFilesMock.mockImplementation((id: string | null) =>
+      id === "ses-2"
+        ? listResult({
+            data: [{ ...sessionFile, id: 2, filename: "b1.csv" }],
+            hasMore: true,
+            loadMore: loadMoreBeta,
+          })
+        : listResult({
+            data: [{ ...sessionFile, id: 1, filename: "a1.csv" }],
+            hasMore: true,
+            loadMore: loadMoreAlpha,
+          }),
+    );
+    renderWithProviders(<FilesView />);
+
+    // Only the expanded group advertises more: a collapsed group is quiet.
+    expect(screen.getAllByText("· puede haber más")).toHaveLength(1);
+
+    // Expand Beta so both groups expose a Cargar más button and their note.
+    fireEvent.click(screen.getByRole("button", { name: /Beta/ }));
+    expect(screen.getAllByText("· puede haber más")).toHaveLength(2);
+
+    const alphaRegion = document.getElementById("files-group-ses-1");
+    expect(alphaRegion).toBeTruthy();
+    fireEvent.click(
+      within(alphaRegion as HTMLElement).getByRole("button", {
+        name: "Cargar más",
+      }),
+    );
+
+    expect(loadMoreAlpha).toHaveBeenCalledTimes(1);
+    expect(loadMoreBeta).not.toHaveBeenCalled();
+  });
+
+  // Case 5 -- the upload destination lives in the dropzone and defaults to the
+  // most recent session.
+  it("puts Subir a inside the dropzone and defaults to the most recent session", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Newer" },
+        { id: "ses-1", title: "Older" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({ data: [groupOf("ses-2", "Newer")] }),
+    );
+    const { container } = renderWithProviders(<FilesView />);
+
+    const select = screen.getByRole("combobox", {
+      name: "Subir a",
+    }) as HTMLSelectElement;
+    expect(select.value).toBe("ses-2");
+    const dropzone = container.querySelector(".d-dropzone") as HTMLElement;
+    expect(dropzone.contains(select)).toBe(true);
+  });
+
+  // Case 6a -- zero sessions: no tool row, no Subir a, no table, CTA only.
+  it("renders the zero-session empty state without the tool row", () => {
+    useSessionsMock.mockReturnValue({ data: [], isLoading: false });
+    useFileGroupsMock.mockReturnValue(groupsResult({ data: [] }));
+    renderWithProviders(<FilesView />);
+
+    expect(screen.getByRole("button", { name: "Crear un chat" })).toBeTruthy();
+    expect(screen.getByText("Crea un chat para subir archivos")).toBeTruthy();
+    // The old top bar (radios) is gone entirely, not just renamed.
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByLabelText(/Ver sesión/)).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Subir a" })).toBeNull();
+    expect(screen.queryByLabelText(/Subir a la sesión/)).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cargar más" })).toBeNull();
     expect(screen.queryByText("Todavía no hay archivos.")).toBeNull();
   });
 
-  it("shows the empty state in 'Todas las sesiones'", () => {
+  // Case 6b -- one session, zero files: the tool row and dropzone return, the
+  // list shows the existing empty copy.
+  it("renders the single-session zero-files empty state with the tool row", () => {
+    useSessionsMock.mockReturnValue({
+      data: [{ id: "ses-1", title: "Session 1" }],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(groupsResult({ data: [] }));
     renderWithProviders(<FilesView />);
-    selectAllView();
+
+    expect(screen.getByLabelText(/Ver sesión/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ocultar todo" })).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Subir a" })).toBeTruthy();
     expect(screen.getByText("Todavía no hay archivos.")).toBeTruthy();
-    expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
+    expect(screen.getByText("Sube un archivo para empezar a analizarlo.")).toBeTruthy();
   });
 
-  it("shows the offline notice instead of the empty state when the list is paused (T10)", () => {
-    // The live-validation defect: a paused (offline) query is pending, not
-    // fetching and not failed, so the old gate fell through to the empty copy.
-    useFilesMock.mockReturnValue(
-      listResult({
+  it("changing the upload destination selects another session", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-2", title: "Newer" },
+        { id: "ses-1", title: "Older" },
+      ],
+      isLoading: false,
+    });
+    renderWithProviders(<FilesView />);
+
+    const select = screen.getByRole("combobox", {
+      name: "Subir a",
+    }) as HTMLSelectElement;
+    expect(select.value).toBe("ses-2");
+
+    fireEvent.change(select, { target: { value: "ses-1" } });
+    expect(select.value).toBe("ses-1");
+  });
+
+  it("shows the offline notice instead of the empty state when the groups read is paused (T10)", () => {
+    // A paused (offline) query is pending, not fetching and not failed, so the
+    // empty gate must not fall through to the empty copy.
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
         data: undefined,
         isPending: true,
         isFetching: false,
@@ -202,105 +507,49 @@ describe("FilesView", () => {
 
     expect(screen.getByText("Sin conexión")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
-    expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
     expect(screen.queryByText("Todavía no hay archivos.")).toBeNull();
-  });
-
-  it("renders the session picker", () => {
-    renderWithProviders(<FilesView />);
-    expect(screen.getByText("Session 1")).toBeTruthy();
-  });
-
-  it("switching the session selector reacts without a reload", () => {
-    useSessionsMock.mockReturnValue({
-      data: [
-        { id: "ses-1", title: "Session 1" },
-        { id: "ses-2", title: "Session 2" },
-      ],
-      isLoading: false,
-    });
-    useFilesMock.mockImplementation((id: string | null) =>
-      id === "ses-2"
-        ? listResult({
-            data: [{ ...sessionFile, id: 99, filename: "second.csv" }],
-          })
-        : listResult({ data: [sessionFile] }),
-    );
-
-    renderWithProviders(<FilesView />);
-    expect(screen.getByText("sales.csv")).toBeTruthy();
-
-    // Named query: each row now also renders a privacy combobox.
-    fireEvent.change(
-      screen.getByRole("combobox", { name: "Subir a la sesión" }),
-      { target: { value: "ses-2" } },
-    );
-
-    expect(screen.getByText("second.csv")).toBeTruthy();
-    expect(screen.queryByText("sales.csv")).toBeNull();
-    expect(useFilesMock).toHaveBeenLastCalledWith("ses-2");
-  });
-
-  it("fills the Session column with the selected session's title in session view", () => {
-    useSessionsMock.mockReturnValue({
-      data: [{ id: "ses-1", title: "Alpha" }],
-      isLoading: false,
-    });
-    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
-    renderWithProviders(<FilesView />);
-
-    // Role-scoped to the table cell, so the picker option does not collide.
-    expect(screen.getByRole("cell", { name: "Alpha" })).toBeTruthy();
   });
 
   it("renders no list empty state when there are no sessions", () => {
     useSessionsMock.mockReturnValue({ data: [], isLoading: false });
+    useFileGroupsMock.mockReturnValue(groupsResult({ data: [] }));
     renderWithProviders(<FilesView />);
 
-    expect(screen.queryByText("No hay archivos en esta sesión.")).toBeNull();
     expect(screen.queryByText("Todavía no hay archivos.")).toBeNull();
   });
 
-  it("'Todas las sesiones' renders the global rows", () => {
-    useFilesGlobalMock.mockReturnValue(listResult({ data: [globalFile] }));
-    renderWithProviders(<FilesView />);
-    selectAllView();
-
-    expect(screen.getByText("sales.csv")).toBeTruthy();
-  });
-
-  it("shows the active view's error and retries that view", () => {
+  it("shows the groups error and retries the read", () => {
     const refetch = vi.fn();
-    useFilesMock.mockReturnValue(
-      listResult({
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
         // A failed FIRST read: nothing ever resolved, so there is no data.
         data: undefined,
-        error: new Error("Session files failed"),
+        error: new Error("Groups failed"),
         refetch,
       }),
     );
     renderWithProviders(<FilesView />);
 
-    expect(screen.getByText("Session files failed")).toBeTruthy();
+    expect(screen.getByText("Groups failed")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the cached rows with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
+  it("keeps the cached group headers with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
     const refetch = vi.fn();
-    useFilesMock.mockReturnValue(
-      listResult({
-        data: [sessionFile],
-        error: new Error("Session files failed"),
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
+        data: [groupOf("ses-1", "Session 1")],
+        error: new Error("Groups failed"),
         refetch,
       }),
     );
     renderWithProviders(<FilesView />);
 
-    // Cached rows stay on screen; only a failed FIRST read is an error card.
+    // Cached headers stay on screen; only a failed FIRST read is an error card.
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
-    expect(screen.getByText("sales.csv")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Session 1/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
@@ -309,24 +558,19 @@ describe("FilesView", () => {
   it("marks a cached EMPTY result as not up to date instead of a failed read (T7)", () => {
     // D11 names this case: the screen already resolved EMPTY, so the failed
     // revalidation must not read as "the read failed".
-    useFilesMock.mockReturnValue(
-      listResult({
-        data: [],
-        error: new Error("Session files failed"),
-      }),
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({ data: [], error: new Error("Groups failed") }),
     );
     renderWithProviders(<FilesView />);
 
-    expect(screen.getByText("No hay archivos en esta sesión.")).toBeTruthy();
+    expect(screen.getByText("Todavía no hay archivos.")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
-    expect(screen.queryByText("Session files failed")).toBeNull();
+    expect(screen.queryByText("Groups failed")).toBeNull();
   });
 
-  it("does not crash while the cross-session list is still loading", () => {
-    // The global list has no data yet: the table gate reads its length, so an
-    // undefined payload used to throw and blank the screen.
-    useFilesGlobalMock.mockReturnValue(
-      listResult({
+  it("does not crash while the groups list is still loading", () => {
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
         data: undefined,
         isLoading: true,
         isPending: true,
@@ -335,22 +579,18 @@ describe("FilesView", () => {
       }),
     );
     renderWithProviders(<FilesView />);
-    selectAllView();
 
-    expect(screen.getByRole("status").textContent).toBe(
-      "Cargando archivos…",
-    );
+    expect(screen.getByRole("status").textContent).toBe("Cargando archivos…");
   });
 
-  it("shows the global error and retry in 'Todas las sesiones' (R-ErrorUI-1)", () => {
-    useFilesGlobalMock.mockReturnValue(
-      listResult({
+  it("shows the groups error and retry (R-ErrorUI-1)", () => {
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
         data: undefined,
         error: new Error("Failed to load files"),
       }),
     );
     renderWithProviders(<FilesView />);
-    selectAllView();
 
     expect(screen.getByText("Failed to load files")).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
@@ -395,10 +635,10 @@ describe("FilesView", () => {
   });
 
   it("__all__ regression: all endpoints reject → error + retry visible (R-TestWall-2)", () => {
-    // Both global files and sessions fail; the global error surfaces in the
-    // cross-session view (the session picker has no error surface).
-    useFilesGlobalMock.mockReturnValue(
-      listResult({
+    // Both the groups list and sessions fail; the groups error surfaces (the
+    // sessions read has no error surface here).
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
         data: undefined,
         error: new Error("Failed to load files"),
       }),
@@ -410,7 +650,7 @@ describe("FilesView", () => {
       refetch: vi.fn(),
     });
     renderWithProviders(<FilesView />);
-    selectAllView();
+
     // Must render error, never blank
     expect(screen.getByText("Failed to load files")).toBeTruthy(); // from ErrorCard message
     expect(screen.getByRole("alert")).toBeTruthy();
@@ -644,7 +884,7 @@ describe("FilesView", () => {
     expect(accept).toContain(".tsv");
   });
 
-  it("shows 'Cargar más' for the active session view and calls its loadMore", () => {
+  it("shows Cargar más inside an expanded group and calls that group's loadMore", () => {
     const loadMore = vi.fn();
     useFilesMock.mockReturnValue(
       listResult({ data: [sessionFile], hasMore: true, loadMore }),
@@ -657,19 +897,7 @@ describe("FilesView", () => {
     expect(loadMore).toHaveBeenCalledTimes(1);
   });
 
-  it("'Todas las sesiones' paginates the global list", () => {
-    const loadMore = vi.fn();
-    useFilesGlobalMock.mockReturnValue(
-      listResult({ data: [globalFile], hasMore: true, loadMore }),
-    );
-
-    renderWithProviders(<FilesView />);
-    selectAllView();
-    fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
-    expect(loadMore).toHaveBeenCalledTimes(1);
-  });
-
-  it("hides 'Cargar más' when the active view has no more pages", () => {
+  it("hides Cargar más when the group has no more pages", () => {
     useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
 
     renderWithProviders(<FilesView />);
@@ -881,18 +1109,39 @@ describe("FilesView", () => {
     expect(menuItem("Renombrar").disabled).toBe(false);
   });
 
-  it("opens the last row's menu upward and the others downward", () => {
-    useFilesMock.mockReturnValue(
-      listResult({
+  it("opens each group's last row menu upward and the others downward", () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-1", title: "Alpha" },
+        { id: "ses-2", title: "Beta" },
+      ],
+      isLoading: false,
+    });
+    useFileGroupsMock.mockReturnValue(
+      groupsResult({
         data: [
-          { ...sessionFile, id: 1, filename: "first.csv" },
-          { ...sessionFile, id: 2, filename: "second.csv" },
-          { ...sessionFile, id: 3, filename: "last.csv" },
+          groupOf("ses-1", "Alpha"),
+          groupOf("ses-2", "Beta"),
         ],
       }),
     );
+    useFilesMock.mockImplementation((id: string | null) =>
+      id === "ses-1"
+        ? listResult({
+            data: [
+              { ...sessionFile, id: 1, filename: "first.csv" },
+              { ...sessionFile, id: 2, filename: "second.csv" },
+            ],
+          })
+        : listResult({
+            data: [{ ...sessionFile, id: 3, filename: "only.csv" }],
+          }),
+    );
 
     renderWithProviders(<FilesView />);
+
+    // Alpha is expanded by default; expand Beta too so both lists render.
+    fireEvent.click(screen.getByRole("button", { name: /Beta/ }));
 
     openRowMenu("first.csv");
     expect(screen.getByRole("menu").className).toContain("d-menu-down");
@@ -900,13 +1149,13 @@ describe("FilesView", () => {
     openRowMenu("first.csv");
     expect(screen.queryByRole("menu")).toBeNull();
 
+    // The last row of the FIRST group (not the last row of the page) flips up.
     openRowMenu("second.csv");
-    expect(screen.getByRole("menu").className).toContain("d-menu-down");
+    expect(screen.getByRole("menu").className).toContain("d-menu-up");
     openRowMenu("second.csv");
 
-    // The last rendered row flips upward so the table's scroll container does
-    // not clip it; the flag is derived from the rendered list length.
-    openRowMenu("last.csv");
+    // The single-row group's only row is also its last row.
+    openRowMenu("only.csv");
     expect(screen.getByRole("menu").className).toContain("d-menu-up");
   });
 

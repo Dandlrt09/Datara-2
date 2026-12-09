@@ -2,8 +2,8 @@ import { useCallback, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { useSessions, useCreateSession } from "../queries/useSessions";
 import { useSettings } from "../queries/useSettings";
-import { useFiles, useFilesGlobal, useUploadFile, useDeleteFile, useProfile, useFileSheets, useRenameFile } from "../queries/useFiles";
-import type { UploadedFile } from "../queries/useFiles";
+import { useFiles, useFileGroups, useUploadFile, useDeleteFile, useProfile, useFileSheets, useRenameFile } from "../queries/useFiles";
+import type { FileGroup, UploadedFile } from "../queries/useFiles";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
 // F7 (S3/T10): the shared state pieces for this screen.
 import { queryUiState } from "../lib/queryState";
@@ -30,18 +30,6 @@ function formatLimitBytes(bytes: number, numberFormat: "es" | "intl"): string {
   const mb = bytes / (1024 * 1024);
   return formatNumber(mb, numberFormat, Number.isInteger(mb) ? 0 : 1) + " MB";
 }
-
-/** Row shape rendered by the table. `FileListItem` already satisfies it; the
- * per-session endpoint returns `FileResponse` (no `session_title` and no
- * `chat_session_id`), so the session view fills both from the selected
- * session. `chat_session_id` scopes the per-row privacy selector. */
-type FileRowModel = UploadedFile & {
-  session_title: string | null;
-  chat_session_id?: string | null;
-};
-
-/** The two mutually exclusive list sources. */
-type FilesViewFilter = "session" | "all";
 
 /**
  * Extract a human-readable message from an ApiError-shaped failure.
@@ -124,12 +112,32 @@ function DropzoneIcon() {
   );
 }
 
+/** Disclosure chevron for a group header; rotates -90° when collapsed (CSS). */
+function GroupChevron() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
 export default function FilesView() {
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  // Default to the selected session: the user complaint is that the list
-  // ignored the session picker. "Todas las sesiones" restores the cross-
-  // session management the page already offered.
-  const [viewFilter, setViewFilter] = useState<FilesViewFilter>("session");
+  // Upload destination (the `Subir a:` select inside the dropzone). Defaults to
+  // the most recent session; null until the user picks another one.
+  const [selectedUploadSessionId, setSelectedUploadSessionId] = useState<string | null>(null);
+  // Which groups are open. `null` means "not touched yet": the most recent
+  // group is expanded by default and the rest stay collapsed.
+  const [expandedState, setExpandedState] = useState<Set<string> | null>(null);
+  // Text search over the visible group titles; empty means "Todas".
+  const [search, setSearch] = useState("");
   // Set right after a multi-sheet upload so the picker can be shown before
   // the user leaves the page; cleared once a sheet is chosen.
   const [uploadedSheets, setUploadedSheets] = useState<{
@@ -142,7 +150,7 @@ export default function FilesView() {
   const [fileToDelete, setFileToDelete] = useState<{ id: number; filename: string } | null>(null);
 
   const sessions = useSessions();
-  const globalFiles = useFilesGlobal();
+  const groupsQuery = useFileGroups();
   const uploadFileMut = useUploadFile();
   const deleteFileMut = useDeleteFile();
   const createSession = useCreateSession();
@@ -155,64 +163,65 @@ export default function FilesView() {
     createSession.mutate(undefined, {
       onSuccess: (newSession) => {
         // The session list will refresh via cache invalidation
-        // Select the new session by default
-        setSelectedSessionId(newSession.id);
+        setSelectedUploadSessionId(newSession.id);
       },
     });
   }, [createSession]);
 
-  // Default to most recent session once sessions load
   const sessionList = sessions.data ?? [];
-  const effectiveSessionId = selectedSessionId ?? sessionList[0]?.id ?? null;
-
   const hasSessions = sessionList.length > 0;
 
-  // Both sources are queried unconditionally so "Todas las sesiones" renders
-  // instantly from cache and the AppShell wizard trigger (which shares the
-  // global query) is untouched. The session hook disables itself when there is
-  // no session to scope to.
-  const sessionFiles = useFiles(effectiveSessionId);
+  // The upload destination defaults to the most recent session (`useSessions`
+  // is ordered `updated_at DESC`), independent of what the filter is showing.
+  const uploadSessionId = selectedUploadSessionId ?? sessionList[0]?.id ?? null;
 
-  // D6: one active list drives error, loading, pagination and the empty state.
-  const activeList = viewFilter === "session" ? sessionFiles : globalFiles;
+  const groups = groupsQuery.data ?? [];
+  const normalizedSearch = search.trim().toLowerCase();
+  const visibleGroups = normalizedSearch
+    ? groups.filter((g) =>
+        g.session_title.toLowerCase().includes(normalizedSearch),
+      )
+    : groups;
 
-  const selectedSessionTitle =
-    sessionList.find((s) => s.id === effectiveSessionId)?.title ?? null;
-
-  // D5: the session endpoint omits `session_title`; fill it from the selected
-  // session so the Session column stays populated in both views.
-  // The cross-session list has no data until its first page resolves (and none
-  // while it loads or fails), and `rows.length` is read below: keep it an array
-  // so a view switch before the first page cannot throw.
-  const rows: FileRowModel[] =
-    viewFilter === "session"
-      ? (sessionFiles.data ?? []).map((f) => ({
-          ...f,
-          chat_session_id: effectiveSessionId,
-          session_title: selectedSessionTitle,
-        }))
-      : (globalFiles.data ?? []);
-
-  // F7 (T10): resolve the active list's real observer state, so a paused
+  // F7 (T10): resolve the group read's real observer state, so a paused
   // (offline) query is never mistaken for an empty list. T7 (D2): `hasData`
-  // gates the "stale" state, and the cached RESULT is what counts -- an empty
-  // result that already resolved is still data on screen (D11 says "even an
-  // empty result"), so it keeps the empty state with the marker instead of
-  // reading as a failed read.
-  const activeState = queryUiState({
-    isPending: activeList.isPending,
-    isError: !!activeList.error,
-    isFetching: activeList.isFetching,
-    fetchStatus: activeList.fetchStatus,
-    hasData: activeList.data !== undefined,
+  // gates the "stale" state, and the cached RESULT is what counts.
+  const groupsState = queryUiState({
+    isPending: groupsQuery.isPending,
+    isError: !!groupsQuery.error,
+    isFetching: groupsQuery.isFetching,
+    fetchStatus: groupsQuery.fetchStatus,
+    hasData: groupsQuery.data !== undefined,
   });
-  // T7 (D2): a failed revalidation keeps the cached rows on screen with the
-  // "sin actualizar" marker; only a failed FIRST read is an error card.
-  const showsData = activeState === "ready" || activeState === "stale";
+  const showsGroups = groupsState === "ready" || groupsState === "stale";
+
+  // The most recent group starts expanded; every other group starts collapsed.
+  const defaultExpanded = new Set(
+    groups.length > 0 ? [groups[0].session_id] : [],
+  );
+  const expanded = expandedState ?? defaultExpanded;
+
+  const toggleGroup = (sessionId: string) => {
+    setExpandedState((prev) => {
+      const next = new Set(prev ?? expanded);
+      if (next.has(sessionId)) next.delete(sessionId);
+      else next.add(sessionId);
+      return next;
+    });
+  };
+
+  const collapseAll = () => setExpandedState(new Set());
+
+  const anyVisibleExpanded = visibleGroups.some((g) =>
+    expanded.has(g.session_id),
+  );
+  // `Ocultar todo` exists only when there is more than one group on screen: a
+  // single group has nothing to collapse.
+  const showCollapseAll = visibleGroups.length > 1;
 
   const onDrop = useCallback(
     async (accepted: File[]) => {
-      if (!accepted.length || !effectiveSessionId) return;
+      if (!accepted.length || !uploadSessionId) return;
       if (uploadFileMut.isPending) return; // one upload at a time
       const file = accepted[0];
       if (!file) return;
@@ -221,7 +230,7 @@ export default function FilesView() {
       setUploadedSheets(null);
       try {
         const result = await uploadFileMut.mutateAsync({
-          sessionId: effectiveSessionId,
+          sessionId: uploadSessionId,
           file,
           signal: controller.signal,
         });
@@ -236,7 +245,7 @@ export default function FilesView() {
         // The upload error banner below renders the failure.
       }
     },
-    [effectiveSessionId, uploadFileMut]
+    [uploadSessionId, uploadFileMut]
   );
 
   const handleCancelUpload = useCallback(() => {
@@ -275,56 +284,39 @@ export default function FilesView() {
     <div className="d-files">
       <h1 className="d-page-title">Archivos</h1>
 
-      {/* Toolbar: the session picker and the view filter. */}
-      <div className="d-toolbar">
-        <div className="d-field">
-          <label htmlFor="files-session">Subir a la sesión:</label>
-          <SelectFrame>
-            <select
-              id="files-session"
-              className="d-select"
-              aria-label="Subir a la sesión"
-              value={effectiveSessionId ?? ""}
-              onChange={(e) => setSelectedSessionId(e.target.value || null)}
-              disabled={!hasSessions}
+      {/* Single tool row: a title search (`Todas` when empty) and the
+          collapse-all control. The old radios and the destination select are
+          gone; the destination moved into the dropzone below. With no sessions
+          there is nothing to filter or collapse, so the row is not rendered. */}
+      {hasSessions && (
+        <div className="d-tool-row">
+          <label className="d-tool-label" htmlFor="files-session-search">
+            Ver sesión:
+          </label>
+          <input
+            id="files-session-search"
+            className="d-input d-files-search"
+            type="search"
+            value={search}
+            placeholder="Todas"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {showCollapseAll && (
+            <button
+              type="button"
+              className="d-btn d-btn-secondary d-tool-hide"
+              onClick={collapseAll}
+              disabled={!anyVisibleExpanded}
             >
-              {!hasSessions && <option value="">No hay sesiones disponibles</option>}
-              {sessionList.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title}
-                </option>
-              ))}
-            </select>
-          </SelectFrame>
+              Ocultar todo
+            </button>
+          )}
         </div>
+      )}
 
-        {/* View filter: explicit and visible, so the two list modes are obvious. */}
-        <fieldset className="d-radios">
-          <legend>Ver archivos:</legend>
-          <label className="d-radio">
-            <input
-              type="radio"
-              name="files-view"
-              value="session"
-              checked={viewFilter === "session"}
-              onChange={() => setViewFilter("session")}
-            />
-            Solo esta sesión
-          </label>
-          <label className="d-radio">
-            <input
-              type="radio"
-              name="files-view"
-              value="all"
-              checked={viewFilter === "all"}
-              onChange={() => setViewFilter("all")}
-            />
-            Todas las sesiones
-          </label>
-        </fieldset>
-      </div>
-
-      {/* Upload zone */}
+      {/* Upload zone, with the destination inline (`Subir a:`). */}
       <div {...getRootProps()} className={dropzoneClass}>
         <input {...getInputProps()} disabled={!hasSessions} />
         <DropzoneIcon />
@@ -349,6 +341,28 @@ export default function FilesView() {
           <p>Suelta el archivo aquí…</p>
         ) : (
           <p>Arrastra y suelta un archivo CSV, XLSX, JSON o TSV, o haz clic para elegirlo</p>
+        )}
+        {hasSessions && (
+          <div className="d-drop-dest">
+            <label className="d-tool-label" htmlFor="files-upload-dest">
+              Subir a:
+            </label>
+            <SelectFrame>
+              <select
+                id="files-upload-dest"
+                className="d-select"
+                aria-label="Subir a"
+                value={uploadSessionId ?? ""}
+                onChange={(e) => setSelectedUploadSessionId(e.target.value || null)}
+              >
+                {sessionList.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            </SelectFrame>
+          </div>
         )}
       </div>
 
@@ -389,53 +403,45 @@ export default function FilesView() {
         />
       )}
 
-      {/* T7 (D2): the cached rows stay on screen with the marker while the
-          failed revalidation is retried. */}
-      {activeState === "stale" && (
-        <StaleDataNotice onRetry={() => activeList.refetch()} />
+      {/* T7 (D2): the cached group headers stay on screen with the marker
+          while the failed revalidation is retried. */}
+      {groupsState === "stale" && (
+        <StaleDataNotice onRetry={() => groupsQuery.refetch()} />
       )}
 
-      {/* Active view file list (session or all) */}
       <QueryError
-        error={activeState === "error" ? activeList.error : null}
-        onRetry={() => activeList.refetch()}
+        error={groupsState === "error" ? groupsQuery.error : null}
+        onRetry={() => groupsQuery.refetch()}
       >
         {/* F7 (S3/T10): loading, offline and empty states on the shared pieces;
             the empty state must only render once the query resolved. */}
-        {activeState === "paused" && (
+        {groupsState === "paused" && (
           <ErrorCard
             variant="warning"
             title="Sin conexión"
             message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
             actionLabel="Reintentar"
-            onRetry={() => activeList.refetch()}
+            onRetry={() => groupsQuery.refetch()}
           />
         )}
-        {activeState === "loading" && <Loading label="Cargando archivos…" />}
-        {showsData && rows.length === 0 && (
-          viewFilter === "session"
-            ? effectiveSessionId !== null && (
-                <EmptyState
-                  title="No hay archivos en esta sesión."
-                  message="Sube un archivo para empezar a analizarlo."
-                />
-              )
-            : (
-                <EmptyState
-                  title="Todavía no hay archivos."
-                  message="Sube un archivo para empezar a analizarlo."
-                />
-              )
+        {groupsState === "loading" && <Loading label="Cargando archivos…" />}
+        {showsGroups && hasSessions && groups.length === 0 && (
+          <EmptyState
+            title="Todavía no hay archivos."
+            message="Sube un archivo para empezar a analizarlo."
+          />
         )}
-        {rows.length > 0 && (
+        {showsGroups && visibleGroups.length > 0 && (
           <div className="d-files-table-scroll">
+            {/* The Session column is retired in the grouped view: the header
+                says the session once, so its 159px widen `Nombre`
+                (369/108/96/122/457 = 1152px). */}
             <table className="d-files-table">
               <colgroup>
-                <col className="d-files-col-nombre" />
+                <col className="d-files-col-nombre-wide" />
                 <col className="d-files-col-formato" />
                 <col className="d-files-col-filas" />
                 <col className="d-files-col-tamano" />
-                <col className="d-files-col-sesion" />
                 <col className="d-files-col-acciones" />
               </colgroup>
               <thead>
@@ -444,44 +450,23 @@ export default function FilesView() {
                   <th>Formato</th>
                   <th>Filas</th>
                   <th>Tamaño</th>
-                  <th>Sesión</th>
                   <th>Acciones</th>
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((f, index) => (
-                  <FileRow
-                    key={f.id}
-                    file={f}
-                    // The last rendered row opens its menu upward: the table's
-                    // scroll container clips the block axis, so a downward
-                    // menu is cut off on the last row. Derived from the
-                    // rendered list, so it stays right after "Cargar más".
-                    menuPlacement={index === rows.length - 1 ? "up" : "down"}
-                    onDelete={() => setFileToDelete({ id: f.id, filename: f.filename })}
-                    deletePending={deleteFileMut.isPending}
-                  />
-                ))}
-              </tbody>
+              {visibleGroups.map((group) => (
+                <FileGroupSection
+                  key={group.session_id}
+                  group={group}
+                  expanded={expanded.has(group.session_id)}
+                  onToggle={() => toggleGroup(group.session_id)}
+                  onDelete={(f) => setFileToDelete(f)}
+                  deletePending={deleteFileMut.isPending}
+                />
+              ))}
             </table>
           </div>
         )}
       </QueryError>
-
-      {/* Older-pages affordance: only rendered while the ACTIVE view has
-          another page, so each view keeps its own cursor walk. */}
-      {activeList.hasMore && (
-        <div className="d-paginate">
-          <button
-            type="button"
-            onClick={() => activeList.loadMore()}
-            disabled={activeList.isLoadingMore}
-            className="d-btn d-btn-secondary"
-          >
-            {activeList.isLoadingMore ? "Cargando…" : "Cargar más"}
-          </button>
-        </div>
-      )}
 
       {/* Delete mutation error */}
       {deleteFileMut.isError && (
@@ -507,15 +492,127 @@ export default function FilesView() {
   );
 }
 
+/** One collapsible session group: a header `<button>` (with `aria-expanded`
+ * and `aria-controls`) over its own paginated file list.
+ *
+ * The files come from `useFiles(session_id, expanded)`, so each group walks
+ * its own cursor, `Cargar más` only advances that group, and a COLLAPSED group
+ * issues no request at all (S10: mounting costs one request per expanded
+ * group, not one per session). The header count is the exact `file_count` from
+ * `GET /api/files/groups`, so a collapsed header is honest without loading a
+ * single file; the `puede haber más` note is this group's real `hasMore` and
+ * only appears once the group is expanded. */
+function FileGroupSection({
+  group,
+  expanded,
+  onToggle,
+  onDelete,
+  deletePending,
+}: {
+  group: FileGroup;
+  expanded: boolean;
+  onToggle: () => void;
+  onDelete: (file: { id: number; filename: string }) => void;
+  deletePending: boolean;
+}) {
+  const files = useFiles(group.session_id, expanded);
+  const rows = files.data ?? [];
+  const regionId = `files-group-${group.session_id}`;
+  const countLabel =
+    group.file_count === 1 ? "1 archivo" : `${group.file_count} archivos`;
+  // "puede haber más" is a property of the LOADED page, so it only makes
+  // sense inside an expanded group; a collapsed group has not loaded anything.
+  const moreLabel = expanded && files.hasMore ? ", puede haber más" : "";
+
+  return (
+    <>
+      <tbody>
+        <tr className="d-files-group-row">
+          <td colSpan={5}>
+            <button
+              type="button"
+              className="d-files-group-head"
+              aria-expanded={expanded}
+              aria-controls={regionId}
+              // The count and the "puede haber más" note travel inside the
+              // accessible name, so focusing the header announces both.
+              aria-label={`${group.session_title}, ${countLabel}${moreLabel}`}
+              onClick={onToggle}
+            >
+              <GroupChevron />
+              {group.session_title}
+              <span className="d-files-group-count">{countLabel}</span>
+              {expanded && files.hasMore && (
+                <span className="d-files-group-note">· puede haber más</span>
+              )}
+            </button>
+          </td>
+        </tr>
+      </tbody>
+      <tbody id={regionId} hidden={!expanded}>
+        {expanded && files.isLoading && (
+          <tr>
+            <td colSpan={5} className="d-files-group-status">
+              Cargando los archivos de la sesión…
+            </td>
+          </tr>
+        )}
+        {expanded && files.error && !files.data && (
+          <tr>
+            <td colSpan={5} className="d-files-group-status">
+              No se pudieron cargar los archivos.
+              <button
+                type="button"
+                className="d-btn d-btn-secondary d-btn-sm"
+                onClick={() => files.refetch()}
+              >
+                Reintentar
+              </button>
+            </td>
+          </tr>
+        )}
+        {expanded &&
+          rows.map((f, index) => (
+            <FileRow
+              key={f.id}
+              file={{ ...f, chat_session_id: group.session_id }}
+              // Per rendered group list: the last row of the group opens its
+              // menu upward, so the next group's header cannot paint over it.
+              menuPlacement={index === rows.length - 1 ? "up" : "down"}
+              onDelete={() => onDelete({ id: f.id, filename: f.filename })}
+              deletePending={deletePending}
+            />
+          ))}
+        {expanded && files.hasMore && (
+          <tr>
+            <td colSpan={5}>
+              <div className="d-paginate">
+                <button
+                  type="button"
+                  className="d-btn d-btn-secondary"
+                  onClick={() => files.loadMore()}
+                  disabled={files.isLoadingMore}
+                >
+                  {files.isLoadingMore ? "Cargando…" : "Cargar más"}
+                </button>
+              </div>
+            </td>
+          </tr>
+        )}
+      </tbody>
+    </>
+  );
+}
+
 function FileRow({
   file,
   menuPlacement,
   onDelete,
   deletePending,
 }: {
-  file: { id: number; filename: string; format: string; row_count?: number | null; size_bytes: number; session_title: string | null; chat_session_id?: string | null; has_profile?: boolean };
-  /** Where the row menu opens; the last row opens up so the scroll container
-   * does not clip it. */
+  file: UploadedFile & { chat_session_id?: string | null };
+  /** Where the row menu opens; the last row of its group opens up so the
+   * scroll container does not clip it. */
   menuPlacement: "up" | "down";
   onDelete: () => void;
   deletePending: boolean;
@@ -669,7 +766,6 @@ function FileRow({
           )}
         </span>
       </td>
-      <td>{file.session_title ?? <span className="d-files-dash">—</span>}</td>
       <td>
         <div className="d-actions">
           <FilePrivacySelect

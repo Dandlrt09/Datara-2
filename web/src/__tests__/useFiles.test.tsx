@@ -2,8 +2,8 @@ import { describe, it, expect, expectTypeOf, vi, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { useUploadFile, UploadError, useFileSheets, useSelectFileSheet, useFiles, useFilesGlobal, FILES_PAGE_SIZE } from "../queries/useFiles";
-import type { FileCreateResult, FileListItem, ProfileSummary, UploadedFile } from "../queries/useFiles";
+import { useUploadFile, UploadError, useFileSheets, useSelectFileSheet, useFiles, useFileGroups, useFilesGlobal, FILES_PAGE_SIZE } from "../queries/useFiles";
+import type { FileCreateResult, FileGroup, FileListItem, ProfileSummary, UploadedFile } from "../queries/useFiles";
 
 function makeWrapper() {
   const qc = new QueryClient({
@@ -362,6 +362,153 @@ describe("useFiles session pagination", () => {
     renderHook(() => useFiles(null), { wrapper: makeWrapper() });
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  // S10: one request per EXPANDED group. A collapsed group is rendered with
+  // the gate off and must issue no request at all.
+  it("issues no request for a collapsed group and exactly one for an enabled group", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => jsonResponse([fileOf(1)]));
+    vi.stubGlobal("fetch", fetchMock);
+    const wrapper = makeWrapper();
+
+    renderHook(() => useFiles("ses-collapsed", false), { wrapper });
+    renderHook(() => useFiles("ses-expanded", true), { wrapper });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls).toEqual([
+      `/api/sessions/ses-expanded/files?limit=${FILES_PAGE_SIZE}`,
+    ]);
+    expect(urls.some((url) => url.includes("ses-collapsed"))).toBe(false);
+  });
+
+  // S10: a group's files stay cached. Collapsing and re-expanding an already
+  // loaded group must not fire another request.
+  it("keeps an already-loaded group cached across collapse and re-expand", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => jsonResponse([fileOf(1)]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => useFiles("ses-1", enabled),
+      { wrapper: makeWrapper(), initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Collapse, then expand again: the cached page is reused, no refetch.
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // S10: invalidating the files prefix still refreshes the group, so a stale
+  // cache never survives an upload/delete/rename.
+  it("refetches an invalidated group when it is re-enabled", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => jsonResponse([fileOf(1)]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => useFiles("ses-1", enabled),
+      { wrapper, initialProps: { enabled: true } },
+    );
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    rerender({ enabled: false });
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["files"] });
+    });
+    rerender({ enabled: true });
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("useFileGroups", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function jsonResponse(body: unknown) {
+    return { ok: true, status: 200, json: async () => body };
+  }
+
+  function groupOf(count: number): FileGroup {
+    return {
+      session_id: "ses-1",
+      session_title: "Session 1",
+      updated_at: "2026-09-28T10:00:00Z",
+      file_count: count,
+    };
+  }
+
+  it("fetches GET /api/files/groups as a bare list", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => jsonResponse([groupOf(2)]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useFileGroups(), {
+      wrapper: makeWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/files/groups");
+    expect(result.current.data?.[0].file_count).toBe(2);
+  });
+
+  it("refreshes the affected group's count after an upload (invalidation coherence)", async () => {
+    // The group headers carry counts and order, so a file mutation must refetch
+    // them too -- otherwise the header keeps saying "2 archivos" after the
+    // third upload. The groups key lives under ["files"], which is what the
+    // upload mutation invalidates.
+    let groupsCalls = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/files/groups") {
+        groupsCalls += 1;
+        return jsonResponse([groupOf(groupsCalls === 1 ? 2 : 3)]);
+      }
+      // The upload POST: a FileCreateResponse payload.
+      return {
+        ok: true,
+        status: 201,
+        json: async () => ({
+          id: 9,
+          filename: "new.csv",
+          format: "csv",
+          size_bytes: 4,
+          created_at: "2026-09-28T10:00:00Z",
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const wrapper = makeWrapper();
+    const groups = renderHook(() => useFileGroups(), { wrapper });
+    const upload = renderHook(() => useUploadFile(), { wrapper });
+
+    await waitFor(() =>
+      expect(groups.result.current.data?.[0].file_count).toBe(2),
+    );
+
+    await act(async () => {
+      await upload.result.current.mutateAsync({
+        sessionId: "ses-1",
+        file: new File(["x"], "new.csv"),
+      });
+    });
+
+    await waitFor(() =>
+      expect(groups.result.current.data?.[0].file_count).toBe(3),
+    );
+    expect(groupsCalls).toBeGreaterThanOrEqual(2);
   });
 });
 

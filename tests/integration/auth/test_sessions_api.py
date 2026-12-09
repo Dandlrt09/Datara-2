@@ -79,7 +79,7 @@ class TestCreateSession:
         resp = client.post("/api/sessions", json={}, headers={"Cookie": cookie})
         assert resp.status_code == 201
         data = resp.json()
-        assert data["title"] == "New chat"
+        assert data["title"] == "Chat nuevo"
         assert data["id"].startswith("ses_")
 
     def test_create_custom_title(self, client, auth_client):
@@ -91,6 +91,35 @@ class TestCreateSession:
     def test_create_requires_auth(self, client):
         resp = client.post("/api/sessions", json={})
         assert resp.status_code == 401
+
+
+class TestStoreDefaultSessionTitle:
+    """T6: the store's own default must be neutral Spanish, not English.
+
+    The canonical store suite lives in ``tests/unit/auth/test_sqlite_store.py``,
+    which is outside this change's allowed edit surface, so the store-level case
+    lives with the session-creation integration suite instead of a new file.
+    """
+
+    def test_create_without_title_persists_spanish_default(self):
+        s = SqliteStore(db_path=":memory:")
+
+        async def _run():
+            await s.connect()
+            await apply_all_migrations(s)
+            user = await s.create_user("store-default@example.com", "hash")
+            created = await s.create_chat_session("ses_store_default", user["id"])
+            stored = await s.get_chat_session("ses_store_default", user["id"])
+            return created, stored
+
+        try:
+            created, stored = asyncio.run(_run())
+        finally:
+            asyncio.run(s.close())
+
+        assert created["title"] == "Chat nuevo"
+        assert stored["title"] == "Chat nuevo"
+        assert created["title"] != "New chat"
 
 
 class TestDeleteSession:
@@ -152,7 +181,7 @@ class TestRenameSession:
         assert resp.status_code == 404
         # Alice's title is untouched.
         list_resp = client.get("/api/sessions", headers={"Cookie": alice_cookie})
-        assert list_resp.json()[0]["title"] == "New chat"
+        assert list_resp.json()[0]["title"] == "Chat nuevo"
 
     def test_rename_missing_session_returns_404(self, client, auth_client):
         cookie = auth_client

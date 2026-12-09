@@ -141,6 +141,13 @@ class FileListItem(BaseModel):
     has_profile: bool = False
 
 
+class FileGroup(BaseModel):
+    session_id: str
+    session_title: str
+    updated_at: str
+    file_count: int
+
+
 # ── Routes ──────────────────────────────────────────────────────────────────
 
 
@@ -597,6 +604,37 @@ async def list_all_files(
             chat_session_id=r["chat_session"],
             session_title=r.get("session_title"),
             has_profile=bool(r.get("has_profile")),
+        )
+        for r in rows
+    ]
+
+
+@router.get("/files/groups", response_model=list[FileGroup])
+async def list_file_groups(
+    user: dict = Depends(current_user),
+    store: SqliteStore = Depends(get_store),
+):
+    """List one group header per chat session that has at least one file.
+
+    The Files screen groups by session, so it needs session-level headers
+    (title, latest activity, exact file count) rather than a flat file list.
+    This route is purely additive: ``GET /api/files`` was deliberately left
+    untouched because its flat response and its keyset cursor (``before`` by
+    id) are also consumed by the AppShell wizard, so re-shaping it would
+    break that consumer for no gain. Sessions without any file are omitted
+    (the JOIN drops them), and ``file_count`` is a real ``COUNT(*)``, never a
+    page size. The response is deliberately unpaginated today: the sessions
+    list is small and cursorless, so there is no ``before`` cursor here and
+    callers must not assume one; per-group files come from the existing
+    ``GET /api/sessions/{id}/files`` with its own pagination.
+    """
+    rows = await store.list_file_groups(user["id"])
+    return [
+        FileGroup(
+            session_id=r["session_id"],
+            session_title=r["session_title"],
+            updated_at=r["updated_at"],
+            file_count=r["file_count"],
         )
         for r in rows
     ]

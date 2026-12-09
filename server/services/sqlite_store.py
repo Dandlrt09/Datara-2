@@ -32,6 +32,13 @@ USER_AGENT_MAX_LENGTH = 120
 # seconds, so a polling page (the chat) cannot turn every request into a write.
 ACTIVITY_TOUCH_SECONDS = 300
 
+# Default title for a chat session created without one. This is user-facing
+# copy, so it follows the neutral-Spanish rule in AGENTS.md. It is kept as a
+# local literal rather than imported from ``server.api.routers.sessions``
+# because that router imports this store module; importing it back would create
+# an import cycle. Keep in sync with ``DEFAULT_SESSION_TITLE`` there.
+DEFAULT_SESSION_TITLE = "Chat nuevo"
+
 # ── Accent folding ───────────────────────────────────────────────────────────
 # SQLite's ``lower()`` is ASCII-only and SQLite has no ``unaccent``; migrations
 # here are ``.sql``-only, so an accent-folded column cannot be backfilled in
@@ -939,7 +946,7 @@ class SqliteStore:
         self,
         session_id: str,
         user_id: int,
-        title: str = "New chat",
+        title: str = DEFAULT_SESSION_TITLE,
     ) -> dict[str, Any]:
         cursor = await self.conn.execute(
             "INSERT INTO chat_sessions (id, user_id, title) VALUES (?, ?, ?)",
@@ -1665,6 +1672,30 @@ class SqliteStore:
             sql += " LIMIT ?"
             params.append(limit)
         rows = await self.conn.execute_fetchall(sql, tuple(params))
+        return [dict(r) for r in rows]
+
+    async def list_file_groups(self, user_id: int) -> list[dict[str, Any]]:
+        """List one group header per chat session that has at least one file.
+
+        Additive companion to ``list_files_with_session``: instead of the flat
+        file rows, it returns session-level headers with an exact
+        ``COUNT(f.id)`` and orders the groups by recent session activity
+        (``updated_at DESC, id DESC``; the id tiebreaker keeps equal
+        timestamps deterministic). The inner JOIN drops sessions that own no
+        files, and the ``cs.user_id`` join condition keeps another user's
+        sessions out even though the files row is already user-filtered.
+        """
+        sql = (
+            "SELECT cs.id AS session_id, cs.title AS session_title, "
+            "       cs.updated_at, COUNT(f.id) AS file_count "
+            "FROM files f "
+            "JOIN chat_sessions cs "
+            "  ON cs.id = f.chat_session AND cs.user_id = ? "
+            "WHERE f.user_id = ? "
+            "GROUP BY cs.id, cs.title, cs.updated_at "
+            "ORDER BY cs.updated_at DESC, cs.id DESC"
+        )
+        rows = await self.conn.execute_fetchall(sql, (user_id, user_id))
         return [dict(r) for r in rows]
 
     async def get_file(self, file_id: int, user_id: int) -> dict[str, Any] | None:

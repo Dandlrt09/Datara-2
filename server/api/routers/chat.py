@@ -43,6 +43,7 @@ from core.errors import (
 )
 from server.api import event_bus as _event_bus_module
 from server.api.deps import current_user, get_store
+from server.api.routers.sessions import DEFAULT_SESSION_TITLE
 from server.services.chat_context import build_chat_context
 from server.services.error_taxonomy import (
     FILE_NOT_PROFILED_CODE,
@@ -67,6 +68,14 @@ from server.api.routers import settings as settings_module
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/sessions", tags=["chat"])
+
+# Legacy English default title. Rows created before the Spanish default may
+# still carry it, so the auto-title sentinel treats it as untitled too.
+LEGACY_SESSION_TITLE = "New chat"
+
+# Titles that mean "still untitled": the empty string (kept as before), the
+# current Spanish default, and the legacy English one for backward compat.
+UNTITLED_SESSION_TITLES = ("", DEFAULT_SESSION_TITLE, LEGACY_SESSION_TITLE)
 
 # JSON schema for chat LLM responses (Decision #6)
 _CHAT_JSON_SCHEMA: dict[str, Any] = {
@@ -599,7 +608,7 @@ async def chat_stream(
         # can never match and is never clobbered.
         current_title = (session.get("title") or "").strip()
         if current_title and current_title == target["content_text"].strip()[:48]:
-            new_title = body.question.strip()[:48] or "New chat"
+            new_title = body.question.strip()[:48] or DEFAULT_SESSION_TITLE
             await store.update_chat_session_title(session_id, user_id, new_title)
             # Publish TITLED after the title write completes [R7].
             bus = _event_bus_module.bus
@@ -624,10 +633,10 @@ async def chat_stream(
             content_text=body.question,
         )
     # Auto-title: name the session after its first real question so the
-    # sidebar is navigable (all sessions used to read "New chat").
+    # sidebar is navigable (all sessions used to read the default title).
     current_title = (session.get("title") or "").strip()
-    if current_title in ("", "New chat"):
-        new_title = body.question.strip()[:48] or "New chat"
+    if current_title in UNTITLED_SESSION_TITLES:
+        new_title = body.question.strip()[:48] or DEFAULT_SESSION_TITLE
         await store.update_chat_session_title(
             session_id, user_id, new_title
         )
