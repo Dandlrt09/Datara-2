@@ -1639,11 +1639,17 @@ already say which conversation is open. */
    never as a colour: the backend models a hard cap, not a warning zone, and a
    status colour would invent a threshold that does not exist. The bar is a
    decorative second channel (aria-hidden); the cell's text carries the numbers,
-   and the number itself stays the primary, always-true reading. */
+   and the number itself stays the primary, always-true reading.
+
+   Deliberately NOT a flex container: a <td> with `display: flex` leaves the
+   table layout, so Chromium wraps it in an anonymous table-cell. That wrapper
+   is as tall as the row while the flex box keeps only its content height, and
+   the gap between them has no background -- the page background (#0a0b0d)
+   shows through as a black band under the cell whenever a row is taller than
+   its content (any row with an opened Perfil/Hojas panel). The three lines are
+   block-level already, so plain block flow stacks them and vertical-align
+   keeps the stack centred like every other cell. */
 .d-files-size-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
   min-width: 0;
 }
 
@@ -1654,6 +1660,8 @@ already say which conversation is open. */
 
 .d-files-size-limit {
   display: block;
+  /* The 5px rhythm the flex gap used to give, now in block flow. */
+  margin-top: 5px;
   color: var(--d-ink-dim);
   font-size: 11px;
   line-height: 1.3;
@@ -1662,6 +1670,7 @@ already say which conversation is open. */
 
 .d-files-size-bar {
   display: block;
+  margin-top: 5px;
   width: 100%;
   height: 4px;
   border-radius: 9999px;
