@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Datara — Archivos, agrupar por sesión</title>
+<!--
+  Board 03 · Archivos — agrupar la lista por sesión (Archivos UX, T1 / S2, S7).
+  Misma carpeta `design/archivos-ux/`; no pisa `design/dark-cockpit/`.
+  Design-only: primero el board, después el código (S7). Nada de este board se
+  implementó todavía.
+
+  Qué se reusa, con su `path:linea`:
+  - La geometría y el lenguaje del board 02 (`02-barra-tamano.html`): `.shell`,
+    sidebar de 240px, `.page` a 1440, y la tabla real de Archivos.
+  - La tabla del código: `web/src/styles/global.css:1553-1746`
+    (`.d-files-table-scroll`, `.d-files-table`, `<colgroup>` 210/108/96/122/159/457,
+    `th` sticky, `td`, hover, reveal `d-row-in`).
+  - La celda de acciones de la fila tal como está hoy: `FilesView.tsx:622-699`
+    (privacidad con su medidor, `Descargar`, `Eliminar`, el disparador `⋮`).
+  - La celda de tamaño del código, en flujo de bloque: `global.css:1652-1703`
+    (`margin-top:5px`, vía `--gridline`, relleno `--accent` con `min-width:2px`,
+    estado rayado para el límite no leído). NO es la versión flex del board 02.
+  - La columna Sesión de hoy: `FilesView.tsx:672`
+    (`file.session_title ?? <span className="d-files-dash">—</span>`).
+  - La paginación por cursor con «Cargar más»: `web/src/queries/useFiles.ts:62,117,124`
+    (`FILES_PAGE_SIZE = 50`, `useInfiniteQuery`, `hasMore = lastPage.length === 50`),
+    `server/api/routers/files.py:573-590` (`before=<file_id>`, `id < before`),
+    `FilesView.tsx:473-484` (el botón real).
+  - El modo «Solo esta sesión» / «Todas las sesiones»: `FilesView.tsx:177,309-323`.
+
+  Qué es nuevo (no existe en el código):
+  - El header de grupo colapsable y el conteo por grupo.
+    La agrupación es trabajo de backend + frontend (S2, T2 diferida): este board
+    es solo la dirección.
+-->
+<style>
+  :root {
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --shift-sm:4px; --shift-md:8px; --shift-lg:16px;
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:820px}
+
+  /* ---------- app shell (mismo lenguaje que los boards 01/02) ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px}
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink)}
+  .user-meta{font-size:12px;color:var(--dim)}
+
+  /* ---------- la pantalla ---------- */
+  .main{flex:1;min-width:0}
+  .page{padding:24px 24px 40px}
+  .page-title{margin:0 0 20px;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .page-lead{margin:0 0 28px;color:var(--dim);font-size:13px;max-width:1152px}
+
+  /* ---------- botones / enlaces (global.css:1756-1806) ---------- */
+  .d-btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .d-btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .d-btn-secondary:hover{border-color:var(--bhover)}
+  .d-btn-danger{background:transparent;color:var(--err);border-color:transparent;padding:6px 8px}
+  .d-btn-danger:hover{background:var(--err-surf)}
+  .d-actions-link{display:inline-flex;align-items:center;padding:6px 8px;border-radius:8px;color:var(--dim);font-size:13px;text-decoration:none}
+  .d-actions-link:hover{color:var(--ink);background:var(--raised)}
+
+  /* ---------- <select> cockpit (global.css:860-975) ---------- */
+  .d-select{appearance:none;-webkit-appearance:none;width:100%;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 32px 8px 12px;font:inherit;font-size:14px;cursor:pointer}
+  .d-select:hover{border-color:var(--bhover)}
+  .d-select:focus-visible{border-color:var(--accent)}
+  .d-select-wrap{position:relative;display:block;width:100%}
+  .d-select-wrap-inline{display:inline-block;width:auto;min-width:170px}
+  .d-select-chev{position:absolute;right:12px;top:50%;width:16px;height:16px;margin-top:-8px;pointer-events:none;color:var(--dim)}
+
+  /* ---------- barra de herramientas unificada (una sola fila) ----------
+     Reemplaza la barra vieja «Ver archivos: (o) Solo esta sesión (o) Todas las
+     sesiones». Es el mismo patrón `label` + control de 14px de los boards
+     anteriores —no una barra nueva—: el buscador ocupa el ancho que liberaron los
+     radios y «Ocultar todo» va al extremo derecho. El combo filtra la lista de
+     sesiones por nombre mientras se escribe. */
+  .tool-row{display:flex;align-items:flex-start;gap:16px;margin:0 0 16px}
+  .tool-label{font-size:14px;line-height:1.6;color:var(--ink);white-space:nowrap;padding-top:7px}
+  .combo{position:relative;flex:0 1 360px;min-width:280px}
+  .combo-control{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;text-align:left}
+  .combo-control:hover{border-color:var(--bhover)}
+  .combo--open .combo-control{border-color:var(--accent)}
+  .combo-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .combo-chev{width:16px;height:16px;flex:none;color:var(--dim)}
+  .combo-search{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+  .combo-search svg{width:16px;height:16px;flex:none;color:var(--dim)}
+  .combo-input{border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;padding:0;width:100%;min-width:0;outline:none}
+  .combo-input::placeholder{color:var(--faint)}
+  .combo-list{margin:6px 0 0;padding:4px;list-style:none;background:var(--raised);border:1px solid var(--bsub);border-radius:8px}
+  .combo-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:6px;font-size:14px;color:var(--ink);cursor:pointer}
+  .combo-list li:hover{background:var(--surf)}
+  .combo-list li[aria-selected="true"]{color:var(--accent)}
+  .combo-list .combo-count{font-family:var(--mono);font-size:12px;color:var(--dim)}
+  .tool-hide{margin-left:auto;align-self:center;flex:none}
+  .tool-states{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+  .tool-states figure{margin:0;border:1px solid var(--bsub);border-radius:10px;background:var(--surf);padding:14px 16px}
+  .tool-states figcaption{margin-bottom:10px;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .tool-states .tool-row{margin:0}
+  .d-btn:disabled{color:var(--dim);cursor:not-allowed}
+
+  /* ---------- zona de subida (mismo cromo que dark-cockpit/07-files.html) --- */
+  .dropzone{border:1px dashed var(--bhover);border-radius:10px;background:var(--surf);color:var(--dim);padding:32px;text-align:center;margin:0 0 24px;transition:border-color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .dropzone .dz-ico{display:block;width:30px;height:30px;margin:0 auto 10px;color:var(--dim)}
+  .dropzone.drag{border-color:var(--accent);background:var(--accsub);color:var(--ink)}
+  .dropzone.drag .dz-ico{color:var(--accent)}
+  .dz-dest{display:inline-flex;align-items:center;gap:8px;margin-top:16px}
+  .dz-dest .tool-label{padding-top:0}
+
+  .decision .badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-family:var(--mono);font-size:11px;font-weight:400;vertical-align:middle}
+  .decision .badge--ok{background:var(--accsub);color:var(--accent)}
+  .decision .badge--open{border:1px solid var(--bsub);color:var(--dim)}
+
+  /* ---------- medidor de exposicion (PrivacyPanel.tsx:75-107) ---------- */
+  .exposure{display:inline-flex;align-items:center;gap:5px;flex:none}
+  .exposure i{width:5px;height:5px;border-radius:9999px;background:transparent;box-shadow:inset 0 0 0 1px var(--bsub)}
+  .exposure i.on{background:var(--dim);box-shadow:none}
+
+  /* ---------- iconos de formato (decorativos; el texto manda) ---------- */
+  .fmt{display:inline-flex;align-items:center;gap:6px}
+  .fmt svg{width:14px;height:14px;flex:none;color:var(--dim)}
+
+  /* ---------- tabla (idéntica a los boards 01/02) ----------
+     1440 - sidebar 240 - padding 24×2 = 1152px. El <colgroup> de seis columnas
+     suma exacto: 210/108/96/122/159/457. En el modo agrupado la columna Sesión se
+     retira (el header de grupo la dice una sola vez, S2) y sus 159px pasan a
+     Nombre: 369/108/96/122/457 = 1152px. */
+  .table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .table-scroll{overflow-x:auto}
+  .table-scroll--noclip{overflow:visible}
+  .table col.c-nombre{width:210px}
+  .table col.c-formato{width:108px}
+  .table col.c-filas{width:96px}
+  .table col.c-tamano{width:122px}
+  .table col.c-sesion{width:159px}
+  .table col.c-acciones{width:457px}
+  .table col.c-nombre-wide{width:369px}
+  .table th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;padding:8px 4px;border-bottom:1px solid var(--bsub);font-size:12px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+  .table td{padding:12px 4px;border-bottom:1px solid var(--grid);vertical-align:middle;transition:background-color var(--d-fast) var(--ease)}
+  .table tbody:last-child tr:last-child td{border-bottom:0}
+  .table tbody tr:hover td{background:var(--raised)}
+  .table td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .file-name{font-family:var(--mono);font-size:13px;color:var(--ink)}
+  .dash{color:var(--faint)}
+  .chip{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 6px;border-radius:4px;border:1px solid var(--warn);background:var(--warn-surf);color:var(--warn-text);font-size:12px;font-weight:500;white-space:nowrap}
+
+  /* ---------- celda de tamaño: LA DEL CÓDIGO (global.css:1652-1703) ----------
+     Flujo de bloque, NUNCA flex. Un <td> con `display:flex` sale del layout de
+     tabla y Chromium lo envuelve en una celda anónima sin fondo: una fila más
+     alta que su contenido mostraba el fondo de página como una banda negra. Las
+     tres líneas ya son block, el ritmo de 5px vive en `margin-top`, y la celda se
+     centra por el `vertical-align: middle` de la celda de tabla. */
+  .size-cell{min-width:0}
+  .size-num{display:block;line-height:1.4}
+  .size-limit{display:block;margin-top:5px;color:var(--dim);font-size:11px;line-height:1.3;white-space:nowrap}
+  .size-bar{display:block;margin-top:5px;width:100%;height:4px;border-radius:9999px;background:var(--grid);overflow:hidden}
+  .size-fill{display:block;height:100%;border-radius:inherit;background:var(--accent);min-width:2px}
+  .size-bar--unknown{background:repeating-linear-gradient(90deg,var(--faint) 0 3px,transparent 3px 9px)}
+
+  /* ---------- .d-actions: los carriles de la fila (global.css:1644-1753) ---- */
+  .actions{display:grid;grid-template-columns:244px 83px 72px 32px;grid-template-rows:auto;column-gap:6px;justify-items:start;align-items:center}
+  .actions > *{white-space:nowrap}
+  .actions > .d-privacy-lane{grid-column:1;grid-row:1;display:inline-flex;align-items:center;gap:12px}
+  .actions > .d-lane-download{grid-column:2;grid-row:1}
+  .actions > .d-lane-delete{grid-column:3;grid-row:1}
+  .actions > .d-menu-wrap{grid-column:4;grid-row:1}
+
+  /* ---------- el disparador ⋮ (global.css:548-635) ---------- */
+  .d-icon-btn{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;padding:2px 6px;background:none;border:none;border-radius:4px;color:var(--dim);font:inherit;font-size:16px;line-height:1;cursor:pointer;opacity:1}
+  .d-icon-btn:hover{background:var(--raised);color:var(--ink)}
+  .d-menu-wrap{position:relative;flex:none}
+
+  /* ---------- header de grupo: NUEVO (la agrupación no existe hoy) ----------
+     Una fila de sección con fondo `surface`, un <button> real que colapsa su
+     grupo, `aria-expanded`/`aria-controls` y el conteo dentro del nombre
+     accesible. La flecha rota -90° cuando el grupo está colapsado. */
+  .group-row td{background:var(--surf);padding:10px 8px;border-bottom:1px solid var(--grid)}
+  .group-head{display:inline-flex;align-items:center;gap:8px;padding:4px 6px;background:transparent;border:0;border-radius:6px;color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:left}
+  .group-head:hover{background:var(--raised)}
+  .group-head:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .group-head svg{width:14px;height:14px;flex:none;color:var(--dim);transition:transform var(--d-fast) var(--ease)}
+  .group-head[aria-expanded="false"] svg{transform:rotate(-90deg)}
+  .group-count{font-family:var(--mono);font-size:12px;font-weight:400;color:var(--dim)}
+  .group-note{font-size:12px;color:var(--dim)}
+  .new-mark{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--accsub);color:var(--accent);font-family:var(--mono);font-size:11px}
+  .newrow td{background:var(--accsub)}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+  /* ---------- secciones de la artboard ---------- */
+  .board-sec{margin:0 0 40px}
+  .sec-title{margin:0 0 4px;font-size:16px;font-weight:500;color:var(--ink);padding-bottom:8px;border-bottom:1px solid var(--grid)}
+  .sec-note{margin:10px 0 0;font-size:12px;line-height:1.7;color:var(--dim)}
+  .sec-note code,.caption code,.decision code{font-family:var(--mono);color:var(--ink)}
+  .sub-title{margin:22px 0 8px;font-size:13px;font-weight:500;color:var(--ink)}
+
+  .beforeafter{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+  .stage{margin:0}
+  .stage h3{margin:0 0 10px;font-size:13px;font-weight:500;color:var(--ink)}
+  .stage h3 .tag{font-family:var(--mono);font-size:12px;color:var(--dim);font-weight:400}
+  .paginate{margin-top:12px}
+  .paginate .d-btn-secondary[disabled]{color:var(--dim);cursor:not-allowed}
+
+  /* ---------- accesibilidad: anatomía del header ---------- */
+  .anatomy{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}
+  .anatomy figure{margin:0}
+  .anatomy figcaption{margin-bottom:6px;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .anatomy .box{border:1px solid var(--bsub);border-radius:10px;background:var(--surf);padding:14px 16px;min-width:300px}
+  .anatomy .ring{outline:2px solid var(--ring);outline-offset:2px}
+
+  /* ---------- decisiones abiertas ---------- */
+  .decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+  .decision{border:1px solid var(--bsub);border-radius:10px;background:var(--surf);padding:14px 16px}
+  .decision h3{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--ink)}
+  .decision .q{margin:0 0 10px;font-size:13px;color:var(--ink)}
+  .decision .rec{margin:0 0 8px;font-size:12px;line-height:1.6;color:var(--dim)}
+  .decision .rec b{color:var(--ink);font-weight:500}
+  .decision .trade{margin:0;font-size:12px;line-height:1.6;color:var(--dim)}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:16px 36px;font-size:12px;line-height:1.7;color:var(--dim)}
+
+  @keyframes row-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+  .table tbody tr{animation:row-in var(--d-base) var(--ease-dec) both}
+  .table tbody tr:nth-child(2){animation-delay:60ms}
+  .table tbody tr:nth-child(3){animation-delay:120ms}
+  .table tbody tr:nth-child(4){animation-delay:180ms}
+
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0ms!important}}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <a class="nav-item" href="#chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-4.7A8.5 8.5 0 1 1 20.5 12Z"/></svg> Chat</a>
+    <a class="nav-item active" href="#archivos" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h3.6l2 2.5H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Archivos</a>
+    <a class="nav-item" href="#historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.5 2"/></svg> Historial</a>
+    <a class="nav-item" href="#ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3M11 8h9M4 16h9M17 16h3"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg> Ajustes</a>
+    <a class="user" href="#perfil"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">daniel@datara.app</span></span></a>
+  </nav>
+
+  <div class="main">
+    <div class="page">
+      <h1 class="page-title">Archivos</h1>
+      <p class="page-lead">Tercer board del frente Archivos UX, y la dirección que el maintainer pidió primero (S2): <strong>agrupar la lista por sesión</strong> en vez de repetir la sesión en cada fila. El board reusa la tabla y la fila real del código (<code>design/archivos-ux/02-barra-tamano.html</code>) y ahora suma la revisión que el maintainer contestó: <strong>una sola barra de herramientas</strong> (buscador de sesión + «Ocultar todo», en lugar del viejo par de radios), el <strong>destino de la subida dentro de la zona de subida</strong>, y el caso de <strong>una sesión elegida en el filtro</strong>. Es <strong>solo diseño</strong> (S7): primero el board, después el código.</p>
+
+      <!-- ============ 1 · la barra unificada ============ -->
+      <section class="board-sec" id="s1">
+        <h2 class="sec-title">1 · La barra de herramientas, unificada en una sola fila — buscador de sesión + «Ocultar todo»</h2>
+        <p class="sec-note"><strong>Qué cambia.</strong> La vieja barra <code>Ver archivos: (o) Solo esta sesión (o) Todas las sesiones</code> desaparece: los dos modos de vista se van y <strong>la lista agrupada ES la vista</strong>. En su lugar queda <strong>una sola fila</strong> —el mismo patrón <code>label</code> + control de 14px de los boards anteriores, no una barra nueva—: a la izquierda <code>Ver sesión:</code> con un <strong>buscador de sesión</strong> cuya primera opción es <code>Todas</code> y que filtra la lista por nombre mientras escribes; a la derecha, un botón <code>Ocultar todo</code> que colapsa todos los grupos abiertos. El buscador ocupa el ancho que liberaron los radios y el botón queda al extremo derecho de la fila.</p>
+
+        <div class="tool-states">
+          <figure>
+            <figcaption>Fila en reposo · «Todas» seleccionado · «Ocultar todo» habilitado (hay dos grupos abiertos)</figcaption>
+            <div class="tool-row">
+              <label class="tool-label" for="session-filter">Ver sesión:</label>
+              <div class="combo">
+                <button class="combo-control" type="button" id="session-filter" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="combo-value">Todas</span>
+                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+              </div>
+              <button class="d-btn d-btn-secondary tool-hide" type="button">Ocultar todo</button>
+            </div>
+          </figure>
+
+          <figure>
+            <figcaption>Buscador abierto · la consulta «re» filtra la lista a 3 de 7 sesiones</figcaption>
+            <div class="tool-row">
+              <label class="tool-label" for="session-search">Ver sesión:</label>
+              <div class="combo combo--open">
+                <div class="combo-control">
+                  <span class="combo-search">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+                    <input class="combo-input" id="session-search" type="text" role="combobox" aria-expanded="true" aria-controls="session-listbox" aria-label="Buscar sesión" value="re" autocomplete="off" spellcheck="false">
+                  </span>
+                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+                <ul class="combo-list" id="session-listbox" role="listbox" aria-label="Sesiones">
+                  <li role="option" aria-selected="false">Todas <span class="combo-count">todas las sesiones</span></li>
+                  <li role="option" aria-selected="true">Validación del repintado <span class="combo-count">4 archivos</span></li>
+                  <li role="option" aria-selected="false">Comparar regiones <span class="combo-count">3 archivos</span></li>
+                  <li role="option" aria-selected="false">Reporte mensual <span class="combo-count">6 archivos</span></li>
+                </ul>
+              </div>
+            </div>
+          </figure>
+
+          <figure>
+            <figcaption>«Ocultar todo» deshabilitado · todos los grupos están colapsados</figcaption>
+            <div class="tool-row">
+              <label class="tool-label" for="session-filter-collapsed">Ver sesión:</label>
+              <div class="combo">
+                <button class="combo-control" type="button" id="session-filter-collapsed" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="combo-value">Todas</span>
+                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+              </div>
+              <button class="d-btn d-btn-secondary tool-hide" type="button" disabled>Ocultar todo</button>
+            </div>
+          </figure>
+
+          <figure>
+            <figcaption>«Ocultar todo» ausente · hay una sola sesión elegida, no hay nada que colapsar</figcaption>
+            <div class="tool-row">
+              <label class="tool-label" for="session-filter-one-state">Ver sesión:</label>
+              <div class="combo">
+                <button class="combo-control" type="button" id="session-filter-one-state" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="combo-value">Validación del repintado</span>
+                  <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <p class="sec-note">El botón existe solo cuando hay <strong>al menos un grupo abierto</strong>: se <strong>deshabilita</strong> cuando todos están colapsados y <strong>no se dibuja</strong> cuando el filtro dejó una sola sesión a la vista —un único grupo, del todo, no tiene qué colapsar—. Ese estado, el que reemplaza al viejo «Solo esta sesión», está dibujado en la sección 4.</p>
+
+        <h3 class="sub-title">La zona de subida — el destino vive donde ocurre la subida, no en la barra</h3>
+        <div class="dropzone">
+          <svg class="dz-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.5l1.8 2H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M12 16v-5.5M9.5 13 12 10.5 14.5 13"/></svg>
+          Arrastra y suelta un archivo CSV, XLSX, JSON o TSV, o haz clic para elegirlo
+          <div class="dz-dest">
+            <label class="tool-label" for="upload-dest">Subir a:</label>
+            <span class="d-select-wrap d-select-wrap-inline">
+              <select class="d-select" id="upload-dest" aria-label="Subir a">
+                <option selected>Validación del repintado</option>
+                <option>One row check</option>
+                <option>Ventas Q4</option>
+                <option>Análisis de márgenes</option>
+                <option>Comparar regiones</option>
+                <option>Inventario 2026</option>
+                <option>Reporte mensual</option>
+              </select>
+              <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </div>
+        </div>
+        <p class="sec-note"><strong>Por qué el destino se mudó a la zona de subida.</strong> El <code>&lt;select&gt;</code> de la barra ahora significa «qué sesión miro» y su default es <code>Todas</code>, que no puede ser destino de una subida: «Todas» no es una conversación donde guardar el archivo. Por eso el destino viaja donde ocurre la subida (<code>Subir a:</code> inline), con la <strong>sesión más reciente</strong> por defecto —qué pasa si el analista sube desde una vista filtrada es la decisión abierta (e) de la sección 6—. El copy y el cromo de la zona de subida son los del board 07 (<code>design/dark-cockpit/07-files.html</code>) y no cambian.</p>
+      </section>
+
+      <!-- ============ 2 · la lista agrupada ============ -->
+      <section class="board-sec" id="s2">
+        <h2 class="sec-title">2 · La lista agrupada por sesión — un grupo abierto y uno colapsado</h2>
+        <p class="sec-note"><strong>Qué se ve.</strong> Cada sesión pasa a ser un <em>header</em> colapsable con su nombre y su conteo; los archivos van anidados debajo, con el mismo nombre, formato, filas, tamaño y acciones que renderiza la tabla de hoy. El header de «Validación del repintado» está <strong>abierto</strong> y el de «One row check» está <strong>colapsado</strong> (el estado de reposo: solo el header, sin filas). La lista muestra <strong>solo grupos de sesión reales</strong>, y la dirección que se retiró queda documentada en la nota de evidencia de abajo.</p>
+        <div class="table-scroll table-scroll--noclip">
+          <table class="table">
+            <colgroup>
+              <col class="c-nombre-wide"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-acciones">
+            </colgroup>
+            <thead>
+              <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Acciones</th></tr>
+            </thead>
+            <!-- grupo abierto -->
+            <tbody>
+              <tr class="group-row">
+                <td colspan="5">
+                  <button class="group-head" type="button" aria-expanded="true" aria-controls="grp-repintado" aria-label="Validación del repintado, 4 archivos">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    Validación del repintado <span class="group-count">4 archivos</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+            <tbody id="grp-repintado">
+              <tr>
+                <td><span class="file-name">ventas_2026.csv</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                <td class="num">40</td>
+                <td class="num size-cell" title="1,2 KB de 100 MB — límite por archivo">
+                  <span class="size-num">1,2 KB</span>
+                  <span class="size-limit">de 100 MB</span>
+                  <span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.001%"></i></span>
+                </td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de ventas_2026.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.csv">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de ventas_2026.csv" title="Más opciones de ventas_2026.csv">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="file-name">operaciones.xlsx</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                <td class="num">40</td>
+                <td class="num size-cell" title="7,6 KB de 100 MB — límite por archivo">
+                  <span class="size-num">7,6 KB</span>
+                  <span class="size-limit">de 100 MB</span>
+                  <span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.007%"></i></span>
+                </td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de operaciones.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="operaciones.xlsx">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de operaciones.xlsx" title="Más opciones de operaciones.xlsx">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="file-name">clientes.csv</span> <span class="chip" title="Este archivo no tiene perfil y todavía no está listo para el chat">Sin perfil</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                <td class="num">25</td>
+                <td class="num size-cell" title="0,9 KB de 100 MB — límite por archivo">
+                  <span class="size-num">0,9 KB</span>
+                  <span class="size-limit">de 100 MB</span>
+                  <span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.0009%"></i></span>
+                </td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de clientes.csv"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option selected>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="clientes.csv">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de clientes.csv" title="Más opciones de clientes.csv">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="file-name">canales.json</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1"/><path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1"/></svg>json</span></td>
+                <td class="num">30</td>
+                <td class="num size-cell" title="1,9 KB — límite no disponible">
+                  <span class="size-num">1,9 KB</span>
+                  <span class="size-bar size-bar--unknown" aria-hidden="true"></span>
+                  <span class="sr-only">, límite desconocido</span>
+                </td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de canales.json"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="canales.json">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de canales.json" title="Más opciones de canales.json">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+            <!-- grupo colapsado: el estado de reposo -->
+            <tbody>
+              <tr class="group-row">
+                <td colspan="5">
+                  <button class="group-head" type="button" aria-expanded="false" aria-controls="grp-one-row" aria-label="One row check, 1 archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    One row check <span class="group-count">1 archivo</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+            <tbody id="grp-one-row" hidden>
+              <tr>
+                <td><span class="file-name">single.csv</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                <td class="num">2</td>
+                <td class="num size-cell" title="0 KB de 100 MB — límite por archivo">
+                  <span class="size-num">0 KB</span>
+                  <span class="size-limit">de 100 MB</span>
+                  <span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:0%"></i></span>
+                </td>
+                <td>
+                  <div class="actions">
+                    <span class="d-privacy-lane">
+                      <span class="exposure" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span>
+                      <span class="d-select-wrap d-select-wrap-inline">
+                        <select class="d-select" aria-label="Privacidad de single.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select>
+                        <svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </span>
+                    <a class="d-actions-link d-lane-download" href="#descargar" download="single.csv">Descargar</a>
+                    <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                    <div class="d-menu-wrap">
+                      <button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de single.csv" title="Más opciones de single.csv">⋮</button>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="sec-note"><strong>Por qué no hay sección «Sin sesión» · corrección por evidencia.</strong> S2 pedía que el archivo sin sesión se destacara solo en su propia sección, y este board la dibujó; pero esa premisa <strong>no se sostiene en el modelo de datos actual</strong>, así que la sección se retiró y la lista queda solo con grupos de sesión reales. Esta nota es el registro de la dirección rechazada. La tabla <code>files</code> declara <code>chat_session TEXT NOT NULL REFERENCES chat_sessions(id) ON DELETE CASCADE</code> (<code>server/migrations/0001_init.sql:45</code>): un archivo sin sesión <strong>no puede existir</strong>. El esquema vivo de la base de desarrollo lo confirma —<code>select sql from sqlite_master where name='files'</code> devuelve el <code>NOT NULL … ON DELETE CASCADE</code>, y tanto el conteo de <code>chat_session</code> nulo como el join de huérfanos contra <code>chat_sessions</code> devuelven <strong>0 y 0</strong>—; y la subida exige un chat: sin ninguna sesión, la zona de subida muestra <code>Crear un chat</code> + «Crea un chat para subir archivos» en vez del resto del cromo (<code>web/src/routes/FilesView.tsx:331-346</code>), y borrar un chat arrastra sus archivos por el <code>ON DELETE CASCADE</code>. Por eso el fallback <code>file.session_title ?? &lt;span className="d-files-dash"&gt;—&lt;/span&gt;</code> de la columna Sesión (<code>FilesView.tsx:672</code>) es <strong>código defensivo inalcanzable</strong>: el «guion poco visible» que cita S2 viene de la propuesta escrita, no de los datos. El agrupado sigue en pie para todo lo demás; lo que se cae es solo la sección imposible. Ojo con no confundir tablas: <code>archives</code> sí sobrevive al borrado de su chat con <code>ON DELETE SET NULL</code> (<code>server/migrations/0005_archives_survive_session_delete.sql</code>), pero es otra tabla, en otra pantalla.</p>
+        <p class="sec-note"><strong>La columna Sesión se retira en el modo agrupado.</strong> Es literalmente lo que pide S2: «en vez de repetirla como columna». El header la dice una sola vez por grupo, así que los 159px de la columna pasan a <code>Nombre</code> (210→369): el <code>&lt;colgroup&gt;</code> agrupado queda 369/108/96/122/457 = 1152px, sin scroll a 1440. Los conteos son los del estado cargado, no los del total: la lista de «Todas las sesiones» es <strong>paginada por cursor</strong> y los grupos crecen al cargar más (sección 2). La celda de tamaño usa la pieza del código —flujo de bloque, ritmo de 5px, vía <code>--gridline</code>, relleno de acento con <code>min-width:2px</code>— y muestra el estado rayado cuando el límite no se leyó (<code>canales.json</code>). El número sigue siendo el texto primario. El header de grupo es un <code>&lt;button&gt;</code> real con <code>aria-expanded</code>/<code>aria-controls</code> (sección 4).</p>
+      </section>
+
+      <!-- ============ 3 · Cargar más ============ -->
+      <section class="board-sec" id="s3">
+        <h2 class="sec-title">3 · «Cargar más» — un grupo que recibe archivos de la página siguiente</h2>
+        <p class="sec-note">La lista de <strong>«Todas las sesiones»</strong> no viene entera: es <strong>paginada por cursor</strong> con un botón «Cargar más» (<code>useFiles.ts:62,117,124</code>; <code>files.py:573-590</code>; el botón real en <code>FilesView.tsx:473-484</code>). La primera página trae 50 archivos (<code>FILES_PAGE_SIZE = 50</code>) y el cliente infiere que hay más cuando la página vino llena (<code>lastPage.length === FILES_PAGE_SIZE</code>). Por eso, en modo agrupado, <strong>los grupos se arman con las páginas ya cargadas y crecen cuando cargas más</strong>: el conteo del header es un conteo parcial, no el total de la sesión. Abajo, el mismo grupo antes y después de un «Cargar más».</p>
+        <div class="beforeafter">
+          <figure class="stage">
+            <h3>Antes de «Cargar más» <span class="tag">el grupo dice 4</span></h3>
+            <div class="table-scroll">
+            <table class="table">
+              <colgroup>
+                <col class="c-nombre-wide"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-acciones">
+              </colgroup>
+              <thead>
+                <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Acciones</th></tr>
+              </thead>
+              <tbody>
+                <tr class="group-row">
+                  <td colspan="5">
+                    <button class="group-head" type="button" aria-expanded="true" aria-controls="grp-pagina-1" aria-label="Validación del repintado, 4 archivos">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      Validación del repintado <span class="group-count">4 archivos</span> <span class="group-note">· puede haber más</span>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+              <tbody id="grp-pagina-1">
+                <tr>
+                  <td><span class="file-name">ventas_2026.csv</span></td>
+                  <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                  <td class="num">40</td>
+                  <td class="num size-cell"><span class="size-num">1,2 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.001%"></i></span></td>
+                  <td>
+                    <div class="actions">
+                      <span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de ventas_2026.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span>
+                      <a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.csv">Descargar</a>
+                      <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                      <div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de ventas_2026.csv" title="Más opciones de ventas_2026.csv">⋮</button></div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="file-name">operaciones.xlsx</span></td>
+                  <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                  <td class="num">40</td>
+                  <td class="num size-cell"><span class="size-num">7,6 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.007%"></i></span></td>
+                  <td>
+                    <div class="actions">
+                      <span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de operaciones.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span>
+                      <a class="d-actions-link d-lane-download" href="#descargar" download="operaciones.xlsx">Descargar</a>
+                      <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                      <div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de operaciones.xlsx" title="Más opciones de operaciones.xlsx">⋮</button></div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="file-name">clientes.csv</span></td>
+                  <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                  <td class="num">25</td>
+                  <td class="num size-cell"><span class="size-num">0,9 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.0009%"></i></span></td>
+                  <td>
+                    <div class="actions">
+                      <span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de clientes.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span>
+                      <a class="d-actions-link d-lane-download" href="#descargar" download="clientes.csv">Descargar</a>
+                      <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                      <div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de clientes.csv" title="Más opciones de clientes.csv">⋮</button></div>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td><span class="file-name">canales.json</span></td>
+                  <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1"/><path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1"/></svg>json</span></td>
+                  <td class="num">30</td>
+                  <td class="num size-cell"><span class="size-num">1,9 KB</span><span class="size-bar size-bar--unknown" aria-hidden="true"></span></td>
+                  <td>
+                    <div class="actions">
+                      <span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de canales.json"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span>
+                      <a class="d-actions-link d-lane-download" href="#descargar" download="canales.json">Descargar</a>
+                      <button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button>
+                      <div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de canales.json" title="Más opciones de canales.json">⋮</button></div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            </div>
+            <div class="paginate"><button class="d-btn d-btn-secondary" type="button">Cargar más</button></div>
+          </figure>
+
+          <figure class="stage">
+            <h3>Después de «Cargar más» <span class="tag">el grupo pasa a 6</span></h3>
+            <div class="table-scroll">
+            <table class="table">
+              <colgroup>
+                <col class="c-nombre-wide"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-acciones">
+              </colgroup>
+              <thead>
+                <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Acciones</th></tr>
+              </thead>
+              <tbody>
+                <tr class="group-row">
+                  <td colspan="5">
+                    <button class="group-head" type="button" aria-expanded="true" aria-controls="grp-pagina-2" aria-label="Validación del repintado, 6 archivos">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      Validación del repintado <span class="group-count">6 archivos</span> <span class="group-note">· la página siguiente sumó 2</span>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+              <tbody id="grp-pagina-2">
+                <tr><td><span class="file-name">ventas_2026.csv</span></td><td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td><td class="num">40</td><td class="num size-cell"><span class="size-num">1,2 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.001%"></i></span></td><td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de ventas_2026.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.csv">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de ventas_2026.csv" title="Más opciones de ventas_2026.csv">⋮</button></div></div></td></tr>
+                <tr><td><span class="file-name">operaciones.xlsx</span></td><td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td><td class="num">40</td><td class="num size-cell"><span class="size-num">7,6 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.007%"></i></span></td><td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de operaciones.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="operaciones.xlsx">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de operaciones.xlsx" title="Más opciones de operaciones.xlsx">⋮</button></div></div></td></tr>
+                <tr><td><span class="file-name">clientes.csv</span></td><td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td><td class="num">25</td><td class="num size-cell"><span class="size-num">0,9 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.0009%"></i></span></td><td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de clientes.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="clientes.csv">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de clientes.csv" title="Más opciones de clientes.csv">⋮</button></div></div></td></tr>
+                <tr><td><span class="file-name">canales.json</span></td><td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1"/><path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1"/></svg>json</span></td><td class="num">30</td><td class="num size-cell"><span class="size-num">1,9 KB</span><span class="size-bar size-bar--unknown" aria-hidden="true"></span></td><td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de canales.json"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="canales.json">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de canales.json" title="Más opciones de canales.json">⋮</button></div></div></td></tr>
+                <tr class="newrow"><td><span class="file-name">inventario_2026.csv</span> <span class="new-mark">nuevo</span></td><td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td><td class="num">120</td><td class="num size-cell"><span class="size-num">2,4 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.002%"></i></span></td><td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de inventario_2026.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="inventario_2026.csv">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de inventario_2026.csv" title="Más opciones de inventario_2026.csv">⋮</button></div></div></td></tr>
+                <tr class="newrow"><td><span class="file-name">resumen_q3.csv</span> <span class="new-mark">nuevo</span></td><td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td><td class="num">60</td><td class="num size-cell"><span class="size-num">1,5 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.001%"></i></span></td><td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de resumen_q3.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="resumen_q3.csv">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de resumen_q3.csv" title="Más opciones de resumen_q3.csv">⋮</button></div></div></td></tr>
+              </tbody>
+            </table>
+            </div>
+            <div class="paginate"><button class="d-btn d-btn-secondary" type="button">Cargar más</button></div>
+          </figure>
+        </div>
+        <p class="sec-note"><strong>Lo que hay que decidir.</strong> Un grupo puede recibir archivos en cualquier página (la lista es newest-first, así que una página nueva puede caer en una sesión ya visible o estrenar una). Eso deja dos preguntas que van a la sección 5: cómo el header comunica que el grupo está <strong>parcialmente cargado</strong> (¿un «puede haber más» junto al conteo? ¿un conteo abierto «4+»?), y si el orden de los grupos es por <strong>actividad reciente</strong>, por nombre o por tamaño. Mientras la lista siga siendo una sola página de 50 por vez, el grupo no puede saber su total sin un endpoint agrupado (backend, T2): este board dibuja el estado cliente honesto.</p>
+      </section>
+
+      <!-- ============ 4 · una sesión elegida en el filtro ============ -->
+      <section class="board-sec" id="s4">
+        <h2 class="sec-title">4 · Una sesión elegida en el filtro — un solo grupo, ya abierto, sin «Ocultar todo»</h2>
+        <p class="sec-note">Cuando el analista elige una sesión en <code>Ver sesión:</code> (por ejemplo «Validación del repintado»), la lista muestra <strong>solo ese grupo</strong>, ya <strong>desplegado</strong> con sus archivos. No hay <code>Ocultar todo</code>: con una única sesión a la vista, todo su contenido ya está visible y colapsar no tendría a qué. Este es el estado que reemplaza al viejo switch «Solo esta sesión» / «Todas las sesiones», que desaparece.</p>
+        <div class="tool-row">
+          <label class="tool-label" for="session-filter-one-view">Ver sesión:</label>
+          <div class="combo">
+            <button class="combo-control" type="button" id="session-filter-one-view" aria-haspopup="listbox" aria-expanded="false">
+              <span class="combo-value">Validación del repintado</span>
+              <svg class="combo-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="table-scroll table-scroll--noclip">
+          <table class="table">
+            <colgroup>
+              <col class="c-nombre-wide"><col class="c-formato"><col class="c-filas"><col class="c-tamano"><col class="c-acciones">
+            </colgroup>
+            <thead>
+              <tr><th>Nombre</th><th>Formato</th><th>Filas</th><th>Tamaño</th><th>Acciones</th></tr>
+            </thead>
+            <tbody>
+              <tr class="group-row">
+                <td colspan="5">
+                  <button class="group-head" type="button" aria-expanded="true" aria-controls="grp-only" aria-label="Validación del repintado, 4 archivos">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    Validación del repintado <span class="group-count">4 archivos</span>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+            <tbody id="grp-only">
+              <tr>
+                <td><span class="file-name">ventas_2026.csv</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                <td class="num">40</td>
+                <td class="num size-cell" title="1,2 KB de 100 MB — límite por archivo"><span class="size-num">1,2 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.001%"></i></span></td>
+                <td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de ventas_2026.csv"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="ventas_2026.csv">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de ventas_2026.csv" title="Más opciones de ventas_2026.csv">⋮</button></div></div></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">operaciones.xlsx</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="11" height="9" rx="1.5"/><path d="M2.5 7.5h11M2.5 10.5h11M6.7 4.5v9M9.8 4.5v9"/><path d="M4.5 4.5V2.6h4"/></svg>xlsx</span></td>
+                <td class="num">40</td>
+                <td class="num size-cell" title="7,6 KB de 100 MB — límite por archivo"><span class="size-num">7,6 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.007%"></i></span></td>
+                <td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de operaciones.xlsx"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="operaciones.xlsx">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de operaciones.xlsx" title="Más opciones de operaciones.xlsx">⋮</button></div></div></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">clientes.csv</span> <span class="chip" title="Este archivo no tiene perfil y todavía no está listo para el chat">Sin perfil</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.2h11M2.5 9.8h11M6.7 2.5v11M9.8 2.5v11"/></svg>csv</span></td>
+                <td class="num">25</td>
+                <td class="num size-cell" title="0,9 KB de 100 MB — límite por archivo"><span class="size-num">0,9 KB</span><span class="size-limit">de 100 MB</span><span class="size-bar" aria-hidden="true"><i class="size-fill" style="width:.0009%"></i></span></td>
+                <td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de clientes.csv"><option>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option selected>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="clientes.csv">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de clientes.csv" title="Más opciones de clientes.csv">⋮</button></div></div></td>
+              </tr>
+              <tr>
+                <td><span class="file-name">canales.json</span></td>
+                <td><span class="fmt"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 2.8c-1.6 0-2 .9-2 2.1 0 1-.3 1.4-1.4 1.4 1.1 0 1.4.4 1.4 1.4 0 1.2.4 2.1 2 2.1"/><path d="M9.6 2.8c1.6 0 2 .9 2 2.1 0 1 .3 1.4 1.4 1.4-1.1 0-1.4.4-1.4 1.4 0 1.2-.4 2.1-2 2.1"/></svg>json</span></td>
+                <td class="num">30</td>
+                <td class="num size-cell" title="1,9 KB — límite no disponible"><span class="size-num">1,9 KB</span><span class="size-bar size-bar--unknown" aria-hidden="true"></span><span class="sr-only">, límite desconocido</span></td>
+                <td><div class="actions"><span class="d-privacy-lane"><span class="exposure" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span><span class="d-select-wrap d-select-wrap-inline"><select class="d-select" aria-label="Privacidad de canales.json"><option selected>Heredar de la sesión</option><option>Completo</option><option>Agregados</option><option>Solo esquema</option><option>Enmascarado</option></select><svg class="d-select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></span><a class="d-actions-link d-lane-download" href="#descargar" download="canales.json">Descargar</a><button class="d-btn d-btn-danger d-lane-delete" type="button">Eliminar</button><div class="d-menu-wrap"><button class="d-icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones de canales.json" title="Más opciones de canales.json">⋮</button></div></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="sec-note"><strong>Por qué igual agrupa, aunque sea una sola sesión.</strong> Aunque haya un único grupo, el header <strong>lleva el nombre de la sesión una sola vez</strong>: los 159px de la columna <code>Sesión</code> —que en esta vista repetiría el mismo texto en las cuatro filas— pasan a <code>Nombre</code> (210→369). Es el mismo ahorro que en la vista «Todas» (sección 2): el <code>&lt;colgroup&gt;</code> agrupado queda 369/108/96/122/457 = 1152px, sin scroll a 1440. Se conserva el motivo por el que la columna se retira: su texto sería constante en cada fila y no aportaría nada que el header no diga ya.</p>
+      </section>
+
+      <!-- ============ 5 · accesibilidad ============ -->
+      <section class="board-sec" id="s5">
+        <h2 class="sec-title">5 · Accesibilidad del header de grupo — botón real, conteo anunciado y anillo de foco</h2>
+        <p class="sec-note">Cada header de grupo es un <code>&lt;button&gt;</code> de verdad, no un <code>&lt;div&gt;</code> con click: lleva <code>aria-expanded</code> (true/false según el estado) y <code>aria-controls</code> apuntando al <code>&lt;tbody&gt;</code> con las filas del grupo. El <strong>conteo va dentro del nombre accesible</strong> («Validación del repintado, 4 archivos»), así que se anuncia al enfocar el header. Cuando el grupo está colapsado, sus filas quedan <code>hidden</code> y la flecha rota -90°. El foco visible usa el anillo del sistema (<code>rgba(46,125,255,.25)</code>, 2px).</p>
+        <div class="anatomy">
+          <figure>
+            <figcaption>Abierto · <code>aria-expanded="true"</code></figcaption>
+            <div class="box">
+              <button class="group-head" type="button" aria-expanded="true" aria-label="Validación del repintado, 4 archivos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                Validación del repintado <span class="group-count">4 archivos</span>
+              </button>
+            </div>
+          </figure>
+          <figure>
+            <figcaption>Colapsado · <code>aria-expanded="false"</code></figcaption>
+            <div class="box">
+              <button class="group-head" type="button" aria-expanded="false" aria-label="One row check, 1 archivo">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                One row check <span class="group-count">1 archivo</span>
+              </button>
+            </div>
+          </figure>
+          <figure>
+            <figcaption>Foco visible</figcaption>
+            <div class="box">
+              <button class="group-head ring" type="button" aria-expanded="true" aria-label="Validación del repintado, 4 archivos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                Validación del repintado <span class="group-count">4 archivos</span>
+              </button>
+            </div>
+          </figure>
+        </div>
+        <p class="sec-note"><strong>El conteo y el «puede haber más».</strong> Con la paginación por cursor, el conteo es parcial mientras <code>hasMore</code> sea verdadero. La propuesta accesible es que el nombre diga el conteo cargado y, cuando <code>hasMore</code> esté activo, agregue «puede haber más» (por ejemplo «Validación del repintado, 4 archivos cargados, puede haber más»), en vez de anunciar un total que el cliente no conoce. La forma visual de ese aviso es la decisión (d).</p>
+      </section>
+
+      <!-- ============ 6 · decisiones ============ -->
+      <section class="board-sec" id="s6">
+        <h2 class="sec-title">6 · Decisiones — lo cerrado el 09/12/2026 y lo que sigue abierto</h2>
+        <p class="sec-note">El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong>, <strong>(b)</strong> y <strong>(d)</strong>; y resolvió <strong>(c)</strong> pidiendo quitar la barra vieja y sumar el buscador y el «Ocultar todo». El ítem <strong>(b)</strong> original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista: el modelo de datos no admite archivos sin sesión (ver la nota de la sección 2). La lista queda (a)-(e) sin hueco. Acá queda cada decisión con la recomendación aceptada citada en una línea, incluido el destino de la subida, que quedó en la sesión más reciente.</p>
+        <div class="decisions">
+          <div class="decision">
+            <h3>(a) Grupos abiertos o colapsados <span class="badge badge--ok">decidido 09/12/2026</span></h3>
+            <p class="rec"><b>Aceptado:</b> «el grupo más reciente <b>abierto</b> y el resto <b>colapsado</b>». Da jerarquía sin una pared de filas y el estado de reposo se lee de un vistazo.</p>
+            <p class="trade"><b>Descartado:</b> todo expandido por defecto reproduce la lista de hoy pero pierde el orden y el descanso visual que busca S2.</p>
+          </div>
+          <div class="decision">
+            <h3>(b) Orden de los grupos <span class="badge badge--ok">decidido 09/12/2026</span></h3>
+            <p class="rec"><b>Aceptado:</b> <b>actividad reciente</b>. Es el orden que la lista ya tiene (<code>created_at DESC, id DESC</code>) y el que el cursor de «Cargar más» respeta; los grupos no se rebarajan entre páginas.</p>
+            <p class="trade"><b>Descartado:</b> por nombre o tamaño chocan con el cursor (paginar con otro orden duplica o saltea filas); ordenar en serio pide keyset por tupla, backend.</p>
+          </div>
+          <div class="decision">
+            <h3>(c) La barra, unificada <span class="badge badge--ok">decidido 09/12/2026</span></h3>
+            <p class="rec"><b>Aceptado:</b> quitar <code>Ver archivos: (o) Solo esta sesión (o) Todas las sesiones</code> y el <code>Subir a la sesión:</code> de la izquierda; dejar <b>una sola fila</b> con <code>Ver sesión:</code> (buscador, default <code>Todas</code>) y un <code>Ocultar todo</code> que existe solo con al menos un grupo abierto, y <b>mudar el destino de la subida a la zona de subida</b>.</p>
+            <p class="trade"><b>Por qué:</b> un <code>&lt;select&gt;</code> cuyo default es <code>Todas</code> ya no puede ser destino de subida (no hay conversación dónde guardar); por eso el destino vive donde ocurre la subida. La fila y el dropzone están en la sección 1.</p>
+          </div>
+          <div class="decision">
+            <h3>(d) Grupo parcialmente cargado <span class="badge badge--ok">decidido 09/12/2026</span></h3>
+            <p class="rec"><b>Aceptado:</b> el aviso abierto «<b>4 archivos · puede haber más</b>» atado a <code>hasMore</code>, con la misma aclaración en el nombre accesible. Nunca un total inventado.</p>
+            <p class="trade"><b>Descartado:</b> el conteo exacto («4 de 12») exige un endpoint agrupado que hoy no existe (backend, T2); el aviso abierto es honesto con lo cargado.</p>
+          </div>
+          <div class="decision">
+            <h3>(e) ¿A qué sesión sube un archivo por defecto? <span class="badge badge--ok">decidido 09/12/2026</span></h3>
+            <p class="q">El <code>Subir a:</code> vive en la zona de subida; ¿qué sesión trae elegida al entrar?</p>
+            <p class="rec"><b>Aceptado:</b> la <b>sesión más reciente</b>. Es el lugar donde el analista acaba de trabajar y el que la lista ya pone primero; no depende de qué esté mirando.</p>
+            <p class="trade"><b>Costo asumido:</b> si el analista filtró la vista a otra sesión, la subida puede caer en una conversación distinta a la que tiene en pantalla. Descartado: que <code>Subir a:</code> siga a la sesión que se está mirando cuando el filtro deja una sola — cambia el destino sin que el usuario lo pida.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<p class="caption">
+  <strong>Board 03 · Archivos, agrupar la lista por sesión (T1 / S2, S7 · <code>design/archivos-ux/</code>).</strong>
+  Esta es la propuesta que el maintainer pidió primero, verbatim: <em>«Agrupar por sesión en vez de repetirla como columna. Hoy "Ventas 2026" aparece dos veces en la columna Sesión, y un archivo sin sesión muestra "—". Agrupar visualmente (un header colapsable por sesión, con los archivos anidados debajo) elimina la repetición y de paso te da jerarquía gratis... el archivo sin sesión (devoluciones.json) se destaca solo, en su propia sección "Sin sesión", en vez de perderse con un guión poco visible.»</em>
+  <br><br>
+  <strong>Qué se dibuja y dónde vive.</strong> La lista de Archivos con un <strong>header colapsable por sesión</strong> (nombre + conteo), los archivos anidados con el mismo nombre, formato, filas, tamaño y acciones que renderiza la tabla de hoy, un grupo <strong>abierto</strong> («Validación del repintado», 4 archivos) y uno <strong>colapsado</strong> («One row check», 1 archivo), y el crecimiento de un grupo al pulsar <strong>«Cargar más»</strong>. La tabla reusa la geometría del board 02 y la celda de tamaño del código (<code>web/src/styles/global.css:1652-1703</code>): flujo de bloque, ritmo de <code>margin-top: 5px</code>, vía <code>--gridline</code>, relleno de acento con <code>min-width: 2px</code> y estado <strong>rayado</strong> cuando el límite no se leyó. No es la versión flex del board 02.
+  <br>
+  <strong>Procedencia, con <code>path:linea</code>.</strong> La tabla del código está en <code>web/src/styles/global.css:1553-1746</code>; la fila y sus acciones en <code>FilesView.tsx:622-699</code>; la columna Sesión actual (con su guion defensivo inalcanzable) en <code>FilesView.tsx:672</code>; el switch de modos en <code>FilesView.tsx:177,309-323</code>. La paginación por cursor con «Cargar más» está en <code>web/src/queries/useFiles.ts:62,117,124</code> y <code>server/api/routers/files.py:573-590</code>, y el botón real en <code>FilesView.tsx:473-484</code>. El header de grupo y el conteo <strong>no existen hoy</strong>: son la dirección de este board, y agrupar de verdad es backend + frontend (S2, T2 diferida).
+  <br>
+  <strong>La restricción que el board no puede esconder.</strong> «Todas las sesiones» es <strong>paginada por cursor</strong> con «Cargar más»: la primera página trae 50 archivos y el cliente infiere que hay más cuando la página vino llena (<code>lastPage.length === FILES_PAGE_SIZE</code>). Por eso <strong>los grupos se arman con lo ya cargado y crecen al paginar</strong>, y el conteo del header es parcial mientras <code>hasMore</code> sea verdadero. Un total exacto por sesión exige que la respuesta deje de ser una lista plana y pase a páginas explícitas o <code>{groups:[...]}</code> —cambio de contrato de <code>GET /api/files</code>—, que es justamente el grueso de T2. En el modo «Solo esta sesión», la columna Sesión es constante en todas las filas: redundante por definición.
+  <br>
+  <strong>Las alternativas que se rechazaron.</strong> (1) <strong>Agrupar sin tocar el backend</strong>, solo en el cliente: agrupa lo cargado y los grupos crecen raro con «Cargar más», sin poder decir cuántos archivos tiene una sesión en total; es la versión que el board dibuja como estado honesto, no como destino. (2) <strong>Mantener la columna Sesión y además agrupar</strong>: repite el nombre en cada fila y desperdicia 159px que el nombre del archivo aprovecha mejor; contradice el «en vez de repetirla como columna» de S2. (3) <strong>Dejar el archivo sin sesión como fila con guion «—»</strong>: era la dirección de S2, pero el archivo sin sesión no existe —el esquema lo prohíbe (nota de la sección 2)—, así que la sección se retiró en vez de reubicarse. (4) <strong>Usar la celda de tamaño flex del board 02</strong>: un <code>&lt;td&gt;</code> con <code>display:flex</code> sale del layout de tabla y una fila crecida muestra el fondo de página como una banda negra; la celda del código es flujo de bloque.
+  <br>
+  <strong>Alcance.</strong> Este board es <strong>solo diseño</strong> (S7): primero el board, después el código. Nada de lo que se dibuja aquí se implementó; la agrupación (T2) está <strong>diferida, no descartada</strong>, y cada cambio de comportamiento irá en su commit con su review nativa, separado del repintado.
+  <br><br>
+  <strong>Registro de decisiones · 09/12/2026.</strong> El maintainer leyó el board y respondió: aceptó las recomendaciones de <strong>(a)</strong> —el grupo más reciente abierto y el resto colapsado—, <strong>(b)</strong> —orden por actividad reciente, el que el cursor ya respeta— y <strong>(d)</strong> —un grupo parcial dice «4 archivos · puede haber más» atado a <code>hasMore</code>, nunca un total inventado—. Resolvió <strong>(c)</strong> quitando la barra vieja (<code>Ver archivos: Solo esta sesión / Todas las sesiones</code> y el <code>Subir a la sesión:</code> de la izquierda) y sumando <strong>una sola fila</strong> con un <strong>buscador de sesión</strong> por nombre —<code>Todas</code> por defecto, filtrado visible con varias sesiones— y un <strong>«Ocultar todo»</strong> que se activa solo con al menos una sesión ampliada, se deshabilita sin ninguna y <strong>no existe</strong> cuando el filtro deja una única sesión (ahí se muestra esa, desplegada; sección 4). Como un <code>&lt;select&gt;</code> que por defecto dice <code>Todas</code> no puede ser destino de una subida, el <strong>destino se mudó a la zona de subida</strong> (<code>Subir a:</code> inline, con la sesión más reciente por defecto; sección 1). <strong>El ítem (b) original —¿«Sin sesión» va primero o último?— quedó resuelto por evidencia y se retiró de la lista</strong>: la tabla <code>files</code> declara <code>chat_session TEXT NOT NULL … ON DELETE CASCADE</code> (<code>server/migrations/0001_init.sql:45</code>) y el esquema vivo devuelve 0 archivos sin sesión y 0 huérfanos, así que un archivo sin sesión no existe y la sección se eliminó del board (los <code>archives</code>, que sí sobreviven al borrado de su chat con <code>ON DELETE SET NULL</code>, viven en otra tabla: <code>server/migrations/0005_archives_survive_session_delete.sql</code>). Quesó decidido también el destino de la subida, <strong>(e)</strong>: <code>Subir a:</code> arranca en la <strong>sesión más reciente</strong>, con el costo asumido de que subir desde una vista filtrada pueda caer en otra conversación que la de la pantalla. Con esto el board no tiene decisiones abiertas.
+</p>
+</body>
+</html>
