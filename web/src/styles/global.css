@@ -1406,64 +1406,50 @@ already say which conversation is open. */
   letter-spacing: -0.02em;
 }
 
-/* Toolbar: the session picker and the list filter share one baseline. */
-.d-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  flex-wrap: wrap;
-  padding-bottom: var(--d-shift-lg);
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--d-gridline);
-}
-
-.d-field {
-  display: flex;
-  align-items: center;
-  gap: var(--d-shift-md);
-}
-
-.d-field > label,
-.d-field > legend {
-  color: var(--d-ink-dim);
-  font-size: 13px;
-}
-
-/* The toolbar select is inline like the row selects, but the board gives the
-   session picker its own 200px minimum. */
-.d-toolbar .d-select-wrap-inline {
-  min-width: 200px;
-}
-
-.d-radios {
+/* Grouped Files screen — one tool row (S8).
+   The old `Ver archivos:` radios and the `Subir a la sesión:` select left the
+   top bar: the grouped list is the only view. One row holds the session search
+   (empty = Todas) and, only when more than one group is visible, the
+   collapse-all control pushed to the far right. */
+.d-tool-row {
   display: flex;
   align-items: center;
   gap: var(--d-shift-lg);
-  border: 0;
-  margin: 0;
-  padding: 0;
+  margin: 0 0 var(--d-shift-lg);
 }
 
-.d-radios legend {
-  float: left;
-  margin: 0 var(--d-shift-lg) 0 0;
-  padding: 0;
-}
-
-.d-radio {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.d-tool-label {
   color: var(--d-ink);
   font-size: 14px;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-.d-radio input {
-  accent-color: var(--d-accent);
-  width: 16px;
-  height: 16px;
-  margin: 0;
+.d-files-search {
+  flex: 1;
+  max-width: 360px;
+  min-width: 220px;
+}
+
+.d-files-search::placeholder {
+  color: var(--d-ink-faint);
+}
+
+.d-tool-hide {
+  margin-left: auto;
+  flex: none;
+}
+
+/* Upload destination: `Subir a:` lives inside the dropzone, where the upload
+   happens — a control whose default is `Todas` cannot be the destination. */
+.d-drop-dest {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--d-shift-md);
+  margin-top: var(--d-shift-lg);
+}
+
+.d-drop-dest .d-select-wrap-inline {
+  min-width: 200px;
 }
 
 /* Dropzone --------------------------------------------------------------- */
@@ -1584,6 +1570,11 @@ already say which conversation is open. */
 .d-files-table col.d-files-col-tamano { width: 122px; }
 .d-files-table col.d-files-col-sesion { width: 159px; }
 .d-files-table col.d-files-col-acciones { width: 457px; }
+
+/* Grouped view: the Session column is retired (S2) because the group header
+   says the session once, so its 159px widen `Nombre`. 369/108/96/122/457 =
+   1152px, still no horizontal scroll at a 1440 viewport. */
+.d-files-table col.d-files-col-nombre-wide { width: 369px; }
 
 .d-files-table th {
   position: sticky;
@@ -1928,6 +1919,82 @@ already say which conversation is open. */
 
 .d-paginate {
   margin-top: 12px;
+}
+
+/* ---------- Grouped files: collapsible session headers (S2) --------------
+   One <tbody> per group: a header row with a real disclosure <button>
+   (`aria-expanded`/`aria-controls`) and a second <tbody> holding that group's
+   files. The arrow rotates -90° while collapsed. */
+.d-files-table tbody tr.d-files-group-row td {
+  background: var(--d-surface);
+  padding: 10px var(--d-shift-md);
+  /* The shared `tbody tr:last-child` rule drops the border on every tbody's
+     last row; the header keeps its separator above the files. Same
+     specificity as that rule, so order decides. */
+  border-bottom: 1px solid var(--d-gridline);
+}
+
+.d-files-table tbody tr.d-files-group-row:hover td {
+  background: var(--d-surface);
+}
+
+.d-files-group-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--d-shift-md);
+  padding: var(--d-shift-sm) 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--d-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.d-files-group-head:hover {
+  background: var(--d-surface-raised);
+}
+
+.d-files-group-head:focus-visible {
+  outline: 2px solid var(--d-accent-focus-ring);
+  outline-offset: 2px;
+}
+
+.d-files-group-head svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--d-ink-dim);
+  transition: transform var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-files-group-head[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.d-files-group-count {
+  font-family: var(--d-font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--d-ink-dim);
+}
+
+.d-files-group-note {
+  font-size: 12px;
+  color: var(--d-ink-dim);
+}
+
+.d-files-group-status {
+  padding: var(--d-shift-md);
+  color: var(--d-ink-dim);
+  font-size: 13px;
+}
+
+.d-files-group-status .d-btn {
+  margin-left: var(--d-shift-md);
 }
 
 /* Confirmation dialog ---------------------------------------------------- */

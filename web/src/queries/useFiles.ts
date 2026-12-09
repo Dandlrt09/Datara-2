@@ -113,6 +113,7 @@ function usePagedFiles<T extends { id: number }>(
   queryKey: QueryKey,
   fetchPage: (before?: number) => Promise<T[]>,
   enabled: boolean,
+  staleTime?: number,
 ): UseFilesPagedResult<T> {
   const query = useInfiniteQuery({
     queryKey,
@@ -125,6 +126,11 @@ function usePagedFiles<T extends { id: number }>(
         ? lastPage[lastPage.length - 1]?.id
         : undefined,
     enabled,
+    // Only the per-session list passes a staleTime. A loaded group stays
+    // cached across collapse/re-expand (the gate flipping `enabled` off then
+    // on must not refetch) and refreshes through the `["files"]`
+    // invalidation that upload/delete/rename already fire.
+    ...(staleTime === undefined ? {} : { staleTime }),
   });
 
   const data = useMemo(
@@ -152,19 +158,55 @@ function usePagedFiles<T extends { id: number }>(
 }
 
 /** Per-session files list, cursor-paginated like the global one. Disabled
- * until a session is selected. Query key `["files", sessionId]` sits under the
- * `["files"]` prefix, so upload/delete/rename invalidations refresh it. */
+ * until a session is selected AND the caller opts in.
+ *
+ * `enabled` is the S10 gate: the grouped Files screen renders one hook per
+ * group, so a collapsed group passes `false` and issues no request until the
+ * user expands it. The cached pages of an expanded group survive a collapse
+ * (`staleTime: Infinity`), and only a `["files"]` invalidation refreshes
+ * them. Query key `["files", sessionId]` still sits under the `["files"]`
+ * prefix, so upload/delete/rename invalidations keep working. */
 export function useFiles(
   sessionId: string | null,
+  enabled = true,
 ): UseFilesPagedResult<UploadedFile> {
   return usePagedFiles(
     ["files", sessionId],
     (before) => fetchSessionFilesPage(sessionId as string, before),
-    !!sessionId,
+    enabled && !!sessionId,
+    Infinity,
   );
 }
 
 export type UseFilesGlobalResult = UseFilesPagedResult<FileListItem>;
+
+/** Mirrors server `FileGroup` (server/api/routers/files.py).
+ *
+ * One header per chat session that owns at least one file: its exact
+ * `file_count` (`COUNT(*)`), its latest activity and its title. The route is
+ * deliberately unpaginated — the sessions list is small and cursorless — so
+ * this is a bare list, not a page. */
+export interface FileGroup {
+  session_id: string;
+  session_title: string;
+  updated_at: string;
+  file_count: number;
+}
+
+/** Group headers for the grouped Files screen: `GET /api/files/groups`.
+ *
+ * The key `["files","groups"]` sits under the `["files"]` prefix that
+ * upload/delete/rename/sheet-change already invalidate, so the header counts
+ * and the group order stay coherent with the rows: without that, the header
+ * would keep saying "3 archivos" after the fourth upload lands. The per-group
+ * files still come from `useFiles(sessionId, enabled)`, and `useFilesGlobal`
+ * (the AppShell wizard trigger) is untouched. */
+export function useFileGroups() {
+  return useQuery({
+    queryKey: ["files", "groups"],
+    queryFn: () => api.get<FileGroup[]>("/api/files/groups"),
+  });
+}
 
 /** Global files list, accumulated across cursor pages.
  *
