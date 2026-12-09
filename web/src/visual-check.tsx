@@ -22,12 +22,13 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SaveAnalysisDialog } from "./components/SaveAnalysisDialog";
 import { PrivacyPanel } from "./components/PrivacyPanel";
+import FilesView from "./routes/FilesView";
 // The document defaults, the `.d-*` classes and the `d-fade-in`/`d-rise`
 // keyframes the dialogs animate with all live here.
 import "./styles/global.css";
 
 /** The surfaces the harness can mount, keyed by the `?surface=` value. */
-const SURFACES = ["save-analysis", "privacy"] as const;
+const SURFACES = ["save-analysis", "privacy", "files"] as const;
 type Surface = (typeof SURFACES)[number];
 
 function readSurface(): Surface {
@@ -40,6 +41,12 @@ const noop = () => {};
 function Harness({ surface }: { surface: Surface }) {
   if (surface === "privacy") {
     return <PrivacyPanel sessionId="visual-check-session" open onClose={noop} />;
+  }
+  if (surface === "files") {
+    // `FilesView` mounts without a router; its per-row queries are answered by
+    // the Playwright `page.route` fixtures in `files.e2e.ts`, same as the
+    // privacy surface above. No test-only code path lives here.
+    return <FilesView />;
   }
   return (
     <SaveAnalysisDialog
