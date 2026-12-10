@@ -1,8 +1,14 @@
 # Datara design system — Dark Cockpit
 
 Source of truth: the code. Every value below was re-harvested read-only from the code on 2026-12-09 (the first
-harvest was 2026-12-07); the token tables were re-matched against the code and still agree exactly, and what
-changed in the code since then is recorded in the Files table family, Components and Motion sections. The
+harvest was 2026-12-07, the second the same day, before the grouped-files work). This third pass follows `ba68758`
+(group the Files list by session) and `92aaeee` (the session filter becomes a dropdown). The token tables were
+re-matched for the third time and still agree with `tokens.ts`/`motion.ts` exactly; nothing in the palette, the type
+scale, spacing, radius, elevation or motion moved. What did change is the tool row that replaced the retired
+`Ver archivos:` radios and the `Subir a la sesión:` select, and the collapsible group headers inside the Files table;
+both are recorded in Components and Files table family, and the line numbers cited for those two families were read
+from the working tree in this pass. Line numbers for rules this pass did not touch are carried over from the second
+harvest and rot as the file grows. The
 harvest reads `web/src/design/tokens.ts` (visual), `web/src/design/motion.ts` (temporal),
 `web/src/design/plotlyTheme.ts` (chart chrome) and `web/src/styles/global.css`
 (the CSS custom-property mirror and the shared `.d-*` classes). The lineage is
@@ -208,7 +214,20 @@ Rules of motion:
   fixed` with a six-column `<colgroup>`, a sticky `th` on `bg-base`, 12px uppercase 500 `+0.04em` in `ink-dim`, mono
   tabular numerals, no zebra stripes (1px `gridline` row borders only), row hover `surface-raised`, and a one-shot
   `d-row-in` reveal staggered 60ms per row. The whole family — wrapper, `<colgroup>`, cell helpers and the size cell
-  — is detailed under **Files table family** below.
+  — is detailed under **Files table family** below. Source range `:1553-1996` after the grouped rows landed.
+- **Files tool row** (`.d-tool-row`, `.d-tool-label`, `.d-tool-hide`, `global.css:1410-1452`): one flex row above the
+  grouped table, `--d-shift-lg` gap, no bottom hairline. Label is `Ver sesión:` at 14px `--d-ink`, wrapping never.
+  The dropdown is a `.d-select` inside a `.d-select-wrap-inline` wearing the shared skin: `flex: 1`,
+  `min-width: 220px`, `max-width: 360px`, first option `Todas` and one option per session title. To its far right,
+  pushed by `.d-tool-hide` (`margin-left: auto`), sits the `Ocultar todo` control — a `.d-btn .d-btn-secondary` that
+  renders only when more than one group is visible and stays `disabled` while no group is expanded. Choosing `Todas`
+  resets the expanded state to the default (the most recent group open, the rest closed), so the previous filter's
+  disclosure state cannot leak into the next one. The whole row is not rendered when there are no sessions: there is
+  nothing to filter and nothing to collapse. The old `.d-toolbar`, `.d-field`, `.d-radios` and `.d-radio` classes are
+  gone from the CSS: do not cite them.
+- **Upload destination** (`.d-drop-dest`, `global.css:1442-1451`): `Subir a:` moved inside the dropzone, where the
+  upload happens, with its own `.d-select-wrap-inline` at `min-width: 200px`. A control whose default is `Todas`
+  cannot be the destination of an upload, so it may not live in the shared tool row.
 - **Charts** (`web/src/design/plotlyTheme.ts`): transparent paper and plot background, `gridline` grid, mono 11px tick
   labels, `ink-dim` axes in the sans stack, themed hover tooltip and modebar. The figure always wins on anything it
   declares; the theme supplies defaults only. No `colorway`: the system has no multi-series ramp and shipping one would
@@ -242,7 +261,7 @@ Rules of motion:
 
 ## Files table family
 
-The Archivos screen's table, harvested from `web/src/styles/global.css:1553-1746`. It is not a generic `.d-table`
+The Archivos screen's table, harvested from `web/src/styles/global.css:1553-1996`. It is not a generic `.d-table`
 (that class does not exist); every rule below is the code.
 
 - **Wrapper `.d-files-table-scroll`** (`:1553-1560`): `overflow: visible`; `overflow-x: auto` only under
@@ -250,7 +269,9 @@ The Archivos screen's table, harvested from `web/src/styles/global.css:1553-1746
   clip and the scroll comes back only where the table actually overflows.
 - **Table `.d-files-table`** (`:1565-1569`): `width: 100%`, `border-collapse: collapse`, `table-layout: fixed`.
 - **`<colgroup>` widths** (`:1581-1586`): six decided columns summing 1152px — the room a 240px sidebar plus 24px
-  page padding leave at a 1440 viewport, so the table fits with no horizontal scroll. 210/108/96/122/159/457.
+  page padding leave at a 1440 viewport, so the table fits with no horizontal scroll. 210/108/96/122/159/457. The
+  grouped view retires the Session lane (`:1569` keeps the 159px column for any non-grouped render) and
+  `col.d-files-col-nombre-wide` (`:1575`) widens Nombre to 369px: 369/108/96/122/457 = 1152px, still no scroll.
 - **Sticky `th`** (`:1588-1602`): `position: sticky; top: 0`, background `--d-bg-base`, `padding: --d-shift-md
   --d-shift-sm`, `--d-border-subtle` bottom border, 12px / 500 / `+0.04em` uppercase in `--d-ink-dim`, `white-space:
   nowrap`.
@@ -266,6 +287,26 @@ The Archivos screen's table, harvested from `web/src/styles/global.css:1553-1746
 - **`.d-files-chip`** (`:1738-1746`): the small warning-family "Sin perfil" marker — 2px 6px padding, radius 4px,
   `--d-warning` border, `--d-warning-surface` fill, `--d-warning-text`, 12px 500.
 - **`.d-sr-only`** (`:1702-1712`): the screen-reader-only helper (1px clip technique), added for the size cell.
+
+### Grouped rows
+
+One `<tbody>` per session group (`global.css:1919-1996`). The header is a real `<button>` inside its own row, not a
+styled `tr`: a `tr` cannot carry `aria-expanded`, and a div would lose the keyboard.
+
+- **Header row `.d-files-group-row`** (`:1926-1937`): `--d-surface` on every `td`, `10px --d-shift-md` padding, and a
+  `--d-gridline` bottom border that survives the shared `tbody tr:last-child` rule, which would otherwise strip the
+  separator between a header and its own files (same specificity, so source order decides). Row hover keeps
+  `--d-surface`: a header is not a data row and must not light up like one.
+- **`.d-files-group-head`** (`:1939-1962`): inline-flex, `--d-shift-md` gap, 13px 500 `--d-ink`, transparent fill,
+  radius 6px, `--d-surface-raised` on hover and the 2px `--d-accent-focus-ring` outline on focus. It is the whole
+  disclosure target, so the chevron is never the only thing to hit.
+- **Chevron** (`:1964-1974`): 14px `--d-ink-dim`, rotated `-90deg` while `aria-expanded="false"`, transitioning
+  `transform` on `--d-duration-fast` with `--d-ease-standard`. Rotation, never a swap of two icons.
+- **`.d-files-group-count`** (`:1976-1981`): `--d-font-mono` at 12px 400 in `--d-ink-dim`. The count reads
+  `3 archivos` in the accessible name; the mono face is what makes two counts comparable at a glance.
+- **`.d-files-group-note`** and **`.d-files-group-status`** (`:1983-1996`): 12px and 13px `--d-ink-dim`; the status
+  line carries an inline `.d-btn` with a `--d-shift-md` left margin for the empty-group and error cases, so a group
+  that failed says so in the row instead of vanishing.
 
 ### Size cell
 

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=768">
+<title>Datara — Historial · C · Ficha en viewport angosto</title>
+<style>
+/*
+  Historial — Dirección C en viewport angosto (768px).
+
+  GUARDADO PARA MOBILE. No forma parte del slice aprobado: la dirección aprobada
+  es 03-ficha-detalle.html a 1440. Este board se queda como referencia para el día
+  que Datara llegue a mobile; no se implementa ahora.
+
+  QUÉ RESPONDE. Es el chequeo que Claude pidió antes de implementar: la ficha de
+  la dirección C vive al costado de la lista y eso necesita ancho real. Acá el
+  shell está en modo rail (768-1023px, system.md § Responsive): la barra baja a 64px
+  de iconos y el ancho de contenido queda en 672px. A ese ancho la lista y la ficha
+  no entran lado a lado sin ahogarse, así que se APILAN: la lista queda arriba, con
+  altura máxima y scroll propio, y la ficha debajo, a todo el ancho.
+
+  POR QUÉ APILAR Y NO ENCOGER EL PANEL. Dos columnas de 380px no existen en 672px.
+  Forzar el panel a ~300px rompe lo único que la dirección C aporta: la vista previa
+  con datos reales. Apilado, la ficha conserva su ancho y la lista conserva su rol de
+  índice. La lista no se convierte en un desplegable porque volver a ella tiene que
+  costar cero.
+
+  <768px (no dibujado). El rail pasa a drawer off-canvas, según system.md. Ahí la
+  lista y la ficha dejan de convivir: elegir un análisis navega a la ficha como vista
+  propia, con un «Volver» explícito. Ese board queda pendiente si Datara llega a mobile.
+
+  COPY. El `h1` dice «Historial» (el código dice «Análisis»); el resto es literal de
+  ArchiveList.tsx: «Buscar análisis…», «Reabrir», «Exportar», «Renombrar», «Borrar»,
+  «No se encontraron análisis». Vocabulario unificado: «chat», nunca «conversación».
+*/
+  :root{
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --d-fast:120ms; --d-base:180ms;
+    --ease:cubic-bezier(0.2,0,0,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{width:768px;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:1180px}
+
+  /* ---------- rail 64px: 768-1023px, iconos con nombre accesible ---------- */
+  .rail{flex:none;width:64px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent);margin-bottom:14px}
+  .nav-item{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:8px;color:var(--dim);text-decoration:none;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .nav-item:hover{color:var(--ink);background:var(--raised)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{width:20px;height:20px}
+  .rail-user{margin-top:auto}
+  .avatar{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;font-size:13px;color:var(--ink)}
+
+  /* ---------- contenido: 672px útiles ---------- */
+  .main{flex:1;min-width:0}
+  .page{padding:16px 16px 32px}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 14px}
+  .page-title{margin:0;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .count-label{margin:0;font-size:13px;color:var(--dim);white-space:nowrap}
+  .tools{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+  .search{display:flex;align-items:center;gap:8px;background:var(--surf);border:1px solid var(--bsub);border-radius:8px;padding:6px 10px;transition:border-color var(--d-fast) var(--ease)}
+  .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+  .search svg{flex:none;width:16px;height:16px;color:var(--dim)}
+  .search input{flex:1;min-width:0;background:transparent;border:0;color:var(--ink);font:inherit;font-size:14px;padding:2px 0}
+  .search input::placeholder{color:var(--dim)}
+  .search input:focus{outline:0}
+  .segmented{display:flex;gap:2px;padding:2px;background:var(--surf);border:1px solid var(--bsub);border-radius:8px}
+  .seg{flex:1;padding:6px 8px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .seg:hover{color:var(--ink)}
+  .seg[aria-pressed="true"]{background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1px var(--bhover)}
+
+  /* ---------- lista: índice con altura máxima, no jerarquía ---------- */
+  .list-card{border:1px solid var(--bsub);border-radius:10px;background:var(--surf);overflow:hidden;margin-bottom:20px}
+  .list{max-height:248px;overflow:auto;padding:6px}
+  .item{display:block;width:100%;text-align:left;background:none;border:0;border-left:2px solid transparent;border-radius:6px;padding:8px 10px;margin-bottom:2px;cursor:pointer;color:var(--ink);font:inherit;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease)}
+  .item:hover{background:var(--raised)}
+  .item[aria-selected="true"]{background:var(--accsub);border-left-color:var(--accent)}
+  .item-name{display:block;font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item[aria-selected="true"] .item-name{color:#afc6ff}
+  .item-meta{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .chip{display:inline-flex;align-items:center;max-width:180px;padding:1px 6px;border-radius:4px;border:1px solid var(--warn);background:var(--warn-surf);color:var(--warn-text);font-family:var(--mono);font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .list-foot{padding:8px 12px;border-top:1px solid var(--bsub);display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .list-hint{font-size:12px;color:var(--dim)}
+
+  /* ---------- ficha: mismo contenido que C, otro ancho ---------- */
+  .ficha{border:1px solid var(--bsub);border-radius:10px;background:var(--surf)}
+  .detail-head{padding:16px;border-bottom:1px solid var(--grid);display:flex;flex-direction:column;gap:12px}
+  .detail-title{margin:0 0 4px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em}
+  .detail-sub{margin:0;font-size:12.5px;color:var(--dim);font-family:var(--mono)}
+  /* las acciones envuelven en vez de truncar la etiqueta: la altura crece */
+  .detail-actions{display:flex;flex-wrap:wrap;gap:8px}
+  .btn{border:1px solid transparent;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-primary:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-ghost{background:transparent;color:var(--dim);border-color:transparent;padding:6px 8px}
+  .btn-ghost:hover{color:var(--ink);background:var(--raised)}
+  .btn-danger{background:transparent;color:var(--err);border-color:transparent;padding:6px 8px}
+  .btn-danger:hover{background:var(--err-surf)}
+  .facts{margin:0;padding:14px 16px;display:grid;grid-template-columns:repeat(2,1fr);gap:14px 16px;border-bottom:1px solid var(--grid)}
+  .fact dt{margin:0 0 2px;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+  .fact dd{margin:0;font-size:15px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+  .fact dd.small{font-size:13px;font-family:var(--sans)}
+  .section{padding:14px 16px}
+  .section-title{margin:0 0 10px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);font-weight:500}
+  .files{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+  .files .chip{max-width:none}
+  .link{color:var(--accent);text-decoration:none;font-size:13px}
+  .link:hover{color:#afc6ff;text-decoration:underline;text-underline-offset:3px}
+  /* la tabla no se aplasta: scrollea adentro de su sección, regla del sistema */
+  .table-scroll{overflow-x:auto;margin:0 -16px;padding:0 16px}
+  .preview{width:100%;min-width:520px;border-collapse:collapse;font-size:12.5px}
+  .preview caption{caption-side:top;text-align:left;padding-bottom:8px;color:var(--dim);font-size:12.5px}
+  .preview th{text-align:left;padding:6px 10px;border-bottom:1px solid var(--bsub);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);font-weight:500;white-space:nowrap}
+  .preview td{padding:7px 10px;border-bottom:1px solid var(--grid);color:var(--ink);white-space:nowrap}
+  .preview tbody tr:last-child td{border-bottom:0}
+  .preview .n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .empty-note{margin:16px 0 0;padding:24px;border:1px dashed var(--bhover);border-radius:10px;text-align:center;color:var(--dim)}
+  .empty-note strong{display:block;color:var(--ink);font-weight:500;font-size:15px;margin-bottom:4px}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Navegación principal">
+    <span class="dot" aria-hidden="true"></span>
+    <a class="nav-item" href="#" title="Chat" aria-label="Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg></a>
+    <a class="nav-item" href="#" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></a>
+    <a class="nav-item active" href="#" title="Historial" aria-label="Historial" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></a>
+    <a class="nav-item" href="#" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg></a>
+    <a class="rail-user" href="#" title="Daniel · Perfil local" aria-label="Perfil de Daniel"><span class="avatar" aria-hidden="true">D</span></a>
+  </nav>
+
+  <main class="main">
+    <div class="page">
+      <div class="head">
+        <h1 class="page-title">Historial</h1>
+        <p class="count-label" id="countLabel">12 guardados</p>
+      </div>
+
+      <div class="tools">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg>
+          <label class="sr-only" for="q">Buscar análisis</label>
+          <input id="q" type="search" placeholder="Buscar análisis…" autocomplete="off">
+        </div>
+        <div class="segmented" role="group" aria-label="Filtrar por chat de origen">
+          <button class="seg" type="button" aria-pressed="true" data-filter="all">Todos</button>
+          <button class="seg" type="button" aria-pressed="false" data-filter="chat">Con chat</button>
+          <button class="seg" type="button" aria-pressed="false" data-filter="orphan">Sin chat</button>
+        </div>
+      </div>
+
+      <div class="list-card">
+        <div class="list" role="listbox" aria-label="Análisis" id="list">
+          <button class="item" type="button" role="option" aria-selected="true" data-chat="1" data-name="Ventas por región, primer trimestre" data-created="12 feb 2026, 18:40" data-rows="1.248" data-cols="9" data-files="ventas_2025.xlsx" data-q="ventas por region primer trimestre ventas_2025.xlsx">
+            <span class="item-name">Ventas por región, primer trimestre</span>
+            <span class="item-meta"><span class="chip">ventas_2025.xlsx</span><span style="margin-left:auto">12 feb</span></span>
+          </button>
+          <button class="item" type="button" role="option" aria-selected="false" data-chat="1" data-name="Cartera de clientes por antigüedad" data-created="12 feb 2026, 11:05" data-rows="642" data-cols="11" data-files="cartera_clientes.csv" data-q="cartera de clientes por antiguedad cartera_clientes.csv">
+            <span class="item-name">Cartera de clientes por antigüedad</span>
+            <span class="item-meta"><span class="chip">cartera_clientes.csv</span><span style="margin-left:auto">12 feb</span></span>
+          </button>
+          <button class="item" type="button" role="option" aria-selected="false" data-chat="1" data-name="Cruce de ventas y cartera" data-created="11 feb 2026, 20:12" data-rows="1.248" data-cols="13" data-files="ventas_2025.xlsx, cartera_clientes.csv" data-q="cruce de ventas y cartera ventas_2025.xlsx cartera_clientes.csv">
+            <span class="item-name">Cruce de ventas y cartera</span>
+            <span class="item-meta"><span class="chip">ventas_2025.xlsx</span><span style="margin-left:auto">11 feb</span></span>
+          </button>
+          <button class="item" type="button" role="option" aria-selected="false" data-chat="1" data-name="Costos por proveedor, enero" data-created="11 feb 2026, 09:31" data-rows="318" data-cols="7" data-files="costos_ene.xlsx" data-q="costos por proveedor enero costos_ene.xlsx">
+            <span class="item-name">Costos por proveedor, enero</span>
+            <span class="item-meta"><span class="chip">costos_ene.xlsx</span><span style="margin-left:auto">11 feb</span></span>
+          </button>
+          <button class="item" type="button" role="option" aria-selected="false" data-chat="0" data-name="Productos sin movimiento" data-created="08 feb 2026, 13:47" data-rows="2.310" data-cols="8" data-files="inventario_full.xlsx" data-q="productos sin movimiento inventario_full.xlsx">
+            <span class="item-name">Productos sin movimiento</span>
+            <span class="item-meta"><span class="chip">inventario_full.xlsx</span><span style="margin-left:auto">08 feb</span></span>
+          </button>
+          <button class="item" type="button" role="option" aria-selected="false" data-chat="0" data-name="Margen por línea de producto" data-created="07 feb 2026, 19:03" data-rows="487" data-cols="10" data-files="margenes_2025.xlsx" data-q="margen por linea de producto margenes_2025.xlsx">
+            <span class="item-name">Margen por línea de producto</span>
+            <span class="item-meta"><span class="chip">margenes_2025.xlsx</span><span style="margin-left:auto">07 feb</span></span>
+          </button>
+          <div class="empty-note" id="noResults" hidden>
+            <strong>No se encontraron análisis</strong>
+            Prueba con otro nombre de análisis o de archivo.
+          </div>
+        </div>
+        <div class="list-foot" id="moreWrap">
+          <button class="btn btn-secondary" type="button">Cargar más</button>
+          <span class="list-hint">La ficha se abre debajo</span>
+        </div>
+      </div>
+
+      <section class="ficha" aria-labelledby="detailTitle">
+        <div class="detail-head">
+          <div>
+            <h2 class="detail-title" id="detailTitle">Ventas por región, primer trimestre</h2>
+            <p class="detail-sub" id="detailCreated">Creado el 12 feb 2026, 18:40</p>
+          </div>
+          <div class="detail-actions">
+            <button class="btn btn-primary" type="button">Reabrir</button>
+            <button class="btn btn-secondary" type="button">Exportar</button>
+            <button class="btn btn-ghost" type="button">Renombrar</button>
+            <button class="btn btn-danger" type="button">Borrar</button>
+          </div>
+        </div>
+
+        <dl class="facts">
+          <div class="fact"><dt>Filas</dt><dd id="fRows">1.248</dd></div>
+          <div class="fact"><dt>Columnas</dt><dd id="fCols">9</dd></div>
+          <div class="fact"><dt>Archivos</dt><dd id="fCount">1</dd></div>
+          <div class="fact"><dt>Chat de origen</dt><dd class="small" id="fChat"><a class="link" href="#">Abrir chat</a></dd></div>
+        </dl>
+
+        <div class="section">
+          <h3 class="section-title">Archivos</h3>
+          <ul class="files" id="fFiles"><li><span class="chip">ventas_2025.xlsx</span></li></ul>
+        </div>
+
+        <div class="section">
+          <h3 class="section-title">Vista previa</h3>
+          <div class="table-scroll">
+            <table class="preview">
+              <caption>Primeras filas de la tabla guardada. Los valores son ilustrativos del <code>payload</code> del análisis.</caption>
+              <thead>
+                <tr><th scope="col">Región</th><th scope="col" class="n">Ventas</th><th scope="col" class="n">Clientes</th><th scope="col" class="n">Ticket promedio</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Centro</td><td class="n">4.120.500</td><td class="n">318</td><td class="n">12.957</td></tr>
+                <tr><td>Litoral</td><td class="n">3.486.200</td><td class="n">264</td><td class="n">13.205</td></tr>
+                <tr><td>Sur</td><td class="n">2.914.750</td><td class="n">241</td><td class="n">12.095</td></tr>
+                <tr><td>Cuyo</td><td class="n">1.802.400</td><td class="n">158</td><td class="n">11.407</td></tr>
+                <tr><td>Norte</td><td class="n">1.311.900</td><td class="n">127</td><td class="n">10.330</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+  const items = Array.from(document.querySelectorAll('.item'));
+  const noResults = document.getElementById('noResults');
+  const moreWrap = document.getElementById('moreWrap');
+  const countLabel = document.getElementById('countLabel');
+  const q = document.getElementById('q');
+  const segs = Array.from(document.querySelectorAll('.seg'));
+  let chatFilter = 'all';
+
+  function selectItem(item) {
+    items.forEach((other) => other.setAttribute('aria-selected', String(other === item)));
+    document.getElementById('detailTitle').textContent = item.dataset.name;
+    document.getElementById('detailCreated').textContent = 'Creado el ' + item.dataset.created;
+    document.getElementById('fRows').textContent = item.dataset.rows;
+    document.getElementById('fCols').textContent = item.dataset.cols;
+    const files = item.dataset.files.split(',').map((name) => name.trim()).filter(Boolean);
+    document.getElementById('fCount').textContent = String(files.length);
+    const list = document.getElementById('fFiles');
+    list.textContent = '';
+    files.forEach((name) => {
+      const li = document.createElement('li');
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = name;
+      li.appendChild(chip);
+      list.appendChild(li);
+    });
+    const chat = document.getElementById('fChat');
+    if (item.dataset.chat === '1') {
+      chat.innerHTML = '<a class="link" href="#">Abrir chat</a>';
+    } else {
+      chat.textContent = 'Sin chat asociado';
+    }
+  }
+
+  function applyFilter() {
+    const term = q.value.trim().toLowerCase();
+    let shown = 0;
+    items.forEach((item) => {
+      const matchesText = !term || item.dataset.q.includes(term);
+      const matchesChat = chatFilter === 'all'
+        || (chatFilter === 'chat' && item.dataset.chat === '1')
+        || (chatFilter === 'orphan' && item.dataset.chat === '0');
+      const hit = matchesText && matchesChat;
+      item.hidden = !hit;
+      if (hit) shown += 1;
+    });
+    noResults.hidden = shown !== 0;
+    moreWrap.hidden = shown === 0;
+    countLabel.textContent = (term || chatFilter !== 'all') ? shown + ' de 12 guardados' : '12 guardados';
+  }
+
+  items.forEach((item) => item.addEventListener('click', () => selectItem(item)));
+  q.addEventListener('input', applyFilter);
+  segs.forEach((seg) => {
+    seg.addEventListener('click', () => {
+      chatFilter = seg.dataset.filter;
+      segs.forEach((other) => other.setAttribute('aria-pressed', String(other === seg)));
+      applyFilter();
+    });
+  });
+
+  selectItem(items[0]);
+</script>
+</body>
+</html>

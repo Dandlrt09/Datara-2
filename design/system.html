@@ -369,6 +369,27 @@
       </table>
     </div>
     <div class="card" style="grid-column: span 2">
+      <div class="eyebrow" style="margin-bottom:14px">files tool row and upload destination</div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <span style="color:var(--ink);font-size:14px;white-space:nowrap">Ver sesión:</span>
+        <span class="select-wrap" style="flex:1;max-width:360px;min-width:220px">
+          <select aria-label="Ver sesión"><option>Todas</option><option>Validación del repintado</option><option>Cierre de enero</option></select>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+        <span style="margin-left:auto;flex:none">
+          <button class="btn btn-secondary" type="button">Ocultar todo</button>
+        </span>
+      </div>
+      <div style="display:inline-flex;align-items:center;gap:12px;margin-top:16px">
+        <span class="eyebrow">Subir a:</span>
+        <span class="select-wrap" style="min-width:200px">
+          <select aria-label="Subir a"><option>Todas</option><option>Validación del repintado</option></select>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </div>
+      <p class="t-body-sm" style="color:var(--ink-dim);margin:14px 0 0">One row: <span class="t-code">Ver sesión:</span> labels the dropdown, which takes the width the retired search field used to hold (min 220px, max 360px) and defaults to <span class="t-code">Todas</span>; <span class="t-code">Ocultar todo</span> sits at the far right, appears only with more than one visible group and is disabled while no group is expanded. The whole row is not rendered with no sessions. <span class="t-code">Subir a:</span> moved inside the dropzone, where the upload happens. Source: <span class="t-code">web/src/styles/global.css:1410-1452</span> · <span class="t-code">.d-tool-row</span>, <span class="t-code">.d-tool-label</span>, <span class="t-code">.d-tool-hide</span>, <span class="t-code">.d-drop-dest</span>.</p>
+    </div>
+    <div class="card" style="grid-column: span 2">
       <div class="eyebrow" style="margin-bottom:14px">files table — grouped by session: collapsible group headers, sticky row, mono numerals, size cell</div>
       <table class="files-table">
         <colgroup>
@@ -440,7 +461,7 @@
           </tr>
         </tbody>
       </table>
-      <p class="t-body-sm" style="color:var(--ink-dim);margin:14px 0 0">Group headers are real buttons with <span class="t-code">aria-expanded</span> / <span class="t-code">aria-controls</span> and the count in the accessible name; the size cell is block flow (never flex) with the 5px rhythm, the gridline track, the 2px accent sliver and the hatched unknown state. Source: <span class="t-code">web/src/styles/global.css:1553-1746</span>; the grouped shape is drawn in full in <span class="t-code">design/archivos-ux/03-agrupar-sesion.html</span>.</p>
+      <p class="t-body-sm" style="color:var(--ink-dim);margin:14px 0 0">Group headers are real buttons with <span class="t-code">aria-expanded</span> / <span class="t-code">aria-controls</span> and the count in the accessible name; the size cell is block flow (never flex) with the 5px rhythm, the gridline track, the 2px accent sliver and the hatched unknown state. Source: <span class="t-code">web/src/styles/global.css:1553-1996</span>; the grouped shape is drawn in full in <span class="t-code">design/archivos-ux/03-agrupar-sesion.html</span>.</p>
     </div>
   </div>
 

@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Datara — Historial · B · Agrupado por chat</title>
+<!--
+  Historial (`/app/archives`) — Dirección B: agrupado por chat.
+
+  QUÉ CAMBIA RESPECTO DE A. No hay tabla: hay grupos. Cada grupo es la sesión de
+  chat de la que salieron esos análisis; el grupo se abre y se cierra, y dentro
+  cada análisis es una fila compacta. La primera pregunta al volver al historial
+  no es «¿cuántas filas tenía?» sino «¿dónde quedó aquel análisis que hice con la
+  planilla de ventas?», y esa respuesta suele ser el chat.
+
+  CAMPO REAL QUE HABILITA ESTO. `Archive.chat_session: string | null`
+  (web/src/queries/useArchives.ts:9-33). Puede ser null (ON DELETE SET NULL), por
+  eso existe el grupo «Sin chat»: no es un caso raro, es el estado que deja borrar
+  un chat.
+
+  ACCESIBILIDAD. La apertura y el cierre usan <details>/<summary>: teclado, foco y
+  estado abierto/cerrado salen del navegador, sin JavaScript. El chevron rota con
+  una transición que `prefers-reduced-motion` apaga.
+
+  COPY. «Buscar análisis…», «Más recientes», «Reabrir», «Exportar», «Renombrar»,
+  «Borrar», «Cargar más», «No se encontraron análisis»: literal de ArchiveList.tsx.
+  Los títulos de grupo son los títulos de sesión del modelo real ChatSession.title
+  (web/src/queries/useSessions.ts:4-10). El `h1` deja «Análisis» (:234) y pasa a
+  «Historial», igual que el ítem del menú. Vocabulario: se dice «chat» en todas las
+  variantes («Con chat», «Sin chat», «Abrir chat»), nunca «conversación».
+-->
+<style>
+  :root{
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --d-fast:120ms; --d-base:180ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:900px}
+
+  /* ---------- app shell ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .nav-item:hover{color:var(--ink);background:var(--raised)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none;color:var(--ink)}
+  .user:hover{background:var(--raised)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;font-size:13px;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink);line-height:1.3}
+  .user-meta{font-size:12px;color:var(--dim);line-height:1.3}
+
+  /* ---------- la pantalla ---------- */
+  .main{flex:1;min-width:0}
+  .page{padding:24px 24px 40px}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 18px}
+  .page-title{margin:0;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .count-label{margin:0;font-size:13px;color:var(--dim)}
+  .toolbar{display:flex;align-items:center;gap:12px;padding-bottom:14px;margin-bottom:18px;border-bottom:1px solid var(--grid)}
+  .search{display:flex;align-items:center;gap:8px;flex:1;max-width:420px;background:var(--surf);border:1px solid var(--bsub);border-radius:8px;padding:6px 10px;transition:border-color var(--d-fast) var(--ease)}
+  .search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+  .search svg{flex:none;width:16px;height:16px;color:var(--dim)}
+  .search input{flex:1;min-width:0;background:transparent;border:0;color:var(--ink);font:inherit;font-size:14px;padding:2px 0}
+  .search input::placeholder{color:var(--dim)}
+  .search input:focus{outline:0}
+  .btn{border:1px solid transparent;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .btn-secondary{background:var(--surf);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover);background:var(--raised)}
+  .btn-secondary svg{width:14px;height:14px;color:var(--dim)}
+
+  /* ---------- grupos ---------- */
+  .group{margin-bottom:8px}
+  .group > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;background:var(--surf);border:1px solid var(--bsub);transition:border-color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease)}
+  .group > summary::-webkit-details-marker{display:none}
+  .group > summary:hover{border-color:var(--bhover);background:var(--raised)}
+  .group[open] > summary{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-color:transparent;background:var(--raised)}
+  .chev{flex:none;width:16px;height:16px;color:var(--dim);transition:transform var(--d-base) var(--ease)}
+  .group[open] .chev{transform:rotate(90deg)}
+  .group-title{margin:0;font-size:15px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .group-count{flex:none;padding:1px 7px;border-radius:4px;border:1px solid var(--bsub);background:var(--sunken);color:var(--dim);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .group-side{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none}
+  .group-note{font-size:12.5px;color:var(--dim)}
+  .link{color:var(--accent);text-decoration:none;font-size:13px;padding:2px 0}
+  .link:hover{color:#afc6ff;text-decoration:underline;text-underline-offset:3px}
+
+  /* filas dentro del grupo: una sola rejilla, cinco carriles fijos */
+  .rows{border:1px solid var(--bsub);border-top:0;border-radius:0 0 8px 8px}
+  .row{display:grid;grid-template-columns:1fr 200px 168px 112px 132px;align-items:center;gap:16px;padding:9px 12px 9px 40px;border-top:1px solid var(--grid);position:relative}
+  .row:first-child{border-top:0}
+  .row:hover{background:var(--raised)}
+  /* la guía vertical de 1px es lo único que dice «estas filas son hijas del grupo» */
+  .row::before{content:"";position:absolute;left:25px;top:0;bottom:0;width:1px;background:var(--grid)}
+  .row:last-child::before{bottom:50%}
+  .name{font-size:14px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .name:hover{color:#afc6ff}
+  .chip{display:inline-flex;align-items:center;max-width:100%;padding:2px 7px;border-radius:4px;border:1px solid var(--warn);background:var(--warn-surf);color:var(--warn-text);font-family:var(--mono);font-size:11.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip-more{flex:none;padding:2px 6px;border-radius:4px;border:1px solid var(--bsub);background:var(--surf);color:var(--dim);font-size:11.5px;white-space:nowrap}
+  .chip-wrap{display:flex;align-items:center;gap:6px;min-width:0}
+  .meta{font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .created{font-family:var(--mono);font-size:12px;color:var(--dim);white-space:nowrap}
+  .row-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+  .act{background:none;border:0;padding:2px 0;font:inherit;font-size:13px;color:var(--dim);cursor:pointer;transition:color var(--d-fast) var(--ease)}
+  .act:hover{color:var(--ink)}
+  .act-primary{color:var(--accent)}
+  .act-primary:hover{color:#afc6ff}
+  .menu-wrap{position:relative}
+  .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;background:none;border:1px solid transparent;border-radius:6px;color:var(--dim);cursor:pointer;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .menu-btn:hover{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .menu-btn[aria-expanded="true"]{background:var(--raised);color:var(--ink);border-color:var(--bhover)}
+  .menu-btn svg{width:15px;height:15px}
+  .menu{position:absolute;z-index:5;right:0;top:calc(100% + 4px);min-width:168px;padding:6px;margin:0;list-style:none;background:var(--raised);border:1px solid var(--bhover);border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.4);animation:d-scale-in var(--d-base) var(--ease-dec) both}
+  .menu li{margin:0}
+  .menu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:7px 10px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+  .menu button:hover{background:var(--accsub)}
+  .menu button.danger{color:var(--err-text)}
+  .menu button.danger:hover{background:var(--err-surf)}
+
+  .more{display:flex;justify-content:center;padding:20px 0 4px}
+  .empty-note{margin:28px 0 0;padding:32px 24px;border:1px dashed var(--bhover);border-radius:10px;text-align:center;color:var(--dim)}
+  .empty-note strong{display:block;color:var(--ink);font-weight:500;font-size:15px;margin-bottom:4px}
+
+  @keyframes d-scale-in{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <p class="brand"><span class="dot"></span>Datara</p>
+    <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg>Chat</a>
+    <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</a>
+    <a class="nav-item active" href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Historial</a>
+    <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Ajustes</a>
+    <a class="user" href="#"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">Perfil local</span></span></a>
+  </nav>
+
+  <main class="main">
+    <div class="page">
+      <div class="head">
+        <h1 class="page-title">Historial</h1>
+        <p class="count-label" id="countLabel">12 guardados en 4 chats</p>
+      </div>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/></svg>
+          <label class="sr-only" for="q">Buscar análisis</label>
+          <input id="q" type="search" placeholder="Buscar análisis…" autocomplete="off">
+        </div>
+        <button class="btn btn-secondary" id="sortBtn" type="button" aria-label="Ordenar: Más recientes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+          <span>Más recientes</span>
+        </button>
+        <button class="btn btn-secondary" type="button" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg>
+          <span>Agrupar por chat</span>
+        </button>
+      </div>
+
+      <!-- Grupo 1: sesión de chat con análisis derivados -->
+      <details class="group" open data-group>
+        <summary>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <h2 class="group-title">Cruce de ventas y cartera</h2>
+          <span class="group-count">3 análisis</span>
+          <span class="group-side"><a class="link" href="#">Abrir chat</a></span>
+        </summary>
+        <div class="rows">
+          <div class="row" data-q="cruce de ventas y cartera por region ventas_2025.xlsx cartera_clientes.csv">
+            <a class="name" href="#">Cruce de ventas y cartera por región</a>
+            <span class="chip-wrap"><span class="chip">ventas_2025.xlsx</span><span class="chip-more">+1</span></span>
+            <span class="meta">1.248 filas · 13 columnas</span>
+            <span class="created">11 feb, 20:12</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Cruce de ventas y cartera por región"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="top clientes por facturacion cartera_clientes.csv">
+            <a class="name" href="#">Top de clientes por facturación</a>
+            <span class="chip-wrap"><span class="chip">cartera_clientes.csv</span></span>
+            <span class="meta">642 filas · 11 columnas</span>
+            <span class="created">11 feb, 20:04</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Top de clientes por facturación"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="concentracion de ventas por zona ventas_2025.xlsx">
+            <a class="name" href="#">Concentración de ventas por zona</a>
+            <span class="chip-wrap"><span class="chip">ventas_2025.xlsx</span></span>
+            <span class="meta">1.248 filas · 9 columnas</span>
+            <span class="created">11 feb, 19:57</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Concentración de ventas por zona"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+        </div>
+      </details>
+
+      <!-- Grupo 2: cerrado. El <details> sin `open` muestra el estado colapsado sin JS. -->
+      <details class="group" data-group>
+        <summary>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <h2 class="group-title">Cierre de enero</h2>
+          <span class="group-count">4 análisis</span>
+          <span class="group-side"><a class="link" href="#">Abrir chat</a></span>
+        </summary>
+        <div class="rows">
+          <div class="row" data-q="ventas por region enero ventas_ene.xlsx">
+            <a class="name" href="#">Ventas por región, enero</a>
+            <span class="chip-wrap"><span class="chip">ventas_ene.xlsx</span></span>
+            <span class="meta">1.106 filas · 9 columnas</span>
+            <span class="created">02 feb, 18:20</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Ventas por región, enero"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="cierre mensual costos_ene.xlsx">
+            <a class="name" href="#">Cierre mensual de costos</a>
+            <span class="chip-wrap"><span class="chip">costos_ene.xlsx</span></span>
+            <span class="meta">318 filas · 7 columnas</span>
+            <span class="created">02 feb, 17:45</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Cierre mensual de costos"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="facturacion contra objetivo facturacion_ene.csv">
+            <a class="name" href="#">Facturación contra objetivo</a>
+            <span class="chip-wrap"><span class="chip">facturacion_ene.csv</span></span>
+            <span class="meta">402 filas · 6 columnas</span>
+            <span class="created">02 feb, 16:58</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Facturación contra objetivo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="gastos por categoria gastos_ene.xlsx">
+            <a class="name" href="#">Gastos por categoría</a>
+            <span class="chip-wrap"><span class="chip">gastos_ene.xlsx</span></span>
+            <span class="meta">214 filas · 8 columnas</span>
+            <span class="created">02 feb, 15:12</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Gastos por categoría"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+        </div>
+      </details>
+
+      <details class="group" open data-group>
+        <summary>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <h2 class="group-title">Proveedores y devoluciones</h2>
+          <span class="group-count">2 análisis</span>
+          <span class="group-side"><a class="link" href="#">Abrir chat</a></span>
+        </summary>
+        <div class="rows">
+          <div class="row" data-q="costos por proveedor enero costos_ene.xlsx">
+            <a class="name" href="#">Costos por proveedor, enero</a>
+            <span class="chip-wrap"><span class="chip">costos_ene.xlsx</span></span>
+            <span class="meta">318 filas · 7 columnas</span>
+            <span class="created">11 feb, 09:31</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Costos por proveedor, enero"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="devoluciones por sucursal devoluciones_q4.csv">
+            <a class="name" href="#">Devoluciones por sucursal</a>
+            <span class="chip-wrap"><span class="chip">devoluciones_q4.csv</span></span>
+            <span class="meta">96 filas · 6 columnas</span>
+            <span class="created">09 feb, 16:22</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Reabrir</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Devoluciones por sucursal"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Exportar</button></li>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+        </div>
+      </details>
+
+      <!-- chat_session null: el chat se borró y el análisis quedó huérfano. -->
+      <details class="group" open data-group>
+        <summary>
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          <h2 class="group-title">Sin chat</h2>
+          <span class="group-count">3 análisis</span>
+          <span class="group-side"><span class="group-note">El chat de origen ya no existe</span></span>
+        </summary>
+        <div class="rows">
+          <div class="row" data-q="productos sin movimiento inventario_full.xlsx">
+            <a class="name" href="#">Productos sin movimiento</a>
+            <span class="chip-wrap"><span class="chip">inventario_full.xlsx</span></span>
+            <span class="meta">2.310 filas · 8 columnas</span>
+            <span class="created">08 feb, 13:47</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Exportar</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Productos sin movimiento"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="margen por linea de producto margenes_2025.xlsx">
+            <a class="name" href="#">Margen por línea de producto</a>
+            <span class="chip-wrap"><span class="chip">margenes_2025.xlsx</span></span>
+            <span class="meta">487 filas · 10 columnas</span>
+            <span class="created">07 feb, 19:03</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Exportar</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Margen por línea de producto"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+          <div class="row" data-q="clientes nuevos por mes altas_clientes.csv">
+            <a class="name" href="#">Clientes nuevos por mes</a>
+            <span class="chip-wrap"><span class="chip">altas_clientes.csv</span></span>
+            <span class="meta">1.032 filas · 5 columnas</span>
+            <span class="created">05 feb, 10:58</span>
+            <span class="row-actions">
+              <button class="act act-primary" type="button">Exportar</button>
+              <div class="menu-wrap">
+                <button class="menu-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones para Clientes nuevos por mes"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
+                <ul class="menu" role="menu" hidden>
+                  <li role="none"><button role="menuitem" type="button">Renombrar</button></li>
+                  <li role="none"><button role="menuitem" type="button" class="danger">Borrar</button></li>
+                </ul>
+              </div>
+            </span>
+          </div>
+        </div>
+      </details>
+
+      <div class="empty-note" id="noResults" hidden>
+        <strong>No se encontraron análisis</strong>
+        Prueba con otro nombre de análisis o de archivo.
+      </div>
+
+      <div class="more" id="moreWrap">
+        <button class="btn btn-secondary" type="button">Cargar más</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  // Filtro: un análisis se busca por nombre o por archivo, y el grupo que queda
+  // vacío se oculta en vez de mostrarse como un encabezado sin hijos.
+  const q = document.getElementById('q');
+  const groups = Array.from(document.querySelectorAll('[data-group]'));
+  const noResults = document.getElementById('noResults');
+  const moreWrap = document.getElementById('moreWrap');
+  const countLabel = document.getElementById('countLabel');
+
+  q.addEventListener('input', () => {
+    const term = q.value.trim().toLowerCase();
+    let shown = 0;
+    groups.forEach((group) => {
+      let visible = 0;
+      group.querySelectorAll('.row').forEach((row) => {
+        const hit = !term || row.dataset.q.includes(term);
+        row.hidden = !hit;
+        if (hit) visible += 1;
+      });
+      group.hidden = visible === 0;
+      if (term && visible > 0) group.open = true;
+      shown += visible;
+    });
+    noResults.hidden = shown !== 0;
+    moreWrap.hidden = shown === 0;
+    countLabel.textContent = term ? shown + ' de 12 guardados' : '12 guardados en 4 chats';
+  });
+
+  // Menú ⋮: un solo abierto, Escape y clic afuera lo cierran.
+  const menuButtons = document.querySelectorAll('.menu-btn');
+  function closeAll(except) {
+    menuButtons.forEach((b) => {
+      const menu = b.parentElement.querySelector('.menu');
+      if (b === except) return;
+      menu.hidden = true;
+      b.setAttribute('aria-expanded', 'false');
+    });
+  }
+  menuButtons.forEach((b) => {
+    const menu = b.parentElement.querySelector('.menu');
+    b.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const open = b.getAttribute('aria-expanded') === 'true';
+      closeAll(b);
+      menu.hidden = open;
+      b.setAttribute('aria-expanded', String(!open));
+      if (!open) menu.querySelector('button').focus();
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { menu.hidden = true; b.setAttribute('aria-expanded', 'false'); b.focus(); }
+    });
+  });
+  document.addEventListener('click', () => closeAll(null));
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeAll(null); });
+</script>
+</body>
+</html>
