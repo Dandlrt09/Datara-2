@@ -181,13 +181,18 @@ export default function ChatView() {
   }, [chatsOpen]);
 
   // Escape closes the drawer and hands focus back to its `Chats` trigger.
+  // Scoped to the drawer element so an Escape meant for a control elsewhere on
+  // the page (a rename field, the header menu) does not also close it; focus
+  // already lands inside the drawer on open, so the drawer's own Escape works.
   useEffect(() => {
     if (!chatsOpen) return;
+    const drawer = chatsDrawerRef.current;
+    if (!drawer) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeChats(true);
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    drawer.addEventListener("keydown", onKeyDown);
+    return () => drawer.removeEventListener("keydown", onKeyDown);
   }, [chatsOpen, closeChats]);
 
   // Set active session and drop any banner from the previous session: a
@@ -674,7 +679,12 @@ export default function ChatView() {
           </svg>
           Chats
         </button>
-        <h2 className="d-chat-head-title">{openSession?.title}</h2>
+        {/* The active title is the header's flex spacer. With no session there
+            is no title (and no `⋯` menu), so the heading is simply absent and
+            the `Chats` toggle keeps its left alignment. */}
+        {openSession?.title ? (
+          <h2 className="d-chat-head-title">{openSession.title}</h2>
+        ) : null}
         {openSession && (
           <ActionMenu
             label="Opciones del chat"
@@ -810,6 +820,7 @@ export default function ChatView() {
                       to={`/app/chat/${s.id}`}
                       className="d-chat-title"
                       aria-current={s.id === sessionId ? "true" : undefined}
+                      onClick={() => closeChats(false)}
                     >
                       <span className="d-chat-name">{s.title}</span>
                       {s.is_streaming && (

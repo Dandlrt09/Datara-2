@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent, act } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 
 /**
@@ -89,6 +89,41 @@ function stubViewport(isMobile: boolean) {
   );
 }
 
+/**
+ * A `matchMedia` stub whose `matches` can flip and whose `change` listeners
+ * fire, so a test can drive a breakpoint crossing the way a real resize does.
+ * Returns a setter for the new match state.
+ */
+function installMatchMedia(initialMatches: boolean) {
+  let matches = initialMatches;
+  const listeners = new Set<() => void>();
+  const mediaQueryList = {
+    get matches() {
+      return matches;
+    },
+    media: "",
+    onchange: null,
+    addEventListener: (_type: string, listener: () => void) => {
+      listeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: () => void) => {
+      listeners.delete(listener);
+    },
+    addListener: (listener: () => void) => {
+      listeners.add(listener);
+    },
+    removeListener: (listener: () => void) => {
+      listeners.delete(listener);
+    },
+    dispatchEvent: () => true,
+  };
+  vi.stubGlobal("matchMedia", vi.fn(() => mediaQueryList));
+  return (next: boolean) => {
+    matches = next;
+    listeners.forEach((listener) => listener());
+  };
+}
+
 function renderShell(route: string) {
   return renderWithProviders(<AppShell />, { route, path: "/app/*" });
 }
@@ -161,7 +196,7 @@ describe("Responsive shell", () => {
     const trigger = screen.getByRole("button", { name: "Menú de navegación" });
     fireEvent.click(trigger);
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(container.querySelector("#d-nav")!, { key: "Escape" });
 
     expect(container.querySelector("#d-nav")!.getAttribute("data-open")).toBe("false");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -200,5 +235,83 @@ describe("Responsive shell", () => {
     fireEvent.click(trigger);
     expect(nav.getAttribute("data-open")).toBe("true");
     expect(chatsToggle.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // S5: a nav link navigates, so the drawer must close with it instead of
+  // covering the route it just opened.
+  it("closes the nav drawer when a nav link navigates", async () => {
+    stubViewport(true);
+    const { container } = renderShell("/app/chat");
+
+    const trigger = screen.getByRole("button", { name: "Menú de navegación" });
+    fireEvent.click(trigger);
+    expect(container.querySelector("#d-nav")!.getAttribute("data-open")).toBe("true");
+
+    fireEvent.click(screen.getByRole("link", { name: "Archivos" }));
+
+    expect(await screen.findByTestId("files-view")).toBeTruthy();
+    expect(container.querySelector("#d-nav")!.getAttribute("data-open")).toBe("false");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  // S5: Escape closes the drawer only while focus is inside it. A control
+  // elsewhere that handles its own Escape (a field, a menu) must not also
+  // dismiss the drawer.
+  it("keeps the nav drawer open when Escape fires outside it", async () => {
+    stubViewport(true);
+    const { container } = renderShell("/app/chat");
+
+    fireEvent.click(screen.getByRole("button", { name: "Menú de navegación" }));
+    const nav = container.querySelector("#d-nav")!;
+    expect(nav.getAttribute("data-open")).toBe("true");
+
+    // Focus moves to the page, e.g. the chat drawer's own toggle.
+    const outside = await screen.findByRole("button", { name: "Chats" });
+    outside.focus();
+    fireEvent.keyDown(outside, { key: "Escape" });
+
+    expect(nav.getAttribute("data-open")).toBe("true");
+  });
+
+  // S5: growing past the mobile breakpoint unmounts the top bar; the drawer
+  // state must not survive it, or shrinking back would re-open the drawer with
+  // no user action and no trigger left to return focus to.
+  it("resets the open nav drawer when the viewport crosses back to desktop", () => {
+    const setMatches = installMatchMedia(true);
+    const { container } = renderShell("/app/chat");
+
+    const trigger = screen.getByRole("button", { name: "Menú de navegación" });
+    fireEvent.click(trigger);
+    expect(container.querySelector("#d-nav")!.getAttribute("data-open")).toBe("true");
+
+    // The window grows: the top bar (and its hamburger) unmounts.
+    act(() => setMatches(false));
+    expect(screen.queryByRole("button", { name: "Menú de navegación" })).toBeNull();
+
+    // The window shrinks back: the drawer must be closed, not restored.
+    act(() => setMatches(true));
+    expect(
+      screen
+        .getByRole("button", { name: "Menú de navegación" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(container.querySelector("#d-nav")!.getAttribute("data-open")).toBe("false");
+  });
+
+  // S2: the full-bleed modifier targets the chat route exactly, not any path
+  // that merely shares its prefix.
+  it("does not full-bleed a path that only shares the chat prefix", async () => {
+    const decoy = renderShell("/app/chatx");
+    expect(await screen.findByText("404")).toBeTruthy();
+    expect(
+      decoy.container.querySelector(".d-shell-main")?.className,
+    ).not.toContain("d-shell-main--full");
+    decoy.unmount();
+
+    const chat = renderShell("/app/chat/ses-1");
+    expect(await screen.findByTestId("chat-view")).toBeTruthy();
+    expect(
+      chat.container.querySelector(".d-shell-main")?.className,
+    ).toContain("d-shell-main--full");
   });
 });

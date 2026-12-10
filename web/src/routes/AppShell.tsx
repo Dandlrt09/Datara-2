@@ -536,7 +536,9 @@ function AppShellContent({ user }: { user: User }) {
   // off-canvas drawer the top bar opens (S5), and the one `openDrawer` value
   // is shared with the chat drawer so they can never be open together (S7).
   const location = useLocation();
-  const isChatRoute = location.pathname.startsWith("/app/chat");
+  const isChatRoute =
+    location.pathname === "/app/chat" ||
+    location.pathname.startsWith("/app/chat/");
   const isMobileNav = useMediaQuery("(max-width: 767px)");
   const [openDrawer, setOpenDrawer] = useState<ShellDrawer>(null);
   const navDrawerOpen = openDrawer === "nav";
@@ -556,15 +558,36 @@ function AppShellContent({ user }: { user: User }) {
     navRef.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [navDrawerOpen]);
 
+  // A nav link navigates; the drawer must not stay over the route it just
+  // opened (S5). Keyed on `pathname` + `key`, so a navigation from anywhere
+  // (an SSE event, a redirect, the back button) closes it too -- not only a
+  // tap on a link. No focus return: navigating on is not a cancel.
+  useEffect(() => {
+    setOpenDrawer(null);
+  }, [location.pathname, location.key]);
+
+  // Escape closes the nav drawer only while focus is inside it (S5). Scoping
+  // the listener to the drawer element keeps a single Escape from also firing
+  // a control elsewhere on the page that handles it for itself.
   useEffect(() => {
     if (!navDrawerOpen) return;
+    const nav = navRef.current;
+    if (!nav) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       closeNav(true);
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    nav.addEventListener("keydown", onKeyDown);
+    return () => nav.removeEventListener("keydown", onKeyDown);
   }, [navDrawerOpen, closeNav]);
+
+  // Growing past the mobile breakpoint unmounts the top bar and the scrim that
+  // own this drawer. The state must not outlive its layout: keeping it would
+  // re-open the drawer with no user action and with no trigger left to return
+  // focus to (S5).
+  useEffect(() => {
+    if (!isMobileNav) setOpenDrawer(null);
+  }, [isMobileNav]);
 
   return (
     <>

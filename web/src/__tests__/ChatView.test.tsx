@@ -1993,10 +1993,73 @@ describe("ChatView chat drawer (S6/S7)", () => {
     ) as HTMLButtonElement;
     expect(document.activeElement).toBe(closeButton);
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(closeButton, { key: "Escape" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(drawer.getAttribute("data-open")).toBe("false");
     expect(document.activeElement).toBe(toggle);
+  });
+
+  // S6/S7: selecting a session navigates; the overlay must close with it, and
+  // selecting is not a cancel, so focus does not bounce to the toggle.
+  it("closes the drawer when a session is selected, without focusing the toggle", async () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-1", title: "Chat 1" },
+        { id: "ses-2", title: "Chat 2" },
+      ],
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const { toggle, drawer } = openDrawer(container);
+    expect(drawer.getAttribute("data-open")).toBe("true");
+
+    fireEvent.click(screen.getByRole("link", { name: "Chat 2" }));
+
+    await waitFor(() => {
+      expect(drawer.getAttribute("data-open")).toBe("false");
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).not.toBe(toggle);
+  });
+
+  // S6: Escape closes the drawer only while focus is inside it. The header
+  // toggle sits outside `#d-chats`, so its own Escape must not dismiss it too.
+  it("keeps the chat drawer open when Escape fires outside it", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const { toggle, drawer } = openDrawer(container);
+    expect(drawer.getAttribute("data-open")).toBe("true");
+
+    toggle.focus();
+    fireEvent.keyDown(toggle, { key: "Escape" });
+
+    expect(drawer.getAttribute("data-open")).toBe("true");
+  });
+
+  // S6: with no session open the header has no title, so it must not carry an
+  // empty heading; the `Chats` toggle stays the leading control.
+  it("does not render an empty chat title heading when no session is open", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat",
+    });
+
+    const header = container.querySelector(".d-chat-head")!;
+    expect(header.querySelector("h2")).toBeNull();
+    expect(header.querySelector(".d-chats-toggle")).toBeTruthy();
   });
 
   it("closes the drawer with the scrim and with its × button", () => {
