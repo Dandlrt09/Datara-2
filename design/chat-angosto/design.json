@@ -1,0 +1,41 @@
+{
+  "title": "Chat — ventana angosta",
+  "brief": "Qué hacer con la pantalla de Chat (ChatView.tsx) cuando la ventana es angosta. Hoy, a 768px, la sidebar de 240px con etiquetas, el marco de 24px de .d-shell-main (global.css:425) y el panel de chats de 260px fijos dejan 220px para la conversación, sin scroll que la rescate: a ~580px quedan ~40px, que es la captura del maintainer. La política responsiva ya existe en design/system.md (§ Responsive: ≥1024px sidebar completa, 768–1023px rail de 64px, <768px drawer) pero AppShell no la implementa. Tres estrategias dibujadas al mismo ancho (768) con los chats reales de la captura; 01 dibuja el defecto para comparar. A y C son full-bleed: sacan el marco de 24px, que es lo que se ve como franjas negras alrededor del chat. B conserva el marco porque no cambia nada de la estructura. Sin implementar todavía.",
+  "artboards": [
+    {
+      "file": "01-hoy-en-768.html",
+      "title": "Hoy · el defecto a 768",
+      "tradeoff": "No es una propuesta: es el código de hoy. Sidebar 240 + marco de 24 + panel 260 dejan 220px para la conversación, la tabla se recorta y el compositor se ahoga. A ~580px quedan ~40px.",
+      "width": 768,
+      "height": 900
+    },
+    {
+      "file": "02-cajon-chats.html",
+      "title": "A · cajón de chats",
+      "tradeoff": "Full-bleed, la conversación gana todo el ancho y abrir la lista no reflowea los mensajes; cuesta un clic ver los chats, y el título del activo se muda a la barra.",
+      "width": 768,
+      "height": 900
+    },
+    {
+      "file": "05-cajon-cerrado.html",
+      "title": "A · cajón cerrado",
+      "tradeoff": "El estado de todos los días: la conversación ocupa todo el ancho del rail y la columna se centra en 760, así que no queda ningún hueco a la derecha. Abrir el cajón no mueve el contenido.",
+      "width": 768,
+      "height": 900
+    },
+    {
+      "file": "03-minimo-scroll.html",
+      "title": "B · ancho mínimo y scroll horizontal",
+      "tradeoff": "Lo más barato y no toca el uso normal en 1440, y conserva el marco de 24px; a 768 casi la mitad de la conversación vive fuera de la vista y hay que arrastrar la barra horizontal. Red de seguridad, no experiencia.",
+      "width": 768,
+      "height": 900
+    },
+    {
+      "file": "04-desplegable-chats.html",
+      "title": "C · chats como desplegable",
+      "tradeoff": "Full-bleed, control nativo y coherente con el filtro de Archivos; pierde el punto de «respuesta en curso» en la lista y el ⋯ por chat se muda a la barra del chat activo.",
+      "width": 768,
+      "height": 900
+    }
+  ]
+}

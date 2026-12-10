@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=768">
+<title>Datara — Chat · A · cajón cerrado</title>
+<style>
+/*
+  Chat en ventana angosta — Dirección A, con el cajón CERRADO.
+
+  QUÉ RESPONDE. La duda del maintainer: si el cajón está oculto, ¿la conversación
+  se corre a la izquierda y deja un hueco a la derecha? No. La conversación
+  siempre ocupa todo el ancho que deja el rail (704px a 768) y el cajón flota
+  encima: abrirlo y cerrarlo no mueve ni un pixel del contenido. La columna de
+  lectura se centra con `content-max: 760px` (el token que la app ya usa), así
+  que el aire sobrante se reparte a los dos lados, no se amontona a la derecha.
+
+  ESTE BOARD es el mismo archivo que 02 con el estado inicial cerrado: sirve para
+  comparar los dos estados sin depender de hacer clic.
+
+  QUÉ CAMBIA. Tres movimientos, los dos últimos ya declarados por el sistema:
+  0. Chat deja de montarse dentro del marco de 24px de `.d-shell-main`
+     (global.css:425): es una pantalla full-bleed y ese padding se veía como una
+     franja negra entre la sidebar y el panel, y otra arriba. Acá los paneles
+     apoyan contra el rail.
+  1. El shell obedece la regla `768–1023px → rail de 64px` (design/system.md
+     § Responsive). La sidebar baja a iconos y libera 176px.
+  2. El panel de chats de 260px deja de ser una columna fija y pasa a un cajón
+     que se abre desde un botón «Chats» en la barra del chat.
+
+  POR QUÉ. A 768px con el rail quedan 704px: la conversación respira a todo el
+  ancho en vez de quedar en 268. Y como el cajón flota sobre el contenido en vez
+  de empujarlo, abrirlo no reflowea los mensajes: la conversación no se mueve
+  abajo del dedo mientras elegís otro chat.
+
+  QUÉ CUESTA. Un clic para ver la lista. Por eso la barra del chat lleva el
+  título del chat activo: sabés dónde estás sin abrir el cajón. Y el cajón se
+  cierra con Escape, con el scrim o con el botón ×, devolviendo el foco al
+  botón «Chats» (regla de adaptive-interfaces: el foco vuelve a su disparador).
+
+  ACCESIBILIDAD. `aria-expanded` en el disparador, `aria-controls` al cajón,
+  foco al abridor al abrir y al disparador al cerrar, scrim con su propio botón
+  de cierre, `prefers-reduced-motion` sin corredera.
+
+  COPY. Tuteo neutral: «Chats», «Tus chats», «Nuevo chat», «Pregunta por tus
+  datos». Los chats son los reales de la captura del maintainer.
+*/
+  :root{
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --shadow-lg:0 12px 32px rgba(0,0,0,.55);
+    --d-fast:120ms; --d-base:180ms; --d-slow:280ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{width:768px;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:900px}
+
+  /* ---------- rail 64px ---------- */
+  .rail{flex:none;width:64px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent);margin-bottom:14px}
+  .nav-item{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:8px;color:var(--dim);text-decoration:none;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .nav-item:hover{color:var(--ink);background:var(--raised)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{width:20px;height:20px}
+  .rail-user{margin-top:auto}
+  .avatar{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;font-size:13px}
+
+  /* ---------- conversación: 704px, a todo el ancho ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;min-height:900px}
+  .chat-head{flex:none;display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border-bottom:1px solid var(--bsub);background:var(--bg)}
+  .chats-toggle{display:inline-flex;align-items:center;gap:6px;background:var(--raised);border:1px solid var(--bsub);border-radius:8px;padding:6px 10px;color:var(--ink);font:inherit;font-size:13px;cursor:pointer;transition:border-color var(--d-fast) var(--ease)}
+  .chats-toggle:hover{border-color:var(--bhover)}
+  .chats-toggle[aria-expanded="true"]{background:var(--accsub);border-color:var(--bhover)}
+  .chats-toggle svg{width:16px;height:16px;color:var(--dim)}
+  .chat-title{margin:0;flex:1;min-width:0;font-size:13px;font-weight:500;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-head .icon-btn{flex:none;background:none;border:0;border-radius:4px;padding:2px 6px;font:inherit;font-size:16px;color:var(--dim);cursor:pointer}
+  .chat-head .icon-btn:hover{color:var(--ink);background:var(--raised)}
+
+  .chat-scroll{flex:1;overflow-y:auto;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px}
+  .msg-bot p{margin:0 0 10px}
+  .msg-bot p:last-child{margin-bottom:0}
+  .artifact{border:1px solid var(--bsub);border-radius:10px;overflow-x:auto;background:var(--surf);margin:10px 0}
+  table{width:100%;min-width:420px;border-collapse:collapse}
+  th{text-align:left;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border-bottom:1px solid var(--bsub);white-space:nowrap}
+  th.num,td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  td{padding:8px 12px;border-bottom:1px solid var(--grid);font-size:13px;white-space:nowrap}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:var(--raised)}
+
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .composer-row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .composer-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--raised);border:1px solid var(--bsub);border-radius:9999px;color:var(--ink);cursor:pointer}
+  .composer-trigger svg{width:16px;height:16px}
+  .ask{flex:1;min-width:0;min-height:40px;background:var(--surf);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;resize:none}
+  .ask::placeholder{color:var(--dim)}
+  .ask:focus-visible{border-color:var(--accent)}
+
+  /* ---------- el cajón: flota, no empuja ---------- */
+  /* El cajón arranca debajo de la barra: el disparador «Chats» queda siempre a la
+     vista y clickeable para cerrar, y la barra no aparece cortada al medio. */
+  .scrim{position:absolute;inset:48px 0 0 0;z-index:20;background:rgba(0,0,0,.4);border:0;padding:0;cursor:pointer}
+  .scrim.anim{animation:scrim-in var(--d-base) var(--ease)}
+  .drawer{position:absolute;inset:48px auto 0 0;z-index:21;width:260px;display:flex;flex-direction:column;padding:12px;background:var(--surf);border-right:1px solid var(--bsub);box-shadow:var(--shadow-lg)}
+  /* La corredera solo anima cuando la abris vos: el board tiene que mostrar el
+     estado final quieto, no a mitad de la entrada. */
+  .drawer.anim{animation:drawer-in var(--d-slow) var(--ease-dec)}
+  .drawer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 10px}
+  .drawer-title{margin:0;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);font-weight:500}
+  .drawer-close{flex:none;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;border-radius:6px;color:var(--dim);cursor:pointer}
+  .drawer-close:hover{color:var(--ink);background:var(--raised)}
+  .drawer-close svg{width:16px;height:16px}
+  .chats-new{width:100%;margin-bottom:12px}
+  .chat-list{list-style:none;margin:0;padding:0}
+  .chat-item{display:flex;align-items:flex-start;gap:4px;padding:8px 12px;margin-bottom:4px;border-radius:8px}
+  .chat-item:hover{background:var(--raised)}
+  .chat-item.active{background:var(--accsub)}
+  .chat-name{flex:1;min-width:0;font-size:14px;color:var(--dim)}
+  .chat-item:hover .chat-name,.chat-item.active .chat-name{color:var(--ink)}
+  .chat-item .icon-btn{flex:none;background:none;border:0;border-radius:4px;padding:0 6px;font:inherit;font-size:16px;line-height:1.2;color:var(--dim);cursor:pointer;opacity:0}
+  .chat-item:hover .icon-btn,.chat-item.active .icon-btn{opacity:1}
+  @keyframes drawer-in{from{transform:translateX(-16px);opacity:0}to{transform:translateX(0);opacity:1}}
+  @keyframes scrim-in{from{opacity:0}to{opacity:1}}
+
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Navegación principal">
+    <span class="dot" aria-hidden="true"></span>
+    <a class="nav-item active" href="#" title="Chat" aria-label="Chat" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg></a>
+    <a class="nav-item" href="#" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></a>
+    <a class="nav-item" href="#" title="Historial" aria-label="Historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></a>
+    <a class="nav-item" href="#" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></a>
+    <a class="rail-user" href="#" title="Daniel · Perfil local" aria-label="Perfil de Daniel"><span class="avatar" aria-hidden="true">D</span></a>
+  </nav>
+
+  <div class="main">
+    <header class="chat-head">
+      <button class="chats-toggle" type="button" id="chats-btn" aria-expanded="false" aria-controls="drawer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        Chats
+      </button>
+      <h2 class="chat-title">De que tratan estos datasets?</h2>
+      <button class="icon-btn" type="button" aria-haspopup="menu" aria-label="Opciones del chat">⋯</button>
+    </header>
+
+    <div class="chat-scroll">
+      <div class="col">
+        <div class="msg-user">De que tratan estos datasets?</div>
+        <div class="msg-bot">
+          <p>Los tres archivos son ventas por región del mismo trimestre. Este es el resumen de lo que hay adentro:</p>
+          <div class="artifact">
+            <table>
+              <thead><tr><th>Archivo</th><th class="num">Filas</th><th class="num">Columnas</th><th>Hojas</th></tr></thead>
+              <tbody>
+                <tr><td>ventas_centro.xlsx</td><td class="num">1.248</td><td class="num">7</td><td>2</td></tr>
+                <tr><td>ventas_litoral.csv</td><td class="num">982</td><td class="num">7</td><td>1</td></tr>
+                <tr><td>ventas_patagonia.csv</td><td class="num">604</td><td class="num">7</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="msg-bot">
+          <p>La columna que manda es <span style="font-family:var(--mono)">importe</span>: sumada da 2.193.047,75 y el 58% cae en Centro. Patagonia aporta apenas el 12% del total.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="composer-row">
+        <button class="composer-trigger" type="button" aria-label="Adjuntar archivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <textarea class="ask" rows="1" placeholder="Pregunta por tus datos"></textarea>
+      </div>
+    </div>
+
+    <button class="scrim" type="button" id="scrim" tabindex="-1" aria-label="Cerrar la lista de chats" hidden></button>
+    <aside class="drawer" id="drawer" aria-label="Tus chats" hidden>
+      <div class="drawer-head">
+        <h3 class="drawer-title">Tus chats</h3>
+        <button class="drawer-close" type="button" id="drawer-close" aria-label="Cerrar la lista de chats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <button class="btn btn-secondary chats-new" type="button">Nuevo chat</button>
+      <ul class="chat-list">
+        <li class="chat-item"><span class="chat-name">probando</span><button class="icon-btn" type="button" aria-label="Opciones del chat">⋯</button></li>
+        <li class="chat-item"><span class="chat-name">Probando perfil</span><button class="icon-btn" type="button" aria-label="Opciones del chat">⋯</button></li>
+        <li class="chat-item active"><span class="chat-name">De que tratan estos datasets?</span><button class="icon-btn" type="button" aria-label="Opciones del chat">⋯</button></li>
+      </ul>
+    </aside>
+  </div>
+</div>
+<p class="caption">A · con el cajón cerrado: la conversación ocupa los 704px del rail, la columna de lectura se centra en 760 y el botón «Chats» vuelve a su estado normal. Abrir el cajón no mueve nada: flota encima con scrim.</p>
+<script>
+  (function () {
+    var btn = document.getElementById("chats-btn");
+    var drawer = document.getElementById("drawer");
+    var scrim = document.getElementById("scrim");
+    var close = document.getElementById("drawer-close");
+
+    function setOpen(open, animate) {
+      btn.setAttribute("aria-expanded", String(open));
+      drawer.hidden = !open;
+      scrim.hidden = !open;
+      drawer.classList.toggle("anim", !!animate && open);
+      scrim.classList.toggle("anim", !!animate && open);
+      if (open) { close.focus(); } else { btn.focus(); }
+    }
+
+    setOpen(false, false);
+    btn.addEventListener("click", function () { setOpen(btn.getAttribute("aria-expanded") !== "true", true); });
+    close.addEventListener("click", function () { setOpen(false, false); });
+    scrim.addEventListener("click", function () { setOpen(false, false); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && btn.getAttribute("aria-expanded") === "true") { setOpen(false, false); }
+    });
+  })();
+</script>
+</body>
+</html>

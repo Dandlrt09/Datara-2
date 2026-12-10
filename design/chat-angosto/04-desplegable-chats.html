@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=768">
+<title>Datara — Chat · C · chats como desplegable</title>
+<style>
+/*
+  Chat en ventana angosta — Dirección C: el panel de chats es un desplegable.
+
+  QUÉ CAMBIA. El rail de 64px (regla declarada del sistema) y el panel de chats
+  de 260px se reemplaza por un control en la barra del chat: `Chats:` + un
+  desplegable con el chat activo. Es el mismo patrón que la pantalla Archivos ya
+  usa para filtrar por sesión (`.d-select` dentro de `.d-select-wrap-inline`,
+  design/system.md § Files tool row), con la misma piel: chevron del sistema,
+  alto de control compartido, foco con el anillo de acento.
+
+  SIN MARCO. Como 02, este board es full-bleed: sin el padding de 24px que
+  `.d-shell-main` (global.css:425) pone hoy alrededor de Chat y que se veía como
+  franjas negras entre la sidebar y el panel.
+
+  POR QUÉ. Es un control nativo: el navegador pone el teclado, el salto por
+  inicial, el scroll de una lista larga y el lector de pantalla, sin inventar un
+  listbox propio. Y es coherente: la app ya resolvió «elegir entre sesiones» así
+  en Archivos, y el vocabulario visual es el mismo.
+
+  QUÉ CUESTA. Un `<select>` nativo no muestra el menú ⋮ por chat ni el punto de
+  «respuesta en curso», así que renombrar o borrar un chat se muda a la barra del
+  chat (el ⋯ de la derecha) y trabaja sobre el chat activo. Con muchos chats, el
+  desplegable ordena alfabéticamente o por fecha pero no se hojea como una lista.
+
+  ALTERNATIVA QUE NO SE DIBUJA. Un botón que abre un menú propio (como el de la
+  fila de Archivos) resolvería el punto en curso y el ⋯ por chat, a costa de un
+  componente nuevo y de perder el nativo.
+
+  COPY. Tuteo neutral: «Chats», «Nuevo chat», «Pregunta por tus datos». Chats
+  reales de la captura del maintainer.
+*/
+  :root{
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --d-fast:120ms; --d-base:180ms;
+    --ease:cubic-bezier(0.2,0,0,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{width:768px;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;min-height:900px}
+
+  /* ---------- rail 64px ---------- */
+  .rail{flex:none;width:64px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 0;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent);margin-bottom:14px}
+  .nav-item{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:8px;color:var(--dim);text-decoration:none;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .nav-item:hover{color:var(--ink);background:var(--raised)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{width:20px;height:20px}
+  .rail-user{margin-top:auto}
+  .avatar{display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;font-size:13px}
+
+  /* ---------- barra del chat: el desplegable vive acá ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .chat-head{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--bsub);background:var(--bg)}
+  .head-label{flex:none;font-size:14px;color:var(--ink);white-space:nowrap}
+  .select-wrap-inline{position:relative;display:flex;align-items:center;flex:1;min-width:0;max-width:360px}
+  .select{appearance:none;-webkit-appearance:none;width:100%;min-width:0;background:var(--raised);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:7px 32px 7px 10px;font:inherit;font-size:13px;cursor:pointer;transition:border-color var(--d-fast) var(--ease)}
+  .select:hover{border-color:var(--bhover)}
+  .select:focus-visible{border-color:var(--accent);outline:2px solid var(--ring);outline-offset:1px}
+  .select-chev{position:absolute;right:10px;width:14px;height:14px;color:var(--dim);pointer-events:none}
+  .chat-head .icon-btn{flex:none;background:none;border:0;border-radius:4px;padding:2px 6px;font:inherit;font-size:16px;color:var(--dim);cursor:pointer}
+  .chat-head .icon-btn:hover{color:var(--ink);background:var(--raised)}
+
+  /* ---------- conversación a 704px, columna de 760 centrada ---------- */
+  .chat-scroll{flex:1;overflow-y:auto;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px}
+  .msg-bot p{margin:0 0 10px}
+  .msg-bot p:last-child{margin-bottom:0}
+  .artifact{border:1px solid var(--bsub);border-radius:10px;overflow-x:auto;background:var(--surf);margin:10px 0}
+  table{width:100%;min-width:420px;border-collapse:collapse}
+  th{text-align:left;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border-bottom:1px solid var(--bsub);white-space:nowrap}
+  th.num,td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  td{padding:8px 12px;border-bottom:1px solid var(--grid);font-size:13px;white-space:nowrap}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:var(--raised)}
+
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .composer-row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .composer-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--raised);border:1px solid var(--bsub);border-radius:9999px;color:var(--ink);cursor:pointer}
+  .composer-trigger svg{width:16px;height:16px}
+  .ask{flex:1;min-width:0;min-height:40px;background:var(--surf);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;resize:none}
+  .ask::placeholder{color:var(--dim)}
+  .ask:focus-visible{border-color:var(--accent)}
+
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Navegación principal">
+    <span class="dot" aria-hidden="true"></span>
+    <a class="nav-item active" href="#" title="Chat" aria-label="Chat" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg></a>
+    <a class="nav-item" href="#" title="Archivos" aria-label="Archivos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></a>
+    <a class="nav-item" href="#" title="Historial" aria-label="Historial"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></a>
+    <a class="nav-item" href="#" title="Ajustes" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg></a>
+    <a class="rail-user" href="#" title="Daniel · Perfil local" aria-label="Perfil de Daniel"><span class="avatar" aria-hidden="true">D</span></a>
+  </nav>
+
+  <div class="main">
+    <header class="chat-head">
+      <label class="head-label" for="chat-select">Chats:</label>
+      <div class="select-wrap-inline">
+        <select class="select" id="chat-select">
+          <option>De que tratan estos datasets?</option>
+          <option>probando</option>
+          <option>Probando perfil</option>
+        </select>
+        <svg class="select-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+      <button class="btn btn-secondary" type="button">Nuevo chat</button>
+      <button class="icon-btn" type="button" aria-haspopup="menu" aria-label="Opciones del chat activo">⋯</button>
+    </header>
+
+    <div class="chat-scroll">
+      <div class="col">
+        <div class="msg-user">De que tratan estos datasets?</div>
+        <div class="msg-bot">
+          <p>Los tres archivos son ventas por región del mismo trimestre. Este es el resumen de lo que hay adentro:</p>
+          <div class="artifact">
+            <table>
+              <thead><tr><th>Archivo</th><th class="num">Filas</th><th class="num">Columnas</th><th>Hojas</th></tr></thead>
+              <tbody>
+                <tr><td>ventas_centro.xlsx</td><td class="num">1.248</td><td class="num">7</td><td>2</td></tr>
+                <tr><td>ventas_litoral.csv</td><td class="num">982</td><td class="num">7</td><td>1</td></tr>
+                <tr><td>ventas_patagonia.csv</td><td class="num">604</td><td class="num">7</td><td>1</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="msg-bot">
+          <p>La columna que manda es <span style="font-family:var(--mono)">importe</span>: sumada da 2.193.047,75 y el 58% cae en Centro. Patagonia aporta apenas el 12% del total.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="composer-row">
+        <button class="composer-trigger" type="button" aria-label="Adjuntar archivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <textarea class="ask" rows="1" placeholder="Pregunta por tus datos"></textarea>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="caption">C · desplegable: el mismo control que Archivos ya usa para elegir sesión. Nativo, accesible y coherente; pierde el punto de «respuesta en curso» en la lista y el ⋯ por chat se muda a la barra.</p>
+</body>
+</html>
