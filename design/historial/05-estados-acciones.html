@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<!--
+  Historial (/app/archives) — Dirección C · estados de las acciones de un análisis.
+
+  QUÉ ES. Un tablero de diseño (no es producción, no toca web/). Dibuja, lado a
+  lado, los estados de las acciones de un análisis guardado: renombrar, borrar,
+  exportar y los dos fallos que la pantalla tiene que saber mostrar.
+
+  POR QUÉ EXISTE. La dirección aprobada es C (03-ficha-detalle.html). Antes de
+  implementar hace falta ver, en un solo tablero, cómo se comportan las cuatro
+  acciones cuando el usuario las toca: el error de hoy es un párrafo suelto debajo
+  de la fila de botones (ArchiveList.tsx:562-566), y acá se propone el aviso con
+  forma de tarjeta. Este board reusa el shell de 240px, los tokens, las clases de
+  botón, el chip y la geometría de panel de 03 para leerse como el mismo sistema.
+
+  ESTADOS DIBUJADOS (cinco paneles).
+  1. Renombrar en el lugar: el input con foco visible, Guardar y Cancelar, más el
+     fallo inline con su reintento.
+  2. Confirmación de borrado: diálogo sobre scrim negro al 40%, con el foco puesto
+     en Cancelar, que es la acción segura.
+  3. Exportar en vuelo: el botón ocupado con su etiqueta de progreso, sin línea de
+     estado extra: la etiqueta ya dice qué está pasando.
+  4. Error al exportar: aviso sobre error-surface con reintento.
+  5. Error al borrar: el mismo aviso, el análisis sigue guardado.
+
+  COPY. Literal de web/src/routes/ArchiveList.tsx, líneas verificadas con grep en el
+  árbol actual:
+    «Borrar análisis» (title del ConfirmDialog)               :323
+    «Se borrará «NOMBRE». Esta acción no se puede deshacer.»  :326
+    «Borrar» (confirmLabel)                                   :329
+    «Cancelar» (cancelLabel del diálogo)                      :330
+    «Guardar»                                                 :477
+    «Cancelar» (cancelar el renombrado)                       :480
+    «Renombrar»                                               :552
+    «Exportando…» / «Exportar»                                :549
+    «No se pudo borrar el análisis»                           :253
+    «No se pudo renombrar el análisis»                        :410
+    «No se pudo exportar el análisis»                         :93
+    «Nuevo nombre del análisis» (aria-label del input)        :470
+    «Reintentar»  web/src/components/ErrorCard.tsx:50 (default de actionLabel)
+                  y web/src/lib/errorCodes.ts:43 (RETRY_LABEL)
+  Las referencias de línea del handoff (:306, :433, :38) no coinciden con el árbol
+  actual; las de arriba son las verificadas.
+
+  TEXTO DE ESTE BOARD, que NO está en el código: la línea tenue «El análisis sigue
+  guardado.» de los dos avisos de error. El resto es literal. No se inventó límite
+  de caracteres, atajo de teclado ni badge.
+
+  VOZ. Español neutro con tuteo; nunca voseo.
+
+  MOVIMIENTO. Solo transiciones de color, 120ms con cubic-bezier(0.2,0,0,1), y todo
+  se apaga bajo prefers-reduced-motion. Ningún bucle: los estados están quietos.
+-->
+<title>Datara — Historial · C · Estados de las acciones</title>
+<style>
+  :root{
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --warn:#D9A03F; --warn-text:#D9A03F; --warn-surf:rgba(217,160,63,.10);
+    --err:#E5625E; --err-text:#ffb4ab; --err-surf:rgba(229,98,94,.10);
+    --d-fast:120ms; --d-base:180ms;
+    --ease:cubic-bezier(0.2,0,0,1); --ease-dec:cubic-bezier(0,0,0.2,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased;min-height:900px}
+  .shell{display:flex;min-height:900px}
+
+  /* ---------- app shell ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px;transition:background-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .nav-item:hover{color:var(--ink);background:var(--raised)}
+  .nav-item.active{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none;color:var(--ink)}
+  .user:hover{background:var(--raised)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600;font-size:13px;color:var(--ink)}
+  .user-name{font-size:13px;font-weight:500;color:var(--ink);line-height:1.3}
+  .user-meta{font-size:12px;color:var(--dim);line-height:1.3}
+
+  /* ---------- la pantalla ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .page{padding:24px}
+  .head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 18px}
+  .page-title{margin:0;font-size:28px;line-height:36px;font-weight:500;letter-spacing:-.02em}
+  .board-note{margin:0;font-size:13px;color:var(--dim)}
+
+  /* ---------- el tablero: 3 paneles arriba, 2 anchos abajo ---------- */
+  .board{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;align-items:stretch}
+  .panel{grid-column:span 2;display:flex;flex-direction:column;border:1px solid var(--bsub);border-radius:10px;background:var(--surf);padding:16px}
+  .panel-wide{grid-column:span 3}
+  .panel-label{margin:0 0 4px;font-size:12px;line-height:16px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+  .panel-note{margin:0 0 12px;font-size:12.5px;line-height:1.45;color:var(--dim)}
+  .stage{flex:1;position:relative;min-height:170px;padding:14px;border:1px solid var(--grid);border-radius:8px;background:var(--bg);overflow:hidden}
+  .stage-tall{min-height:320px}
+  .stage-center{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+
+  /* ---------- piezas de la tarjeta de archivo ---------- */
+  .mock{background:var(--raised);border:1px solid var(--bsub);border-radius:10px;padding:12px}
+  .mock-top{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+  .mock-title{font-size:15px;font-weight:500;line-height:1.3;color:var(--ink)}
+  .mock-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .mock-lines{margin-top:12px}
+  .mock-lines span{display:block;height:8px;border-radius:4px;background:var(--raised);border:1px solid var(--grid);margin-top:8px}
+  .mock-lines span:nth-child(1){width:100%}
+  .mock-lines span:nth-child(2){width:82%}
+  .mock-lines span:nth-child(3){width:64%}
+  .row{display:flex;align-items:center;gap:8px}
+  .row-wrap{flex-wrap:wrap}
+  .row-top{margin-top:10px}
+  .meta{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+
+  /* ---------- controles (mismas clases que 03) ---------- */
+  .btn{border:1px solid transparent;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color var(--d-fast) var(--ease),border-color var(--d-fast) var(--ease),color var(--d-fast) var(--ease)}
+  .btn-primary{background:var(--accent);color:var(--on-accent)}
+  .btn-primary:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+  .btn-ghost{background:transparent;color:var(--dim);border-color:transparent;padding:6px 8px}
+  .btn-ghost:hover{color:var(--ink);background:var(--raised)}
+  .btn-danger{background:transparent;color:var(--err);border-color:transparent;padding:6px 8px}
+  .btn-danger:hover{background:var(--err-surf)}
+  .btn-text{background:transparent;color:var(--accent);border-color:transparent;padding:6px 8px}
+  .btn-text:hover{background:var(--accsub)}
+  .btn-destructive{background:var(--err-surf);color:var(--err-text);border-color:var(--err)}
+  .btn-destructive:hover{box-shadow:inset 0 0 0 999px var(--bsub)}
+  .btn:disabled{background:var(--raised);color:var(--dim);border-color:var(--bsub);cursor:not-allowed}
+  .btn:disabled:hover{box-shadow:none;border-color:var(--bsub)}
+  .btn.is-focused{outline:2px solid var(--ring);outline-offset:2px}
+  .chip{display:inline-flex;align-items:center;max-width:150px;padding:1px 6px;border-radius:4px;border:1px solid var(--warn);background:var(--warn-surf);color:var(--warn-text);font-family:var(--mono);font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ---------- panel 1: renombrar en el lugar ---------- */
+  .input{display:block;width:100%;background:var(--raised);border:1px solid var(--bsub);border-radius:8px;padding:7px 10px;color:var(--ink);font:inherit;font-size:14px;transition:border-color var(--d-fast) var(--ease),box-shadow var(--d-fast) var(--ease)}
+  .input::placeholder{color:var(--dim)}
+  .input:focus,.input.is-focused{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+  .inline-error{display:flex;align-items:center;gap:6px;margin-top:12px}
+  .err-msg{margin:0;font-size:13px;color:var(--err-text)}
+
+  /* ---------- panel 3: exportar en vuelo ---------- */
+  .status-line{margin:10px 0 0;font-size:13px;color:var(--dim)}
+
+  /* ---------- paneles 4 y 5: aviso de error ---------- */
+  .notice{border:1px solid var(--err);border-radius:10px;background:var(--err-surf);padding:14px}
+  .notice-title{margin:0 0 6px;font-size:14px;font-weight:500;color:var(--err-text)}
+  .notice-note{margin:0 0 12px;font-size:12.5px;color:var(--dim)}
+
+  /* ---------- panel 2: diálogo sobre scrim ---------- */
+  .scrim{position:absolute;inset:0;background:rgba(0,0,0,.4)}
+  .dialog-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14px}
+  .dialog{position:relative;width:100%;max-width:300px;border:1px solid var(--bsub);border-radius:12px;background:var(--raised);box-shadow:0 12px 32px rgba(0,0,0,.55);padding:16px}
+  .dialog-title{margin:0 0 8px;font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--ink)}
+  .dialog-body{margin:0;font-size:13px;line-height:1.5;color:var(--dim)}
+  .dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="sidebar" aria-label="Navegación principal">
+    <p class="brand"><span class="dot"></span>Datara</p>
+    <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg>Chat</a>
+    <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</a>
+    <a class="nav-item active" href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Historial</a>
+    <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>Ajustes</a>
+    <a class="user" href="#"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel</span><br><span class="user-meta">Perfil local</span></span></a>
+  </nav>
+
+  <main class="main">
+    <div class="page">
+      <div class="head">
+        <h1 class="page-title">Historial</h1>
+        <p class="board-note">Estados de las acciones de un análisis guardado · Dirección C</p>
+      </div>
+
+      <div class="board">
+
+        <!-- 1. RENOMBRAR -->
+        <section class="panel" aria-labelledby="p1">
+          <h2 class="panel-label" id="p1">Renombrar</h2>
+          <p class="panel-note">El nombre se edita en el lugar; debajo, el fallo con su reintento.</p>
+          <div class="stage stage-tall">
+            <div class="mock">
+              <label class="sr-only" for="renameInput">Nuevo nombre del análisis</label>
+              <input class="input is-focused" id="renameInput" type="text" spellcheck="false" value="Ventas por región, primer trimestre">
+              <div class="row row-top">
+                <button class="btn btn-primary" type="button">Guardar</button>
+                <button class="btn btn-secondary" type="button">Cancelar</button>
+              </div>
+              <div class="row row-top">
+                <span class="chip">ventas_2025.xlsx</span>
+                <span class="meta">12 feb 2026, 18:40</span>
+              </div>
+            </div>
+            <div class="inline-error">
+              <p class="err-msg" role="alert">No se pudo renombrar el análisis</p>
+              <button class="btn btn-text" type="button">Reintentar</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. BORRAR -->
+        <section class="panel" aria-labelledby="p2">
+          <h2 class="panel-label" id="p2">Borrar</h2>
+          <p class="panel-note">El foco arranca en Cancelar: la acción segura es la que ya está seleccionada.</p>
+          <div class="stage stage-tall">
+            <div class="mock" aria-hidden="true">
+              <div class="mock-top">
+                <span class="mock-title">Ventas por región, primer trimestre</span>
+                <span class="chip">ventas_2025.xlsx</span>
+              </div>
+              <div class="mock-actions">
+                <span class="btn btn-primary">Reabrir</span>
+                <span class="btn btn-secondary">Exportar</span>
+                <span class="btn btn-ghost">Renombrar</span>
+                <span class="btn btn-danger">Borrar</span>
+              </div>
+              <div class="mock-lines"><span></span><span></span><span></span></div>
+            </div>
+            <div class="scrim" aria-hidden="true"></div>
+            <div class="dialog-wrap">
+              <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+                <h3 class="dialog-title" id="delTitle">Borrar análisis</h3>
+                <p class="dialog-body">Se borrará «Ventas por región, primer trimestre». Esta acción no se puede deshacer.</p>
+                <div class="dialog-actions">
+                  <button class="btn btn-secondary is-focused" type="button">Cancelar</button>
+                  <button class="btn btn-destructive" type="button">Borrar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. EXPORTAR EN VUELO -->
+        <section class="panel" aria-labelledby="p3">
+          <h2 class="panel-label" id="p3">Exportar en vuelo</h2>
+          <p class="panel-note">Mientras exporta, el botón queda ocupado y la descarga se anuncia aparte.</p>
+          <div class="stage stage-tall stage-center">
+            <button class="btn btn-secondary" type="button" disabled aria-disabled="true">Exportando…</button>
+
+          </div>
+        </section>
+
+        <!-- 4. ERROR AL EXPORTAR -->
+        <section class="panel panel-wide" aria-labelledby="p4">
+          <h2 class="panel-label" id="p4">Error al exportar</h2>
+          <p class="panel-note">La exportación falló; el análisis no se toca.</p>
+          <div class="stage">
+            <div class="notice" role="alert">
+              <h3 class="notice-title">No se pudo exportar el análisis</h3>
+              <p class="notice-note">El análisis sigue guardado.</p>
+              <button class="btn btn-secondary" type="button">Reintentar</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. ERROR AL BORRAR -->
+        <section class="panel panel-wide" aria-labelledby="p5">
+          <h2 class="panel-label" id="p5">Error al borrar</h2>
+          <p class="panel-note">El borrado falló; el análisis sigue ahí.</p>
+          <div class="stage">
+            <div class="notice" role="alert">
+              <h3 class="notice-title">No se pudo borrar el análisis</h3>
+              <p class="notice-note">El análisis sigue guardado.</p>
+              <button class="btn btn-secondary" type="button">Reintentar</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

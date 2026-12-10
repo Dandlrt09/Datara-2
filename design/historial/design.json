@@ -1,0 +1,41 @@
+{
+  "title": "Historial — Análisis guardados",
+  "brief": "Direcciones de decorado para la sección Historial (/app/archives, ArchiveList.tsx) sobre el tema Dark Cockpit. Solo campos reales del modelo Archive: nombre, archivos, creado, filas, columnas y chat de origen. El h1 pasa de «Análisis» a «Historial» y el vocabulario de la sección dice «chat», nunca «conversación». La dirección aprobada es C (03-ficha-detalle.html, 1440); 04-ficha-angosta.html queda guardada para cuando Datara llegue a mobile y no forma parte del slice a implementar.",
+  "artboards": [
+    {
+      "file": "01-tabla-densa.html",
+      "title": "A · Tabla densa",
+      "tradeoff": "Máxima densidad y comparación entre análisis; pierde calidez y el nombre compite con cinco columnas.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-agrupado-sesion.html",
+      "title": "B · Agrupado por conversación",
+      "tradeoff": "Responde «dónde quedó aquel análisis» por provenance; suma cromo de agrupación y complica comparar entre conversaciones.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-ficha-detalle.html",
+      "title": "C · Ficha con vista previa",
+      "tradeoff": "Decide sin abrir otra pantalla y el detalle no empuja la lista; se come el ancho y pierde densidad para hojear.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-ficha-angosta.html",
+      "title": "C · Ficha en viewport angosto (768)",
+      "tradeoff": "Prueba el apilado de lista y ficha sin ahogar la vista previa; al no convivir las dos, elegir un análisis cuesta un scroll en vez de un clic al costado.",
+      "width": 768,
+      "height": 1200
+    },
+    {
+      "file": "05-estados-acciones.html",
+      "title": "C · Estados de las acciones",
+      "tradeoff": "Fija renombrar, borrar y exportar antes de implementarlos; es un board de estados, no otra estructura de pantalla.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
