@@ -326,6 +326,9 @@ body {
 }
 
 .d-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0 0 var(--d-shift-lg);
   padding: 0 12px;
   font-size: 20px;
@@ -333,6 +336,23 @@ body {
   letter-spacing: -0.01em;
   color: var(--d-ink);
   font-family: var(--d-font-sans);
+}
+
+/* Brand mark: the wordmark at >=1024px, a single accent dot on the 768-1023px
+   rail and in the mobile drawer (S4). */
+.d-brand-dot {
+  display: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--d-accent);
+}
+
+/* Nav item label: hidden on the rail, where `aria-label` + `title` carry the
+   name. */
+.d-nav-label {
+  display: inline;
 }
 
 .d-nav-item {
@@ -428,6 +448,159 @@ body {
   padding: 24px;
 }
 
+/* The Chat route is full-bleed (S2): its panels meet the shell edges instead
+   of showing the 24px `bg-base` frame. Archivos, Historial and Ajustes keep
+   the padding above. */
+.d-shell-main--full {
+  padding: 0;
+}
+
+/* Top bar and nav scrim exist only in the mobile drawer layout (S5). */
+.d-topbar {
+  display: none;
+}
+
+.d-topbar-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--d-ink-dim);
+  cursor: pointer;
+  transition: var(--d-transition-control);
+}
+
+.d-topbar-trigger:hover {
+  background: var(--d-surface-raised);
+  color: var(--d-ink);
+}
+
+.d-topbar-trigger svg {
+  width: 20px;
+  height: 20px;
+}
+
+.d-topbar-brand {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--d-ink);
+}
+
+.d-nav-scrim {
+  display: none;
+}
+
+/* Responsive shell (design/system.md § Responsive) ---------------------- */
+
+/* 768-1023px: the sidebar is the 64px icon rail. Labels leave the eye but
+   every item keeps its accessible name and tooltip; the wordmark collapses to
+   the brand dot (S4). */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .d-shell-nav {
+    width: var(--d-rail-width);
+    padding: 16px 0;
+    align-items: center;
+  }
+
+  .d-brand {
+    padding: 0;
+    margin-bottom: 14px;
+    justify-content: center;
+  }
+
+  .d-brand-word {
+    display: none;
+  }
+
+  .d-brand-dot {
+    display: block;
+  }
+
+  .d-nav-item {
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .d-nav-label {
+    display: none;
+  }
+
+  .d-user {
+    justify-content: center;
+    padding: 4px;
+  }
+
+  .d-user-lines {
+    display: none;
+  }
+}
+
+/* <768px: the sidebar is an off-canvas drawer under a 56px top bar (S5). */
+@media (max-width: 767px) {
+  .d-shell {
+    flex-direction: column;
+  }
+
+  .d-topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    height: var(--d-topbar-height);
+    padding: 0 12px;
+    background: var(--d-surface);
+    border-bottom: 1px solid var(--d-border-subtle);
+  }
+
+  .d-shell-nav {
+    position: fixed;
+    top: var(--d-topbar-height);
+    bottom: 0;
+    left: 0;
+    z-index: 60;
+    width: 280px;
+    padding: 16px 12px;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--d-duration-base) var(--d-ease-standard),
+      visibility 0s linear var(--d-duration-base);
+  }
+
+  .d-shell-nav[data-open="true"] {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--d-duration-base) var(--d-ease-standard);
+  }
+
+  .d-brand-dot {
+    display: block;
+  }
+
+  .d-nav-scrim {
+    display: block;
+    position: fixed;
+    inset: var(--d-topbar-height) 0 0 0;
+    z-index: 55;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+  }
+
+  .d-nav-scrim[data-open="false"] {
+    display: none;
+  }
+}
+
 /* ---------------------------------------------------------------------- *
  * Reduced motion                                                         *
  * ---------------------------------------------------------------------- */
@@ -463,6 +636,179 @@ body {
   gap: var(--d-shift-lg);
   max-width: var(--d-content-max);
   margin: 0 auto;
+}
+
+/* Chat layout: the sessions panel plus the conversation. At 1024px and up the
+   panel is the fixed 260px column; below that it is the overlay drawer of the
+   boards, under a header that carries the `Chats` trigger (S6). */
+.d-chat-layout {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+
+.d-chat-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header, drawer head and scrim are drawn only under 1024px. */
+.d-chat-head {
+  display: none;
+}
+
+.d-chats-head {
+  display: none;
+}
+
+.d-chats-scrim {
+  display: none;
+}
+
+/* Chat drawer chrome: the `Chats` trigger, the active title, the × close and
+   the drawer head. */
+.d-chats-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 10px;
+  background: var(--d-surface-raised);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  color: var(--d-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: var(--d-transition-control);
+}
+
+.d-chats-toggle:hover {
+  border-color: var(--d-border-hover);
+}
+
+.d-chats-toggle[aria-expanded="true"] {
+  background: var(--d-accent-subtle);
+  border-color: var(--d-border-hover);
+}
+
+.d-chats-toggle svg {
+  width: 16px;
+  height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-chat-head-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--d-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.d-chats-head-title {
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d-ink-dim);
+  font-weight: 500;
+}
+
+.d-chats-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--d-ink-dim);
+  cursor: pointer;
+}
+
+.d-chats-close:hover {
+  color: var(--d-ink);
+  background: var(--d-surface-raised);
+}
+
+.d-chats-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* <1024px: the 260px panel detaches into the overlay drawer. It floats over
+   the conversation (plus a 40% black scrim) instead of pushing it, so opening
+   it cannot reflow the messages (S6/S8). */
+@media (max-width: 1023px) {
+  .d-chat-layout {
+    flex-direction: column;
+  }
+
+  .d-chat-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    height: 48px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--d-border-subtle);
+    background: var(--d-bg-base);
+  }
+
+  .d-chat-main {
+    min-height: 0;
+  }
+
+  .d-chats {
+    position: absolute;
+    top: 48px;
+    left: 0;
+    bottom: 0;
+    z-index: 30;
+    transform: translateX(-100%);
+    visibility: hidden;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    transition: transform var(--d-duration-base) var(--d-ease-standard),
+      visibility 0s linear var(--d-duration-base);
+  }
+
+  .d-chats[data-open="true"] {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--d-duration-base) var(--d-ease-standard);
+  }
+
+  .d-chats-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 4px 10px;
+  }
+
+  .d-chats-scrim {
+    display: block;
+    position: absolute;
+    inset: 48px 0 0 0;
+    z-index: 29;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+  }
+
+  .d-chats-scrim[data-open="false"] {
+    display: none;
+  }
 }
 
 /* Sessions sidebar ------------------------------------------------------ */
