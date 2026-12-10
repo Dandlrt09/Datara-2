@@ -67,9 +67,12 @@ function makeArchive(overrides: Partial<Archive> = {}): Archive {
   };
 }
 
-/** Return the infinite-query shape `ArchiveList` flattens. */
-function mockList(data: Archive[] | undefined, extra: Record<string, unknown> = {}) {
-  useArchivesMock.mockReturnValue({
+/** The infinite-query shape `ArchiveList` flattens. */
+function listResult(
+  data: Archive[] | undefined,
+  extra: Record<string, unknown> = {},
+) {
+  return {
     data: data === undefined ? undefined : { pages: [data] },
     isLoading: false,
     isPending: false,
@@ -82,7 +85,11 @@ function mockList(data: Archive[] | undefined, extra: Record<string, unknown> = 
     fetchNextPage: vi.fn(),
     isFetchingNextPage: false,
     ...extra,
-  });
+  };
+}
+
+function mockList(data: Archive[] | undefined, extra: Record<string, unknown> = {}) {
+  useArchivesMock.mockReturnValue(listResult(data, extra));
 }
 
 function mockDetail() {
@@ -111,6 +118,12 @@ function mockDetail() {
   );
 }
 
+/** The detail `<section>` the panel title lives in. */
+function detailPanel(): HTMLElement {
+  const heading = screen.getByRole("heading", { level: 2 });
+  return heading.closest("section") as HTMLElement;
+}
+
 describe("ArchiveList", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -131,10 +144,10 @@ describe("ArchiveList", () => {
     apiGetMock.mockResolvedValue({ payload: { messages: [], files: [] } });
   });
 
-  it("renders the Spanish heading", () => {
+  it("renders the Historial heading", () => {
     mockList([]);
     renderWithProviders(<ArchiveList />);
-    expect(screen.getByText("Análisis")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Historial" })).toBeTruthy();
   });
 
   it("shows a Spanish error card and retry on failure", () => {
@@ -205,9 +218,7 @@ describe("ArchiveList", () => {
     );
     renderWithProviders(<ArchiveList />);
 
-    fireEvent.click(screen.getByText("Ver detalle"));
-
-    // The cached snapshot stays with the marker; no error card replaces it.
+    // The first row is auto-selected, so its cached snapshot is on screen.
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("Sin actualizar");
     expect(
@@ -270,8 +281,6 @@ describe("ArchiveList", () => {
     );
     renderWithProviders(<ArchiveList />);
 
-    fireEvent.click(screen.getByText("Ver detalle"));
-
     expect(screen.getByRole("status").textContent).toBe("Cargando detalle…");
   });
 
@@ -301,8 +310,6 @@ describe("ArchiveList", () => {
           },
     );
     renderWithProviders(<ArchiveList />);
-
-    fireEvent.click(screen.getByText("Ver detalle"));
 
     expect(screen.getByText("Sin conexión")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
@@ -337,11 +344,14 @@ describe("ArchiveList", () => {
     expect(link.getAttribute("href")).toBe("/app/chat");
   });
 
-  it("renders title, file chip, relative time and summary", () => {
+  it("renders the selected archive name, file chips, relative time and summary", () => {
     mockList([makeArchive()]);
     renderWithProviders(<ArchiveList />);
-    expect(screen.getByRole("heading", { level: 2, name: "Margen por región" })).toBeTruthy();
-    expect(screen.getByText("ventas_q3.csv")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Margen por región" }),
+    ).toBeTruthy();
+    // The first file appears once in the row and once in the panel chip list.
+    expect(screen.getAllByText("ventas_q3.csv").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("hace 5 días")).toBeTruthy();
     expect(screen.getByText("1.000 filas · 2 columnas")).toBeTruthy();
   });
@@ -349,7 +359,7 @@ describe("ArchiveList", () => {
   it("shows a +N chip when the snapshot has more than one file", () => {
     mockList([makeArchive({ files: ["a.csv", "b.csv", "c.csv"] })]);
     renderWithProviders(<ArchiveList />);
-    expect(screen.getByText("a.csv")).toBeTruthy();
+    expect(screen.getAllByText("a.csv").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("+2")).toBeTruthy();
   });
 
@@ -370,10 +380,10 @@ describe("ArchiveList", () => {
         order: "newest",
       }),
     );
-    // No in-memory filter: both rows stay visible until the server returns the
-    // filtered page.
-    expect(screen.getByText("Margen por región")).toBeTruthy();
-    expect(screen.getByText("Clientes sin compra")).toBeTruthy();
+    // No in-memory text filter: both rows stay visible until the server
+    // returns the filtered page.
+    expect(screen.getAllByText("Margen por región").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Clientes sin compra").length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows a no-results message when a server-backed search returns nothing", async () => {
@@ -417,59 +427,62 @@ describe("ArchiveList", () => {
     expect(screen.getByText("—")).toBeTruthy();
   });
 
-  it("lazily fetches the detail and renders the snapshot when expanded", () => {
+  it("selecting a row loads that archive's detail into the panel", () => {
     mockList([
-      makeArchive({ id: 11, name: "Uno" }),
-      makeArchive({ id: 22, name: "Dos" }),
+      makeArchive({ id: 11, name: "Uno", files: ["uno.csv"] }),
+      makeArchive({
+        id: 22,
+        name: "Dos",
+        files: ["dos.csv"],
+        row_count: 42,
+        column_count: 3,
+      }),
     ]);
     renderWithProviders(<ArchiveList />);
 
-    // No per-row fetch: the single hook is disabled (null) on mount.
-    expect(useArchiveDetailMock).toHaveBeenLastCalledWith(null);
-    expect(useArchiveDetailMock).not.toHaveBeenCalledWith(11);
-    expect(useArchiveDetailMock).not.toHaveBeenCalledWith(22);
-
-    fireEvent.click(screen.getAllByText("Ver detalle")[0]);
+    // The first row is auto-selected.
     expect(useArchiveDetailMock).toHaveBeenLastCalledWith(11);
-    expect(screen.getByRole("heading", { level: 3, name: "Uno" })).toBeTruthy();
 
-    fireEvent.click(screen.getByText("Ocultar detalle"));
-    expect(useArchiveDetailMock).toHaveBeenLastCalledWith(null);
-    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: /Dos/ }));
+
+    expect(useArchiveDetailMock).toHaveBeenLastCalledWith(22);
+    const panel = detailPanel();
+    expect(
+      within(panel).getByRole("heading", { level: 2, name: "Dos" }),
+    ).toBeTruthy();
+    expect(within(panel).getAllByText("dos.csv").length).toBeGreaterThanOrEqual(1);
+    expect(within(panel).getByText("42 filas · 3 columnas")).toBeTruthy();
   });
 
-  it("Reabrir with a live session navigates to the chat", () => {
-    mockList([makeArchive({ chat_session: "ses_1" })]);
+  it("the Sin chat filter hides archives with a chat and shows the client-side caveat", () => {
+    mockList(
+      [
+        makeArchive({ id: 1, name: "Con chat", chat_session: "ses_1" }),
+        makeArchive({ id: 2, name: "Sin chat", chat_session: null }),
+      ],
+      { hasNextPage: true },
+    );
     renderWithProviders(<ArchiveList />);
 
-    fireEvent.click(screen.getByText("Reabrir"));
+    fireEvent.click(screen.getByRole("button", { name: "Sin chat" }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/app/chat/ses_1");
-    expect(useArchiveDetailMock).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByRole("option", { name: /Con chat/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /Sin chat/ })).toBeTruthy();
+    expect(
+      screen.getByText("El filtro se aplica a los análisis ya cargados."),
+    ).toBeTruthy();
   });
 
-  it("Reabrir with a null session opens the read-only snapshot", () => {
+  it("an archive without a chat shows Sin chat asociado and no Reabrir", () => {
     mockList([makeArchive({ id: 7, name: "Sin sesión", chat_session: null })]);
     renderWithProviders(<ArchiveList />);
 
-    fireEvent.click(screen.getByText("Reabrir"));
-
-    expect(navigateMock).not.toHaveBeenCalled();
-    expect(useArchiveDetailMock).toHaveBeenLastCalledWith(7);
-    expect(screen.getByRole("heading", { level: 3, name: "Sin sesión" })).toBeTruthy();
-  });
-
-  it("Exportar fetches the detail and downloads the Markdown", async () => {
-    mockList([makeArchive({ name: "Margen por región" })]);
-    renderWithProviders(<ArchiveList />);
-
-    fireEvent.click(screen.getByText("Exportar"));
-
-    await waitFor(() => expect(downloadTextFileMock).toHaveBeenCalledTimes(1));
-    expect(apiGetMock).toHaveBeenCalledWith("/api/archives/1");
-    const [markdown, filename] = downloadTextFileMock.mock.calls[0];
-    expect(markdown).toContain("# Margen por región");
-    expect(filename).toBe("Margen por región.md");
+    expect(screen.queryByRole("button", { name: "Reabrir" })).toBeNull();
+    expect(screen.getByText("Sin chat asociado")).toBeTruthy();
+    // With no chat to reopen, Exportar becomes the primary action.
+    expect(
+      screen.getByRole("button", { name: "Exportar" }).className,
+    ).toContain("d-btn-primary");
   });
 
   it("Renombrar opens the inline editor and calls the mutation", () => {
@@ -495,67 +508,72 @@ describe("ArchiveList", () => {
     );
   });
 
-  it("Borrar opens the confirm dialog and confirms the deletion", () => {
-    const mutate = vi.fn();
-    useDeleteArchiveMock.mockReturnValue({
+  it("Renombrar shows the inline failure when the mutation rejects", () => {
+    const mutate = vi.fn((_vars: unknown, opts: { onError: (e: unknown) => void }) =>
+      opts.onError({}),
+    );
+    useRenameArchiveMock.mockReturnValue({
       mutate,
+      reset: vi.fn(),
       isPending: false,
       isError: false,
       error: null,
     });
-    mockList([makeArchive({ id: 1, name: "Margen por región" })]);
+    mockList([makeArchive({ id: 1 })]);
     renderWithProviders(<ArchiveList />);
 
-    fireEvent.click(screen.getByText("Borrar"));
-
-    const dialog = screen.getByRole("dialog", { name: "Borrar análisis" });
-    expect(
-      within(dialog).getByText("Se borrará «Margen por región». Esta acción no se puede deshacer."),
-    ).toBeTruthy();
-
-    fireEvent.click(within(dialog).getByRole("button", { name: "Borrar" }));
-    expect(mutate).toHaveBeenCalledWith(1, expect.anything());
-  });
-
-  it("shows «Cargar más» only while hasNextPage and calls fetchNextPage", () => {
-    const fetchNextPage = vi.fn();
-    useArchivesMock.mockReturnValue({
-      data: { pages: [[makeArchive()]] },
-      isLoading: false,
-      isPending: false,
-      isFetching: false,
-      fetchStatus: "idle",
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-      hasNextPage: true,
-      fetchNextPage,
-      isFetchingNextPage: false,
+    fireEvent.click(screen.getByText("Renombrar"));
+    fireEvent.change(screen.getByLabelText("Nuevo nombre del análisis"), {
+      target: { value: "Nuevo nombre" },
     });
-    renderWithProviders(<ArchiveList />);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
-    const button = screen.getByText("Cargar más");
-    fireEvent.click(button);
-    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "No se pudo renombrar el análisis",
+    );
   });
 
-  it("hides «Cargar más» when there is no next page", () => {
-    mockList([makeArchive()]);
+  it("Exportar shows the busy label and an inline failure alert", async () => {
+    let rejectExport: (error: unknown) => void = () => {};
+    apiGetMock.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectExport = reject;
+        }),
+    );
+    mockList([makeArchive({ name: "Margen por región" })]);
     renderWithProviders(<ArchiveList />);
-    expect(screen.queryByText("Cargar más")).toBeNull();
+
+    fireEvent.click(screen.getByText("Exportar"));
+    expect(screen.getByText("Exportando…")).toBeTruthy();
+
+    rejectExport(new Error("network down"));
+    await waitFor(() =>
+      expect(screen.getByText("No se pudo exportar el análisis")).toBeTruthy(),
+    );
+    expect(downloadTextFileMock).not.toHaveBeenCalled();
   });
 
-  it("surfaces an inline error when Exportar fails", async () => {
-    apiGetMock.mockRejectedValueOnce(new Error("network down"));
+  it("Reabrir with a live session navigates to the chat", () => {
+    mockList([makeArchive({ chat_session: "ses_1" })]);
+    renderWithProviders(<ArchiveList />);
+
+    fireEvent.click(screen.getByText("Reabrir"));
+
+    expect(navigateMock).toHaveBeenCalledWith("/app/chat/ses_1");
+  });
+
+  it("Exportar fetches the detail and downloads the Markdown", async () => {
     mockList([makeArchive({ name: "Margen por región" })]);
     renderWithProviders(<ArchiveList />);
 
     fireEvent.click(screen.getByText("Exportar"));
 
-    await waitFor(() =>
-      expect(screen.getByText("No se pudo exportar el análisis")).toBeTruthy(),
-    );
-    expect(downloadTextFileMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(downloadTextFileMock).toHaveBeenCalledTimes(1));
+    expect(apiGetMock).toHaveBeenCalledWith("/api/archives/1");
+    const [markdown, filename] = downloadTextFileMock.mock.calls[0];
+    expect(markdown).toContain("# Margen por región");
+    expect(filename).toBe("Margen por región.md");
   });
 
   it("sanitizes path separators in the exported filename", async () => {
@@ -567,6 +585,48 @@ describe("ArchiveList", () => {
     await waitFor(() => expect(downloadTextFileMock).toHaveBeenCalledTimes(1));
     const [, filename] = downloadTextFileMock.mock.calls[0];
     expect(filename).toBe("Informe-2026-Q3.md");
+  });
+
+  it("Borrar keeps the exact dialog copy and clears the selection afterwards", () => {
+    const mutate = vi.fn((_id: number, opts?: { onSettled?: () => void }) => {
+      // The next list read no longer contains the deleted archive.
+      useArchivesMock.mockReturnValue(
+        listResult([makeArchive({ id: 2, name: "Segundo" })]),
+      );
+      opts?.onSettled?.();
+    });
+    useDeleteArchiveMock.mockReturnValue({
+      mutate,
+      isPending: false,
+      isError: false,
+      error: null,
+    });
+    mockList([
+      makeArchive({ id: 1, name: "Primero" }),
+      makeArchive({ id: 2, name: "Segundo" }),
+    ]);
+    renderWithProviders(<ArchiveList />);
+
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Primero" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Borrar"));
+
+    const dialog = screen.getByRole("dialog", { name: "Borrar análisis" });
+    expect(
+      within(dialog).getByText(
+        "Se borrará «Primero». Esta acción no se puede deshacer.",
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Borrar" }));
+    expect(mutate).toHaveBeenCalledWith(1, expect.anything());
+
+    // The selection moved to the archive that is still there.
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Segundo" }),
+    ).toBeTruthy();
   });
 
   it("surfaces a delete failure as a list-level alert", () => {
@@ -584,20 +644,24 @@ describe("ArchiveList", () => {
     );
   });
 
+  it("shows «Cargar más» only while hasNextPage and calls fetchNextPage", () => {
+    const fetchNextPage = vi.fn();
+    mockList([makeArchive()], { hasNextPage: true, fetchNextPage });
+    renderWithProviders(<ArchiveList />);
+
+    const button = screen.getByText("Cargar más");
+    fireEvent.click(button);
+    expect(fetchNextPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides «Cargar más» when there is no next page", () => {
+    mockList([makeArchive()]);
+    renderWithProviders(<ArchiveList />);
+    expect(screen.queryByText("Cargar más")).toBeNull();
+  });
+
   it("no longer shows the removed partial-coverage notices", async () => {
-    useArchivesMock.mockReturnValue({
-      data: { pages: [[makeArchive()]] },
-      isLoading: false,
-      isPending: false,
-      isFetching: false,
-      fetchStatus: "idle",
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-      hasNextPage: true,
-      fetchNextPage: vi.fn(),
-      isFetchingNextPage: false,
-    });
+    mockList([makeArchive()], { hasNextPage: true });
     renderWithProviders(<ArchiveList />);
 
     fireEvent.change(screen.getByLabelText("Buscar análisis"), {
@@ -612,11 +676,50 @@ describe("ArchiveList", () => {
         order: "oldest",
       }),
     );
+    expect(screen.queryByText(/solo cubre los análisis cargados/)).toBeNull();
+    expect(screen.queryByText(/solo ordena los análisis cargados/)).toBeNull();
+  });
+
+  it("shows a filter-empty message and a Ver todos reset when the filter hides every loaded row", () => {
+    mockList([
+      makeArchive({ id: 1, name: "Con chat A", chat_session: "ses_1" }),
+      makeArchive({ id: 2, name: "Con chat B", chat_session: "ses_2" }),
+    ]);
+    renderWithProviders(<ArchiveList />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sin chat" }));
+
     expect(
-      screen.queryByText(/solo cubre los análisis cargados/),
-    ).toBeNull();
+      screen.getByText("Ningún análisis coincide con este filtro."),
+    ).toBeTruthy();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+
+    expect(screen.getByRole("option", { name: /Con chat A/ })).toBeTruthy();
     expect(
-      screen.queryByText(/solo ordena los análisis cargados/),
+      screen.getByRole("button", { name: "Todos" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("shows the no-selection placeholder on an empty loaded list but not while loading", () => {
+    mockList(undefined, {
+      isLoading: true,
+      isPending: true,
+      isFetching: true,
+      fetchStatus: "fetching",
+    });
+    const { unmount } = renderWithProviders(<ArchiveList />);
+    expect(
+      screen.queryByText("Elige un análisis de la lista para ver su ficha."),
     ).toBeNull();
+    unmount();
+
+    mockList([]);
+    renderWithProviders(<ArchiveList />);
+    expect(screen.getByText("Sube un archivo y pide un análisis")).toBeTruthy();
+    expect(
+      screen.getByText("Elige un análisis de la lista para ver su ficha."),
+    ).toBeTruthy();
   });
 });

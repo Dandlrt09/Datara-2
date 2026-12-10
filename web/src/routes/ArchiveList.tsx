@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   useArchives,
@@ -15,7 +15,7 @@ import { Loading } from "../components/Loading";
 import { EmptyState } from "../components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import ArchiveSnapshot from "../components/ArchiveSnapshot";
-import { colors } from "../design/tokens";
+import { palette, space, radius, text, font } from "../design/tokens";
 import { usePreferences, formatNumber, formatTimestamp } from "../lib/preferences";
 import { api } from "../lib/api";
 import {
@@ -43,61 +43,290 @@ function actionErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-const chipStyle = {
-  padding: "2px 6px",
-  fontSize: "0.75em",
-  borderRadius: 4,
-  background: "#fff3cd",
-  color: "#856404",
-  border: "1px solid #ffeeba",
-  fontFamily: "inherit",
-} as const;
+/** Which archives the client-side segmented filter shows. */
+type ChatFilter = "all" | "chat" | "orphan";
+
+const CHAT_FILTERS: { value: ChatFilter; label: string }[] = [
+  { value: "all", label: "Todos" },
+  { value: "chat", label: "Con chat" },
+  { value: "orphan", label: "Sin chat" },
+];
+
+/** Warning-family chip for a file name; the system has no shared `.chip`. */
+const chipStyle: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  maxWidth: 150,
+  padding: "1px 6px",
+  borderRadius: radius.sm,
+  border: `1px solid ${palette.warning}`,
+  background: palette.warningSurface,
+  color: palette.warningText,
+  fontFamily: font.mono,
+  fontSize: 11,
+  fontWeight: 500,
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
 
 // Secondary, visually subdued chip for the "+N more files" indicator.
-const mutedChipStyle = {
-  padding: "2px 6px",
-  fontSize: "0.75em",
-  borderRadius: 4,
-  background: "#f5f5f5",
-  color: colors.textMuted,
-  border: `1px solid ${colors.borderLight}`,
+const mutedChipStyle: CSSProperties = {
+  ...chipStyle,
+  border: `1px solid ${palette.borderSubtle}`,
+  background: palette.surfaceRaised,
+  color: palette.inkDim,
   fontFamily: "inherit",
-} as const;
-
-const actionButtonStyle = {
-  padding: 0,
-  border: "none",
-  background: "none",
-  color: colors.accent,
-  fontSize: 13,
-  cursor: "pointer",
-} as const;
-
-const dangerActionStyle = {
-  ...actionButtonStyle,
-  color: colors.danger,
-} as const;
-
-const detailToggleStyle = {
-  padding: "4px 10px",
-  fontSize: 12,
-  borderRadius: 6,
-  border: `1px solid ${colors.borderLight}`,
-  background: "#fff",
-  color: colors.textMuted,
-  cursor: "pointer",
-} as const;
+};
 
 const listErrorTitle = "No se pudieron cargar los análisis";
 const detailErrorTitle = "No se pudo cargar el detalle";
 const exportErrorCopy = "No se pudo exportar el análisis";
 
+/** The 380px + detail workspace; panels scroll independently. */
+const workspaceStyle: CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "380px 1fr",
+  gap: space.xl,
+  alignItems: "stretch",
+  height: "calc(100vh - 140px)",
+  minHeight: 480,
+};
+
+const panelBaseStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  minHeight: 0,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.card,
+  background: palette.surface,
+  overflow: "hidden",
+};
+
+const listTopStyle: CSSProperties = {
+  flexShrink: 0,
+  display: "flex",
+  flexDirection: "column",
+  gap: space.sm,
+  padding: space.md,
+  borderBottom: `1px solid ${palette.borderSubtle}`,
+};
+
+const segmentedStyle: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  display: "flex",
+  gap: 2,
+  padding: 2,
+  background: palette.bgBase,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.md,
+};
+
+function segmentStyle(active: boolean): CSSProperties {
+  return {
+    flex: 1,
+    padding: "5px 8px",
+    border: 0,
+    borderRadius: radius.sm,
+    background: active ? palette.surfaceRaised : "transparent",
+    color: active ? palette.ink : palette.inkDim,
+    fontFamily: "inherit",
+    fontSize: 12.5,
+    cursor: "pointer",
+    boxShadow: active ? `inset 0 0 0 1px ${palette.borderHover}` : "none",
+  };
+}
+
+const listBodyStyle: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  overflow: "auto",
+  padding: space.sm,
+};
+
+const listFootStyle: CSSProperties = {
+  flexShrink: 0,
+  padding: `${space.sm}px ${space.md}px`,
+  borderTop: `1px solid ${palette.borderSubtle}`,
+};
+
+const caveatStyle: CSSProperties = {
+  margin: `${space.sm}px 0 0`,
+  fontSize: 12,
+  color: palette.inkDim,
+};
+
+// The client-side filter can hide every loaded row: the listbox unmounts and
+// both empty states stay silent, so this block explains the gap and resets it.
+const filterEmptyStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "flex-start",
+  gap: space.sm,
+  padding: space.sm,
+};
+
+// Second grid cell when the list has data but nothing is selected: keeps the
+// 380px/1fr workspace from leaving a bare hole on the right.
+const emptyDetailStyle: CSSProperties = {
+  ...panelBaseStyle,
+  alignItems: "center",
+  justifyContent: "center",
+  padding: space.xl,
+};
+
+const emptyDetailTextStyle: CSSProperties = {
+  margin: 0,
+  color: palette.inkDim,
+  fontSize: 13,
+  textAlign: "center",
+};
+
+function rowStyle(selected: boolean, hovered: boolean): CSSProperties {
+  return {
+    display: "block",
+    width: "100%",
+    textAlign: "left",
+    background: selected
+      ? palette.accentSubtle
+      : hovered
+        ? palette.surfaceRaised
+        : "none",
+    border: 0,
+    borderLeft: `2px solid ${selected ? palette.accent : "transparent"}`,
+    borderRadius: radius.md,
+    padding: "8px 10px",
+    marginBottom: 2,
+    cursor: "pointer",
+    color: palette.ink,
+    fontFamily: "inherit",
+  };
+}
+
+function rowNameStyle(selected: boolean): CSSProperties {
+  return {
+    display: "block",
+    fontSize: 14,
+    fontWeight: 500,
+    color: selected ? palette.accentSoft : palette.ink,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  };
+}
+
+const rowMetaStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: space.sm,
+  marginTop: 3,
+  fontSize: 12,
+  color: palette.inkDim,
+  whiteSpace: "nowrap",
+};
+
+const detailHeadStyle: CSSProperties = {
+  padding: `${space.xl}px ${space.xl}px ${space.lg}px`,
+  borderBottom: `1px solid ${palette.gridline}`,
+  display: "flex",
+  alignItems: "flex-start",
+  justifyContent: "space-between",
+  gap: space.xl,
+};
+
+const detailTitleStyle: CSSProperties = {
+  margin: `0 0 ${space.xs}px`,
+  ...text.h2,
+  color: palette.ink,
+};
+
+const detailSummaryStyle: CSSProperties = {
+  margin: 0,
+  ...text.bodySm,
+  color: palette.inkDim,
+};
+
+const detailActionsStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-end",
+  flexWrap: "wrap",
+  gap: space.sm,
+  flexShrink: 0,
+};
+
+const inlineErrorStyle: CSSProperties = {
+  margin: `${space.sm}px 0 0`,
+  color: palette.errorText,
+  fontSize: 13,
+};
+
+const factsStyle: CSSProperties = {
+  margin: 0,
+  padding: `${space.lg}px ${space.xl}px`,
+  display: "grid",
+  gridTemplateColumns: "repeat(4, 1fr)",
+  gap: space.lg,
+  borderBottom: `1px solid ${palette.gridline}`,
+};
+
+const factLabelStyle: CSSProperties = {
+  margin: `0 0 ${space.xs}px`,
+  ...text.eyebrow,
+  textTransform: "uppercase",
+  color: palette.inkDim,
+};
+
+const factValueStyle: CSSProperties = {
+  margin: 0,
+  ...text.numeral,
+  fontSize: 15,
+  color: palette.ink,
+  fontFamily: font.mono,
+};
+
+const sectionStyle: CSSProperties = {
+  padding: `${space.lg}px ${space.xl}px`,
+};
+
+const sectionTitleStyle: CSSProperties = {
+  margin: `0 0 ${space.sm}px`,
+  ...text.eyebrow,
+  textTransform: "uppercase",
+  color: palette.inkDim,
+  fontWeight: 500,
+};
+
+const filesStyle: CSSProperties = {
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 6,
+};
+
+const fileChipStyle: CSSProperties = {
+  ...chipStyle,
+  maxWidth: "none",
+};
+
+const linkStyle: CSSProperties = {
+  color: palette.accentSoft,
+  textDecoration: "none",
+  fontSize: 13,
+};
+
 export default function ArchiveList() {
   const navigate = useNavigate();
+  const { dateFormat } = usePreferences();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [newestFirst, setNewestFirst] = useState(true);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
+  const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [archiveToDelete, setArchiveToDelete] = useState<Archive | null>(null);
 
   const deleteArchive = useDeleteArchive();
@@ -140,8 +369,38 @@ export default function ArchiveList() {
 
   const archives = useMemo(() => data?.pages.flat() ?? [], [data]);
 
-  // Exactly ONE detail fetch for the whole list. `null` disables the query
-  // until a card is expanded, which kills the previous per-row N+1.
+  // The segmented control filters the already-loaded pages on the client: the
+  // server has no chat filter, so the caveat under the list warns about it.
+  const visibleArchives = useMemo(
+    () =>
+      archives.filter((archive) =>
+        chatFilter === "all"
+          ? true
+          : chatFilter === "chat"
+            ? archive.chat_session !== null
+            : archive.chat_session === null,
+      ),
+    [archives, chatFilter],
+  );
+
+  // Auto-select the first visible archive whenever nothing valid is selected:
+  // on first load, after a filter change, and after a delete drops the row.
+  useEffect(() => {
+    if (
+      selectedId !== null &&
+      visibleArchives.some((archive) => archive.id === selectedId)
+    ) {
+      return;
+    }
+    setSelectedId(
+      visibleArchives.length > 0 ? visibleArchives[0].id : null,
+    );
+  }, [selectedId, visibleArchives]);
+
+  const selectedArchive =
+    archives.find((archive) => archive.id === selectedId) ?? null;
+
+  // Exactly ONE detail fetch for the whole screen, keyed by the selection.
   const {
     data: detail,
     error: detailError,
@@ -149,7 +408,7 @@ export default function ArchiveList() {
     isPending: detailPending,
     isFetching: detailFetching,
     fetchStatus: detailFetchStatus,
-  } = useArchiveDetail(expandedId);
+  } = useArchiveDetail(selectedId);
   const detailState = queryUiState({
     isPending: detailPending,
     isError: !!detailError,
@@ -158,14 +417,12 @@ export default function ArchiveList() {
     hasData: detail !== undefined,
   });
 
-  const hasArchives = archives.length > 0;
   const hasQuery = debouncedSearch.length > 0;
+  const showFilterCaveat = chatFilter !== "all" && hasNextPage;
 
   const handleReopen = (archive: Archive) => {
     if (archive.chat_session) {
       navigate(`/app/chat/${archive.chat_session}`);
-    } else {
-      setExpandedId((current) => (current === archive.id ? null : archive.id));
     }
   };
 
@@ -178,145 +435,192 @@ export default function ArchiveList() {
 
   return (
     <div>
-      <h1 style={{ margin: "0 0 16px", color: colors.textPrimary }}>Análisis</h1>
-
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar análisis…"
-          aria-label="Buscar análisis"
-          style={{
-            flex: 1,
-            maxWidth: 420,
-            padding: "8px 12px",
-            fontSize: 14,
-            borderRadius: 8,
-            border: `1px solid ${colors.borderLight}`,
-            background: "#fff",
-            color: colors.textPrimary,
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => setNewestFirst((v) => !v)}
-          style={{
-            padding: "8px 12px",
-            fontSize: 13,
-            borderRadius: 8,
-            border: `1px solid ${colors.borderLight}`,
-            background: "#fff",
-            color: colors.textMuted,
-            cursor: "pointer",
-          }}
-        >
-          {newestFirst ? "Más recientes" : "Más antiguos"}
-        </button>
-      </div>
-
-      {listState === "error" && (
-        <ErrorCard
-          title={listErrorTitle}
-          error={error}
-          onRetry={refetch}
-          actionLabel="Reintentar"
-        />
-      )}
-
-      {/* T7 (D2): cached rows stay with the marker; the failed read is retried
-          without replacing what the analyst already had. */}
-      {listState === "stale" && <StaleDataNotice onRetry={refetch} />}
-
-      {listState === "paused" && (
-        <ErrorCard
-          variant="warning"
-          title="Sin conexión"
-          message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
-          actionLabel="Reintentar"
-          onRetry={refetch}
-        />
-      )}
-
-      {listState === "loading" && <Loading label="Cargando análisis…" />}
+      <h1 className="d-page-title">Historial</h1>
 
       {deleteArchive.isError && (
-        <p role="alert" style={{ color: colors.dangerText, marginBottom: 12 }}>
+        <p
+          role="alert"
+          style={{ color: palette.errorText, marginBottom: space.md }}
+        >
           {actionErrorMessage(deleteArchive.error, "No se pudo borrar el análisis")}
         </p>
       )}
 
-      {listShowsData && archives.length === 0 && !hasQuery && (
-        <EmptyState title="Sube un archivo y pide un análisis">
-          <p style={{ marginTop: 12 }}>
-            <Link to="/app/chat">Ir al chat</Link>
-          </p>
-        </EmptyState>
-      )}
+      <div style={workspaceStyle}>
+        <aside aria-label="Análisis guardados" style={panelBaseStyle}>
+          <div style={listTopStyle}>
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Buscar análisis…"
+              aria-label="Buscar análisis"
+              className="d-input"
+            />
+            <div style={{ display: "flex", alignItems: "center", gap: space.sm }}>
+              <div
+                role="group"
+                aria-label="Filtrar por chat de origen"
+                style={segmentedStyle}
+              >
+                {CHAT_FILTERS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={chatFilter === option.value}
+                    onClick={() => setChatFilter(option.value)}
+                    style={segmentStyle(chatFilter === option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="d-btn d-btn-secondary d-btn-sm"
+                onClick={() => setNewestFirst((value) => !value)}
+              >
+                {newestFirst ? "Más recientes" : "Más antiguos"}
+              </button>
+            </div>
+          </div>
 
-      {listShowsData && archives.length === 0 && hasQuery && (
-        <EmptyState title="No se encontraron análisis" />
-      )}
-
-      {hasArchives && (
-        <div>
-          {archives.map((a) => {
-            const isExpanded = expandedId === a.id;
-            return (
-              <ArchiveCard
-                key={a.id}
-                archive={a}
-                expanded={isExpanded}
-                detail={isExpanded ? detail : undefined}
-                detailState={isExpanded ? detailState : "idle"}
-                detailError={isExpanded ? (detailError as Error | null) : null}
-                onToggleDetail={() => setExpandedId(isExpanded ? null : a.id)}
-                onRetryDetail={refetchDetail}
-                onReopen={() => handleReopen(a)}
-                onRequestDelete={() => setArchiveToDelete(a)}
+          <div style={listBodyStyle}>
+            {listState === "error" && (
+              <ErrorCard
+                title={listErrorTitle}
+                error={error}
+                onRetry={refetch}
+                actionLabel="Reintentar"
               />
-            );
-          })}
-        </div>
-      )}
+            )}
 
-      {hasArchives && hasNextPage && (
-        <div style={{ marginTop: 12 }}>
-          <button
-            type="button"
-            onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
-            style={{
-              ...detailToggleStyle,
-              cursor: isFetchingNextPage ? "not-allowed" : "pointer",
-            }}
-          >
-            {isFetchingNextPage ? "Cargando…" : "Cargar más"}
-          </button>
-        </div>
-      )}
+            {/* T7 (D2): cached rows stay with the marker; the failed read is
+                retried without replacing what the analyst already had. */}
+            {listState === "stale" && <StaleDataNotice onRetry={refetch} />}
 
-      {hasArchives && (
-        <p
-          style={{
-            marginTop: 16,
-            fontSize: 13,
-            lineHeight: 1.4,
-            color: colors.textMuted,
-          }}
-        >
-          Un análisis guarda la conversación, el código y los resultados. Puedes
-          reabrirlo y seguir donde lo dejaste.
-        </p>
-      )}
+            {listState === "paused" && (
+              <ErrorCard
+                variant="warning"
+                title="Sin conexión"
+                message="No se pudieron consultar tus datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+                actionLabel="Reintentar"
+                onRetry={refetch}
+              />
+            )}
+
+            {listState === "loading" && <Loading label="Cargando análisis…" />}
+
+            {visibleArchives.length > 0 && (
+              <div role="listbox" aria-label="Análisis">
+                {visibleArchives.map((archive) => {
+                  const [primaryFile, ...extraFiles] = archive.files ?? [];
+                  const selected = archive.id === selectedId;
+                  return (
+                    <button
+                      key={archive.id}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => setSelectedId(archive.id)}
+                      onMouseEnter={() => setHoveredId(archive.id)}
+                      onMouseLeave={() =>
+                        setHoveredId((current) =>
+                          current === archive.id ? null : current,
+                        )
+                      }
+                      style={rowStyle(selected, hoveredId === archive.id)}
+                    >
+                      <span style={rowNameStyle(selected)}>{archive.name}</span>
+                      <span style={rowMetaStyle}>
+                        {primaryFile && <span style={chipStyle}>{primaryFile}</span>}
+                        {extraFiles.length > 0 && (
+                          <span style={mutedChipStyle}>+{extraFiles.length}</span>
+                        )}
+                        <span style={{ marginLeft: "auto" }}>
+                          {archive.created_at
+                            ? formatTimestamp(archive.created_at, dateFormat)
+                            : "—"}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {listShowsData && archives.length === 0 && !hasQuery && (
+              <EmptyState title="Sube un archivo y pide un análisis">
+                <p style={{ marginTop: 12 }}>
+                  <Link to="/app/chat">Ir al chat</Link>
+                </p>
+              </EmptyState>
+            )}
+
+            {listShowsData && archives.length === 0 && hasQuery && (
+              <EmptyState title="No se encontraron análisis" />
+            )}
+
+            {listShowsData &&
+              archives.length > 0 &&
+              visibleArchives.length === 0 && (
+                <div style={filterEmptyStyle}>
+                  <p style={{ margin: 0 }}>
+                    Ningún análisis coincide con este filtro.
+                  </p>
+                  <button
+                    type="button"
+                    className="d-btn d-btn-secondary d-btn-sm"
+                    onClick={() => setChatFilter("all")}
+                  >
+                    Ver todos
+                  </button>
+                </div>
+              )}
+
+            {showFilterCaveat && (
+              <p style={caveatStyle}>
+                El filtro se aplica a los análisis ya cargados.
+              </p>
+            )}
+          </div>
+
+          {hasNextPage && (
+            <div style={listFootStyle}>
+              <button
+                type="button"
+                className="d-btn d-btn-secondary"
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+                style={{ width: "100%" }}
+              >
+                {isFetchingNextPage ? "Cargando…" : "Cargar más"}
+              </button>
+            </div>
+          )}
+        </aside>
+
+        {selectedArchive && (
+          <DetailPanel
+            key={selectedArchive.id}
+            archive={selectedArchive}
+            detail={detail}
+            detailState={detailState}
+            detailError={detailError as Error | null}
+            onRetryDetail={refetchDetail}
+            onReopen={() => handleReopen(selectedArchive)}
+            onRequestDelete={() => setArchiveToDelete(selectedArchive)}
+          />
+        )}
+
+        {selectedArchive === null && listShowsData && (
+          <section style={emptyDetailStyle}>
+            <p style={emptyDetailTextStyle}>
+              Elige un análisis de la lista para ver su ficha.
+            </p>
+          </section>
+        )}
+      </div>
 
       <ConfirmDialog
         open={archiveToDelete !== null}
@@ -336,32 +640,27 @@ export default function ArchiveList() {
   );
 }
 
-function ArchiveCard({
+function DetailPanel({
   archive,
-  expanded,
   detail,
   detailState,
   detailError,
-  onToggleDetail,
   onRetryDetail,
   onReopen,
   onRequestDelete,
 }: {
   archive: Archive;
-  expanded: boolean;
   detail?: ArchiveDetail;
   detailState: QueryUiState;
   detailError: Error | null;
-  onToggleDetail: () => void;
   onRetryDetail: () => void;
   onReopen: () => void;
   onRequestDelete: () => void;
 }) {
-  const [primaryFile, ...extraFiles] = archive.files ?? [];
+  const { numberFormat } = usePreferences();
   // T7 (D2): a failed detail revalidation keeps the cached snapshot with the
   // "sin actualizar" marker; only a failed FIRST read is an error card.
   const detailShowsData = detailState === "ready" || detailState === "stale";
-  const { numberFormat, dateFormat } = usePreferences();
 
   const renameArchive = useRenameArchive();
   const [isRenaming, setIsRenaming] = useState(false);
@@ -376,9 +675,13 @@ function ArchiveCard({
     summaryParts.push(`${formatNumber(archive.row_count, numberFormat)} filas`);
   }
   if (archive.column_count != null) {
-    summaryParts.push(`${formatNumber(archive.column_count, numberFormat)} columnas`);
+    summaryParts.push(
+      `${formatNumber(archive.column_count, numberFormat)} columnas`,
+    );
   }
   const summary = summaryParts.join(" · ");
+
+  const hasChat = archive.chat_session !== null;
 
   const startRename = () => {
     setRenameValue(archive.name);
@@ -433,153 +736,114 @@ function ArchiveCard({
   };
 
   return (
-    <div
-      style={{
-        border: `1px solid ${colors.borderLight}`,
-        borderRadius: 8,
-        padding: "16px 20px",
-        marginBottom: 12,
-        background: "#fff",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
+    <section style={{ ...panelBaseStyle, overflow: "auto" }}>
+      <div style={detailHeadStyle}>
+        <div style={{ minWidth: 0, flex: 1 }}>
           {isRenaming ? (
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
+              onSubmit={(event) => {
+                event.preventDefault();
                 submitRename();
               }}
-              style={{ display: "flex", gap: 4, alignItems: "center" }}
+              style={{ display: "flex", flexDirection: "column", gap: space.sm }}
             >
               <input
+                className="d-input"
                 value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") cancelRename();
+                onChange={(event) => setRenameValue(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") cancelRename();
                 }}
                 autoFocus
                 maxLength={200}
                 aria-label="Nuevo nombre del análisis"
-                style={{ flex: 1, minWidth: 0, padding: "2px 6px", fontSize: "inherit" }}
               />
-              <button
-                type="submit"
-                disabled={!renameValue.trim() || renameArchive.isPending}
-              >
-                Guardar
-              </button>
-              <button type="button" onClick={cancelRename}>
-                Cancelar
-              </button>
+              <div style={{ display: "flex", gap: space.sm }}>
+                <button
+                  type="submit"
+                  className="d-btn d-btn-primary"
+                  disabled={!renameValue.trim() || renameArchive.isPending}
+                >
+                  Guardar
+                </button>
+                <button
+                  type="button"
+                  className="d-btn d-btn-secondary"
+                  onClick={cancelRename}
+                >
+                  Cancelar
+                </button>
+              </div>
             </form>
           ) : (
-            <h2
-              style={{
-                margin: "0 0 6px",
-                fontSize: 15,
-                color: colors.textPrimary,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {archive.name}
-            </h2>
+            <>
+              <h2 style={detailTitleStyle}>{archive.name}</h2>
+              {summary && <p style={detailSummaryStyle}>{summary}</p>}
+            </>
           )}
           {renameError && (
-            <p role="alert" style={{ color: colors.dangerText, margin: "4px 0" }}>
+            <p role="alert" style={inlineErrorStyle}>
               {renameError}
             </p>
           )}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              flexWrap: "wrap",
-            }}
-          >
-            {primaryFile && <span style={chipStyle}>{primaryFile}</span>}
-            {extraFiles.length > 0 && (
-              <span style={mutedChipStyle}>+{extraFiles.length}</span>
-            )}
-            <span style={{ fontSize: 12, color: colors.textMuted }}>
-              {archive.created_at
-                ? formatTimestamp(archive.created_at, dateFormat)
-                : "—"}
-            </span>
-          </div>
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-end",
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          {summary && (
-            <div style={{ fontSize: 13, color: colors.textMuted }}>
-              {summary}
-            </div>
-          )}
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button type="button" onClick={onReopen} style={actionButtonStyle}>
+        <div style={detailActionsStyle}>
+          {hasChat && (
+            <button
+              type="button"
+              className="d-btn d-btn-primary"
+              onClick={onReopen}
+            >
               Reabrir
             </button>
+          )}
+          <button
+            type="button"
+            className={`d-btn ${hasChat ? "d-btn-secondary" : "d-btn-primary"}`}
+            onClick={handleExport}
+            disabled={isExporting}
+          >
+            {isExporting ? "Exportando…" : "Exportar"}
+          </button>
+          {!isRenaming && (
             <button
               type="button"
-              onClick={handleExport}
-              disabled={isExporting}
-              style={{
-                ...actionButtonStyle,
-                cursor: isExporting ? "not-allowed" : "pointer",
-              }}
+              className="d-btn d-btn-ghost"
+              onClick={startRename}
             >
-              {isExporting ? "Exportando…" : "Exportar"}
-            </button>
-            <button type="button" onClick={startRename} style={actionButtonStyle}>
               Renombrar
             </button>
-            <button
-              type="button"
-              onClick={onRequestDelete}
-              style={dangerActionStyle}
-            >
-              Borrar
-            </button>
-          </div>
-          {exportError && (
-            <p role="alert" style={{ margin: 0, color: colors.dangerText, fontSize: 12 }}>
-              {exportErrorCopy}
-            </p>
           )}
+          <button
+            type="button"
+            className="d-btn d-btn-danger"
+            onClick={onRequestDelete}
+          >
+            Borrar
+          </button>
         </div>
       </div>
 
-      <div style={{ marginTop: 12 }}>
-        <button type="button" onClick={onToggleDetail} style={detailToggleStyle}>
-          {expanded ? "Ocultar detalle" : "Ver detalle"}
-        </button>
-        {expanded && detailState === "error" && (
+      {exportError && (
+        <p role="alert" style={{ ...inlineErrorStyle, margin: `${space.md}px ${space.xl}px 0` }}>
+          {exportErrorCopy}
+        </p>
+      )}
+
+      {detailState === "error" && (
+        <div style={{ padding: `${space.lg}px ${space.xl}px` }}>
           <ErrorCard
             title={detailErrorTitle}
             error={detailError}
             onRetry={onRetryDetail}
             actionLabel="Reintentar"
           />
-        )}
-        {expanded && detailState === "paused" && (
+        </div>
+      )}
+
+      {detailState === "paused" && (
+        <div style={{ padding: `${space.lg}px ${space.xl}px` }}>
           <ErrorCard
             variant="warning"
             title="Sin conexión"
@@ -587,17 +851,78 @@ function ArchiveCard({
             actionLabel="Reintentar"
             onRetry={onRetryDetail}
           />
-        )}
-        {expanded && detailState === "loading" && (
+        </div>
+      )}
+
+      {detailState === "loading" && (
+        <div style={{ padding: `0 ${space.xl}px` }}>
           <Loading label="Cargando detalle…" />
-        )}
-        {expanded && detailState === "stale" && (
+        </div>
+      )}
+
+      {detailState === "stale" && (
+        <div style={{ padding: `0 ${space.xl}px` }}>
           <StaleDataNotice onRetry={onRetryDetail} />
-        )}
-        {expanded && detailShowsData && detail && (
-          <ArchiveSnapshot name={archive.name} payload={detail.payload} />
-        )}
+        </div>
+      )}
+
+      <dl style={factsStyle}>
+        <div>
+          <dt style={factLabelStyle}>Filas</dt>
+          <dd style={factValueStyle}>
+            {archive.row_count != null
+              ? formatNumber(archive.row_count, numberFormat)
+              : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt style={factLabelStyle}>Columnas</dt>
+          <dd style={factValueStyle}>
+            {archive.column_count != null
+              ? formatNumber(archive.column_count, numberFormat)
+              : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt style={factLabelStyle}>Archivos</dt>
+          <dd style={factValueStyle}>
+            {formatNumber((archive.files ?? []).length, numberFormat)}
+          </dd>
+        </div>
+        <div>
+          <dt style={factLabelStyle}>Chat de origen</dt>
+          <dd style={{ ...factValueStyle, fontSize: 13 }}>
+            {hasChat ? (
+              <Link
+                to={`/app/chat/${archive.chat_session}`}
+                style={linkStyle}
+              >
+                Abrir chat
+              </Link>
+            ) : (
+              "Sin chat asociado"
+            )}
+          </dd>
+        </div>
+      </dl>
+
+      <div style={sectionStyle}>
+        <h3 style={sectionTitleStyle}>Archivos</h3>
+        <ul style={filesStyle}>
+          {(archive.files ?? []).map((file) => (
+            <li key={file}>
+              <span style={fileChipStyle}>{file}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+
+      {detailShowsData && detail && (
+        <div style={sectionStyle}>
+          <h3 style={sectionTitleStyle}>Vista previa</h3>
+          <ArchiveSnapshot name={archive.name} payload={detail.payload} />
+        </div>
+      )}
+    </section>
   );
 }
