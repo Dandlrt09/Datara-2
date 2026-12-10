@@ -6,12 +6,16 @@ import {
   screen,
   fireEvent,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useChatStore } from "../stores/useChatStore";
 import { renderWithProviders } from "./test-utils";
 import ChatView from "../routes/ChatView";
+// The shell owns the shared drawer value; the provider is what lets this spec
+// pin ChatView's side of S7 without mounting the whole shell.
+import { ShellDrawerProvider } from "../routes/AppShell";
 import { ApiError } from "../lib/api";
 import type { UseMessagesResult } from "../queries/useMessages";
 
@@ -1935,5 +1939,186 @@ describe("ChatView component", () => {
     await waitFor(() => {
       expect(screen.queryByRole("status")).toBeNull();
     });
+  });
+});
+
+// ── Chat drawer (T2: S6, S7) ────────────────────────────────────────────────
+
+/**
+ * Below 1024px the 260px panel is the overlay drawer of the boards. jsdom can
+ * assert the drawer contract (open/close, Escape, focus return, aria wiring)
+ * and the no-reflow contract at the component level (the conversation stays
+ * mounted and is not nested inside the drawer); the media-query geometry is
+ * guarded by the real-browser harness.
+ */
+describe("ChatView chat drawer (S6/S7)", () => {
+  function openDrawer(container: HTMLElement) {
+    const toggle = screen.getByRole("button", { name: "Chats" });
+    fireEvent.click(toggle);
+    return {
+      toggle,
+      drawer: container.querySelector("#d-chats") as HTMLElement,
+    };
+  }
+
+  it("wires the Chats toggle to the drawer and shows the active title in the header", () => {
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const toggle = screen.getByRole("button", { name: "Chats" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-controls")).toBe("d-chats");
+    expect(screen.getByRole("heading", { name: "Chat 1" })).toBeTruthy();
+    // "Nuevo chat" lives inside the drawer.
+    expect(
+      within(document.getElementById("d-chats")!).getByRole("button", {
+        name: "Nuevo chat",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("opens the drawer, focuses its × and closes with Escape back to the toggle", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const { toggle, drawer } = openDrawer(container);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(drawer.getAttribute("data-open")).toBe("true");
+    const closeButton = drawer.querySelector(
+      ".d-chats-close",
+    ) as HTMLButtonElement;
+    expect(document.activeElement).toBe(closeButton);
+
+    fireEvent.keyDown(closeButton, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(drawer.getAttribute("data-open")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  // S6/S7: selecting a session navigates; the overlay must close with it, and
+  // selecting is not a cancel, so focus does not bounce to the toggle.
+  it("closes the drawer when a session is selected, without focusing the toggle", async () => {
+    useSessionsMock.mockReturnValue({
+      data: [
+        { id: "ses-1", title: "Chat 1" },
+        { id: "ses-2", title: "Chat 2" },
+      ],
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const { toggle, drawer } = openDrawer(container);
+    expect(drawer.getAttribute("data-open")).toBe("true");
+
+    fireEvent.click(screen.getByRole("link", { name: "Chat 2" }));
+
+    await waitFor(() => {
+      expect(drawer.getAttribute("data-open")).toBe("false");
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).not.toBe(toggle);
+  });
+
+  // S6: Escape closes the drawer only while focus is inside it. The header
+  // toggle sits outside `#d-chats`, so its own Escape must not dismiss it too.
+  it("keeps the chat drawer open when Escape fires outside it", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const { toggle, drawer } = openDrawer(container);
+    expect(drawer.getAttribute("data-open")).toBe("true");
+
+    toggle.focus();
+    fireEvent.keyDown(toggle, { key: "Escape" });
+
+    expect(drawer.getAttribute("data-open")).toBe("true");
+  });
+
+  // S6: with no session open the header has no title, so it must not carry an
+  // empty heading; the `Chats` toggle stays the leading control.
+  it("does not render an empty chat title heading when no session is open", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat",
+    });
+
+    const header = container.querySelector(".d-chat-head")!;
+    expect(header.querySelector("h2")).toBeNull();
+    expect(header.querySelector(".d-chats-toggle")).toBeTruthy();
+  });
+
+  it("closes the drawer with the scrim and with its × button", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const toggle = screen.getByRole("button", { name: "Chats" });
+    const drawer = container.querySelector("#d-chats") as HTMLElement;
+
+    fireEvent.click(toggle);
+    fireEvent.click(container.querySelector(".d-chats-scrim")!);
+    expect(drawer.getAttribute("data-open")).toBe("false");
+
+    fireEvent.click(toggle);
+    fireEvent.click(drawer.querySelector(".d-chats-close")!);
+    expect(drawer.getAttribute("data-open")).toBe("false");
+  });
+
+  it("keeps the conversation mounted under the overlay so opening cannot reflow it", () => {
+    const { container } = renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    const scroll = screen.getByTestId("chat-scroll");
+    openDrawer(container);
+    // The same node, still mounted, and not nested inside the drawer: the
+    // drawer floats over the conversation instead of replacing it.
+    expect(screen.getByTestId("chat-scroll")).toBe(scroll);
+    expect(container.querySelector("#d-chats")!.contains(scroll)).toBe(false);
+    expect(container.querySelector(".d-chats-scrim")).toBeTruthy();
+  });
+
+  it("exposes the active chat's actions from the header ⋯ menu", () => {
+    renderWithProviders(<ChatView />, {
+      route: "/app/chat/ses-1",
+      path: "/app/chat/:sessionId",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Opciones del chat" }));
+    expect(screen.getByRole("menuitem", { name: "Renombrar" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Eliminar" })).toBeTruthy();
+  });
+
+  it("reads the shell's shared drawer value so it can never open with the nav drawer", () => {
+    const setOpenDrawer = vi.fn();
+    renderWithProviders(
+      <ShellDrawerProvider value={{ openDrawer: "nav", setOpenDrawer }}>
+        <ChatView />
+      </ShellDrawerProvider>,
+      { route: "/app/chat/ses-1", path: "/app/chat/:sessionId" },
+    );
+
+    const toggle = screen.getByRole("button", { name: "Chats" });
+    // The nav drawer owns the shared value, so the chat drawer is closed.
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(setOpenDrawer).toHaveBeenCalledWith("chats");
   });
 });

@@ -27,6 +27,9 @@ import { SaveAnalysisDialog } from "../components/SaveAnalysisDialog";
 // F6 (T6): session/file privacy controls and the outgoing-payload viewer.
 import { PrivacyPanel } from "../components/PrivacyPanel";
 import { palette } from "../design/tokens";
+// The shell's shared drawer value: the chat drawer and the nav drawer read and
+// write the same state, so the two can never be open together (S7).
+import { useShellDrawer } from "./AppShell";
 // F5 (S5): the crossing panel of the open session. It renders nothing until
 // the session holds at least two files, and owns its own reads.
 import CrossingPanel from "../components/CrossingPanel";
@@ -154,6 +157,43 @@ export default function ChatView() {
     prevHeight: number;
     prevTop: number;
   } | null>(null);
+
+  // Chat drawer (S6): below 1024px the 260px panel is an overlay drawer. It
+  // shares one open value with the shell's nav drawer (S7); when mounted
+  // without the shell (unit tests) `useShellDrawer` falls back to local state.
+  const { openDrawer, setOpenDrawer } = useShellDrawer();
+  const chatsOpen = openDrawer === "chats";
+  const chatsToggleRef = useRef<HTMLButtonElement>(null);
+  const chatsDrawerRef = useRef<HTMLElement>(null);
+
+  const closeChats = useCallback(
+    (returnFocus: boolean) => {
+      setOpenDrawer(null);
+      if (returnFocus) chatsToggleRef.current?.focus();
+    },
+    [setOpenDrawer],
+  );
+
+  // Move focus to the first control when the drawer opens; it is its × button.
+  useEffect(() => {
+    if (!chatsOpen) return;
+    chatsDrawerRef.current?.querySelector<HTMLElement>("button, a, input")?.focus();
+  }, [chatsOpen]);
+
+  // Escape closes the drawer and hands focus back to its `Chats` trigger.
+  // Scoped to the drawer element so an Escape meant for a control elsewhere on
+  // the page (a rename field, the header menu) does not also close it; focus
+  // already lands inside the drawer on open, so the drawer's own Escape works.
+  useEffect(() => {
+    if (!chatsOpen) return;
+    const drawer = chatsDrawerRef.current;
+    if (!drawer) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeChats(true);
+    };
+    drawer.addEventListener("keydown", onKeyDown);
+    return () => drawer.removeEventListener("keydown", onKeyDown);
+  }, [chatsOpen, closeChats]);
 
   // Set active session and drop any banner from the previous session: a
   // failure that happened in one chat must never leak into another.
@@ -613,15 +653,103 @@ export default function ChatView() {
     : undefined;
 
   return (
-    <div style={{ display: "flex", height: "100%" }}>
-      {/* Sessions sidebar: Dark Cockpit surface, 260px, hairline border and
-          its own scroll. Each row keeps its title and streaming dot; the row
+    <div className="d-chat-layout">
+      {/* Chat header (S6): below 1024px it carries the `Chats` drawer toggle,
+          the active chat title and the active chat's `⋯` menu. At 1024px and
+          up it is hidden and the 260px column stands exactly as before. */}
+      <header className="d-chat-head">
+        <button
+          ref={chatsToggleRef}
+          type="button"
+          className="d-chats-toggle"
+          aria-expanded={chatsOpen}
+          aria-controls="d-chats"
+          onClick={() => (chatsOpen ? closeChats(true) : setOpenDrawer("chats"))}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          Chats
+        </button>
+        {/* The active title is the header's flex spacer. With no session there
+            is no title (and no `⋯` menu), so the heading is simply absent and
+            the `Chats` toggle keeps its left alignment. */}
+        {openSession?.title ? (
+          <h2 className="d-chat-head-title">{openSession.title}</h2>
+        ) : null}
+        {openSession && (
+          <ActionMenu
+            label="Opciones del chat"
+            placement="down"
+            triggerClassName="d-icon-btn d-icon-btn-row"
+            items={[
+              {
+                label: "Renombrar",
+                onSelect: () => startRename(openSession.id, openSession.title),
+              },
+              {
+                label: "Eliminar",
+                onSelect: () => {
+                  setDeleteError(null);
+                  setSessionToDelete({
+                    id: openSession.id,
+                    title: openSession.title,
+                  });
+                },
+              },
+            ]}
+          >
+            ⋯
+          </ActionMenu>
+        )}
+      </header>
+
+      {/* Sessions panel: the fixed 260px column at 1024px and up, the overlay
+          drawer below it. Each row keeps its title and streaming dot; the row
           actions live behind one `⋯` menu. */}
-      <aside className="d-chats" aria-label="Tus chats">
+      <aside
+        id="d-chats"
+        ref={chatsDrawerRef}
+        className="d-chats"
+        data-open={chatsOpen}
+        aria-label="Tus chats"
+      >
+        <div className="d-chats-head">
+          <h3 className="d-chats-head-title">Tus chats</h3>
+          <button
+            type="button"
+            className="d-chats-close"
+            aria-label="Cerrar la lista de chats"
+            onClick={() => closeChats(true)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
         <button
           type="button"
           className="d-btn d-btn-secondary d-chats-new"
-          onClick={handleNewSession}
+          onClick={() => {
+            closeChats(false);
+            void handleNewSession();
+          }}
         >
           Nuevo chat
         </button>
@@ -692,6 +820,7 @@ export default function ChatView() {
                       to={`/app/chat/${s.id}`}
                       className="d-chat-title"
                       aria-current={s.id === sessionId ? "true" : undefined}
+                      onClick={() => closeChats(false)}
                     >
                       <span className="d-chat-name">{s.title}</span>
                       {s.is_streaming && (
@@ -731,13 +860,24 @@ export default function ChatView() {
         </QueryError>
       </aside>
 
+      {/* Scrim at 40% black (S6): a real button that closes the drawer. It is
+          drawn only below 1024px and only while the drawer is open. */}
+      <button
+        type="button"
+        className="d-chats-scrim"
+        data-open={chatsOpen}
+        aria-label="Cerrar la lista de chats"
+        tabIndex={-1}
+        onClick={() => closeChats(true)}
+      />
+
       {/* Chat area.
           `minWidth: 0` is required: a flex item's automatic minimum size is
           its content's min-content width, so without it a wide artifact (a
           plotly figure that kept a large pixel width, a wide table) forces
           the whole row wider than the viewport and the page scrolls
           sideways permanently. */}
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+      <div className="d-chat-main">
         <div
           ref={scrollRef}
           data-testid="chat-scroll"

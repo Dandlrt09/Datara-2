@@ -72,6 +72,7 @@ vi.mock("react-router-dom", () => ({
   Route: () => null,
   Navigate: () => null,
   useNavigate: () => navigateMock,
+  useLocation: () => ({ pathname: "/app/chat", search: "", hash: "" }),
   useSearchParams: () => [new URLSearchParams(""), vi.fn()],
   Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   // The sidebar paints its current page with `NavLink` (repintado T1.5). This

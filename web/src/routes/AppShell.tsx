@@ -1,7 +1,9 @@
 import {
   Suspense,
-  useEffect,
+  createContext,
   useCallback,
+  useContext,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -49,6 +51,70 @@ const loadProfileView = () => import("./ProfileView");
 
 function Loading() {
   return <div>Loading...</div>;
+}
+
+/**
+ * Which shell drawer is open, if any. The nav drawer and the chat drawer share
+ * this one value (S7): setting either closes the other by construction, so the
+ * two can never be drawn together.
+ */
+export type ShellDrawer = "nav" | "chats" | null;
+
+interface ShellDrawerValue {
+  openDrawer: ShellDrawer;
+  setOpenDrawer: (drawer: ShellDrawer) => void;
+}
+
+const ShellDrawerContext = createContext<ShellDrawerValue | null>(null);
+
+/** Provides the shell's shared drawer value (see `useShellDrawer`). */
+export function ShellDrawerProvider({
+  value,
+  children,
+}: {
+  value: ShellDrawerValue;
+  children: ReactNode;
+}) {
+  return (
+    <ShellDrawerContext.Provider value={value}>
+      {children}
+    </ShellDrawerContext.Provider>
+  );
+}
+
+/**
+ * The shell drawer the caller should open. Falls back to local state when no
+ * provider is mounted, so a view rendered on its own (the unit tests) still
+ * opens and closes its drawer.
+ */
+export function useShellDrawer(): ShellDrawerValue {
+  const context = useContext(ShellDrawerContext);
+  const [localDrawer, setLocalDrawer] = useState<ShellDrawer>(null);
+  return context ?? { openDrawer: localDrawer, setOpenDrawer: setLocalDrawer };
+}
+
+/**
+ * Track a media query in the browser. jsdom does not implement `matchMedia`, so
+ * the hook reports `false` there and the desktop markup is what the DOM tests
+ * see; the responsive geometry itself is a media query.
+ */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(query).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mediaQueryList = window.matchMedia(query);
+    const onChange = () => setMatches(mediaQueryList.matches);
+    onChange();
+    mediaQueryList.addEventListener?.("change", onChange);
+    return () => mediaQueryList.removeEventListener?.("change", onChange);
+  }, [query]);
+  return matches;
 }
 
 /**
@@ -465,9 +531,98 @@ function AppShellContent({ user }: { user: User }) {
   // address at all (F1/T5), so the block below shows a neutral label instead.
   const displayName = resolveDisplayName(user.name, user.email);
 
+  // Responsive shell state (T1). The Chat route is full-bleed (S2); every
+  // other route keeps the 24px frame. Below 768px the sidebar is the
+  // off-canvas drawer the top bar opens (S5), and the one `openDrawer` value
+  // is shared with the chat drawer so they can never be open together (S7).
+  const location = useLocation();
+  const isChatRoute =
+    location.pathname === "/app/chat" ||
+    location.pathname.startsWith("/app/chat/");
+  const isMobileNav = useMediaQuery("(max-width: 767px)");
+  const [openDrawer, setOpenDrawer] = useState<ShellDrawer>(null);
+  const navDrawerOpen = openDrawer === "nav";
+  const navRef = useRef<HTMLElement>(null);
+  const navTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Close the nav drawer; `returnFocus` hands focus back to the hamburger, so
+  // every close path (button, scrim, Escape) ends where it started (S5).
+  const closeNav = useCallback((returnFocus: boolean) => {
+    setOpenDrawer(null);
+    if (returnFocus) navTriggerRef.current?.focus();
+  }, []);
+
+  // Move focus to the first control when the nav drawer opens.
+  useEffect(() => {
+    if (!navDrawerOpen) return;
+    navRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [navDrawerOpen]);
+
+  // A nav link navigates; the drawer must not stay over the route it just
+  // opened (S5). Keyed on `pathname` + `key`, so a navigation from anywhere
+  // (an SSE event, a redirect, the back button) closes it too -- not only a
+  // tap on a link. No focus return: navigating on is not a cancel.
+  useEffect(() => {
+    setOpenDrawer(null);
+  }, [location.pathname, location.key]);
+
+  // Escape closes the nav drawer only while focus is inside it (S5). Scoping
+  // the listener to the drawer element keeps a single Escape from also firing
+  // a control elsewhere on the page that handles it for itself.
+  useEffect(() => {
+    if (!navDrawerOpen) return;
+    const nav = navRef.current;
+    if (!nav) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      closeNav(true);
+    };
+    nav.addEventListener("keydown", onKeyDown);
+    return () => nav.removeEventListener("keydown", onKeyDown);
+  }, [navDrawerOpen, closeNav]);
+
+  // Growing past the mobile breakpoint unmounts the top bar and the scrim that
+  // own this drawer. The state must not outlive its layout: keeping it would
+  // re-open the drawer with no user action and with no trigger left to return
+  // focus to (S5).
+  useEffect(() => {
+    if (!isMobileNav) setOpenDrawer(null);
+  }, [isMobileNav]);
+
   return (
     <>
       <div className="d-shell">
+        {/* Mobile top bar (S5): below 768px the sidebar is an off-canvas
+            drawer and this 56px bar owns the hamburger and the wordmark. It is
+            mounted only when the viewport is actually mobile, so the desktop
+            DOM keeps exactly one "Datara" (the sidebar wordmark). */}
+        {isMobileNav && (
+          <header className="d-topbar">
+            <button
+              ref={navTriggerRef}
+              type="button"
+              className="d-topbar-trigger"
+              aria-label="Menú de navegación"
+              aria-expanded={navDrawerOpen}
+              aria-controls="d-nav"
+              onClick={() => setOpenDrawer(navDrawerOpen ? null : "nav")}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeLinecap="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <span className="d-topbar-brand">Datara</span>
+          </header>
+        )}
+
         {/* Sidebar. Every nav entry below carries its own `data-tour` anchor
             for the guided tour (F4/T4); they are inert markup, not behaviour.
 
@@ -475,35 +630,70 @@ function AppShellContent({ user }: { user: User }) {
             web/src/styles/global.css: the shell is where a hover state and a
             current-page state are needed, and inline styles carry no
             pseudo-class. Geometry stays inline where it belongs to a single
-            element. */}
-        <nav data-tour="sidebar" className="d-shell-nav">
-          <h2 className="d-brand">Datara</h2>
-          <NavLink to="/app/chat" data-tour="nav-chat" className="d-nav-item">
+            element.
+
+            Responsive (S4/S5): 768-1023px is the 64px icon rail (labels out,
+            `aria-label` + `title` in), and below 768px this same element is
+            the off-canvas drawer the top bar opens. */}
+        <nav
+          id="d-nav"
+          ref={navRef}
+          data-tour="sidebar"
+          className="d-shell-nav"
+          data-open={navDrawerOpen}
+          aria-label="Navegación principal"
+        >
+          <h2 className="d-brand" aria-label="Datara">
+            <span className="d-brand-dot" aria-hidden="true" />
+            {!isMobileNav && <span className="d-brand-word">Datara</span>}
+          </h2>
+          <NavLink
+            to="/app/chat"
+            data-tour="nav-chat"
+            className="d-nav-item"
+            aria-label="Chat"
+            title="Chat"
+          >
             <NavIcon name="chat" />
-            Chat
+            <span className="d-nav-label">Chat</span>
           </NavLink>
-          <NavLink to="/app/files" data-tour="nav-files" className="d-nav-item">
+          <NavLink
+            to="/app/files"
+            data-tour="nav-files"
+            className="d-nav-item"
+            aria-label="Archivos"
+            title="Archivos"
+          >
             <NavIcon name="files" />
-            Archivos
+            <span className="d-nav-label">Archivos</span>
           </NavLink>
           <NavLink
             to="/app/archives"
             data-tour="nav-archives"
             className="d-nav-item"
+            aria-label="Historial"
+            title="Historial"
           >
             <NavIcon name="archives" />
-            Historial
+            <span className="d-nav-label">Historial</span>
           </NavLink>
           <NavLink
             to="/app/settings"
             data-tour="nav-settings"
             className="d-nav-item"
+            aria-label="Ajustes"
+            title="Ajustes"
           >
             <NavIcon name="settings" />
-            Ajustes
+            <span className="d-nav-label">Ajustes</span>
           </NavLink>
           <div className="d-nav-spacer">
-            <Link to="/app/profile" data-tour="nav-profile" className="d-user">
+            <Link
+              to="/app/profile"
+              data-tour="nav-profile"
+              className="d-user"
+              title={displayName}
+            >
               <span aria-hidden="true" className="d-avatar">
                 {displayName.charAt(0).toUpperCase()}
               </span>
@@ -517,57 +707,79 @@ function AppShellContent({ user }: { user: User }) {
           </div>
         </nav>
 
-        {/* Main content */}
-        <main className="d-shell-main">
-          <PreferencesProvider>
-            <Suspense fallback={<Loading />}>
-              <Routes>
-                <Route
-                  path="/chat/:sessionId?"
-                  element={withErrorBoundary(
-                    "Chat",
-                    <LazyRoute viewName="Chat" load={loadChatView} />,
-                  )}
-                />
-                <Route
-                  path="/files"
-                  element={withErrorBoundary(
-                    "Files",
-                    <LazyRoute viewName="Files" load={loadFilesView} />,
-                  )}
-                />
-                <Route
-                  path="/settings"
-                  element={withErrorBoundary(
-                    "Settings",
-                    <LazyRoute viewName="Settings" load={loadSettingsView} />,
-                  )}
-                />
-                {/* The guided flow lives inside Ajustes as one of its two modes;
-                    the old standalone URL keeps working for bookmarks. */}
-                <Route path="/setup" element={<Navigate to="/app/settings" replace />} />
-                {/* A stale bookmark or reload after the step was answered. */}
-                <Route path="/lock-step" element={<Navigate to="/app" replace />} />
-                <Route
-                  path="/archives"
-                  element={withErrorBoundary(
-                    "Archives",
-                    <LazyRoute viewName="Archives" load={loadArchiveList} />,
-                  )}
-                />
-                <Route
-                  path="/profile"
-                  element={withErrorBoundary(
-                    "Profile",
-                    <LazyRoute viewName="Profile" load={loadProfileView} />,
-                  )}
-                />
-                <Route index element={<AppLanding />} />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
-          </PreferencesProvider>
-        </main>
+        {/* Scrim for the mobile nav drawer: a real button so a click closes
+            the drawer; `tabIndex={-1}` keeps it out of the tab order. */}
+        {isMobileNav && (
+          <button
+            type="button"
+            className="d-nav-scrim"
+            data-open={navDrawerOpen}
+            aria-label="Cerrar la navegación"
+            tabIndex={-1}
+            onClick={() => closeNav(true)}
+          />
+        )}
+
+        {/* Main content. The Chat route drops the 24px frame (S2); every other
+            route keeps it. The shared shell-drawer value is provided here so
+            the chat drawer and this nav drawer can never be open together
+            (S7). */}
+        <ShellDrawerContext.Provider value={{ openDrawer, setOpenDrawer }}>
+          <main
+            className={
+              isChatRoute ? "d-shell-main d-shell-main--full" : "d-shell-main"
+            }
+          >
+            <PreferencesProvider>
+              <Suspense fallback={<Loading />}>
+                <Routes>
+                  <Route
+                    path="/chat/:sessionId?"
+                    element={withErrorBoundary(
+                      "Chat",
+                      <LazyRoute viewName="Chat" load={loadChatView} />,
+                    )}
+                  />
+                  <Route
+                    path="/files"
+                    element={withErrorBoundary(
+                      "Files",
+                      <LazyRoute viewName="Files" load={loadFilesView} />,
+                    )}
+                  />
+                  <Route
+                    path="/settings"
+                    element={withErrorBoundary(
+                      "Settings",
+                      <LazyRoute viewName="Settings" load={loadSettingsView} />,
+                    )}
+                  />
+                  {/* The guided flow lives inside Ajustes as one of its two modes;
+                      the old standalone URL keeps working for bookmarks. */}
+                  <Route path="/setup" element={<Navigate to="/app/settings" replace />} />
+                  {/* A stale bookmark or reload after the step was answered. */}
+                  <Route path="/lock-step" element={<Navigate to="/app" replace />} />
+                  <Route
+                    path="/archives"
+                    element={withErrorBoundary(
+                      "Archives",
+                      <LazyRoute viewName="Archives" load={loadArchiveList} />,
+                    )}
+                  />
+                  <Route
+                    path="/profile"
+                    element={withErrorBoundary(
+                      "Profile",
+                      <LazyRoute viewName="Profile" load={loadProfileView} />,
+                    )}
+                  />
+                  <Route index element={<AppLanding />} />
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
+            </PreferencesProvider>
+          </main>
+        </ShellDrawerContext.Provider>
 
         {/* Wizard overlay - mounted inside root flex div after main.
             Hidden, not deleted (F4/S5): the guided tour below owns the first

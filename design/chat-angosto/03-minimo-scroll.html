@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=768">
+<title>Datara — Chat · B · ancho mínimo y scroll</title>
+<style>
+/*
+  Chat en ventana angosta — Dirección B: piso de ancho y scroll horizontal.
+
+  QUÉ CAMBIA. Nada de la estructura. La conversación tiene un ancho mínimo
+  (`.chat-view{min-width:400px}`), así que la fila completa mide 900px: 240 de
+  sidebar + 260 de panel de chats + 400 de conversación. Cuando la ventana mide
+  menos que eso, el shell entero se desplaza de costado en vez de aplastar la
+  conversación.
+
+  POR QUÉ. Es la opción más barata y la única que no toca el uso normal: a 1440
+  todo se ve exactamente como hoy. No hay componente nuevo, no hay breakpoint,
+  no hay estado que aprender. Y es honesta: nada queda escondido, solo fuera de
+  la vista hasta que te desplazas.
+
+  QUÉ CUESTA. Se pierde el «desktop-first» del sistema: la regla declarada
+  `768–1023px → rail de 64px` sigue sin implementarse, así que a 768 la sidebar
+  conserva 240px de etiquetas y, para leer el chat, hay que arrastrar la barra
+  horizontal. En una ventana de 580px eso es la mitad de la pantalla fuera de
+  vista. Sirve como red de seguridad, no como experiencia.
+
+  DETALLE TÉCNICO. El `min-width` de la conversación es la pieza que falta hoy:
+  con `flex:1; minWidth:0` la columna cede hasta cero. Acá el piso se declara y
+  el desborde se resuelve con scroll, que es lo que la regla del sistema ya hace
+  para la tabla de Archivos a menos de 1440px.
+
+  COPY. Tuteo neutral. Chats reales de la captura del maintainer.
+*/
+  :root{
+    --bg:#0A0B0D; --sunken:#0d0e10; --surf:#101216; --raised:#16181D;
+    --ink:#E6E8EC; --dim:#9AA0AA; --faint:#6B7280;
+    --accent:#2E7DFF; --on-accent:#FFFFFF;
+    --accsub:rgba(46,125,255,.08); --ring:rgba(46,125,255,.25);
+    --bsub:rgba(255,255,255,.08); --bhover:rgba(255,255,255,.12); --grid:rgba(255,255,255,.06);
+    --ok:#3FB68B;
+    --d-fast:120ms; --d-base:180ms;
+    --ease:cubic-bezier(0.2,0,0,1);
+    --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  html,body{margin:0}
+  body{width:768px;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .viewport{position:relative;width:768px}
+
+  /* el desborde: la ventana scrollea, el shell no se encoge */
+  .scroller{width:768px;overflow-x:auto;overflow-y:hidden}
+  .scroller::-webkit-scrollbar{height:10px}
+  .scroller::-webkit-scrollbar-track{background:var(--surf)}
+  .scroller::-webkit-scrollbar-thumb{background:var(--raised);border:2px solid var(--surf);border-radius:8px}
+  .scroller{scrollbar-color:var(--raised) var(--surf);scrollbar-width:thin}
+  /* 948 = 240 sidebar + 24 + 24 del marco de .d-shell-main + 260 panel + 400 conversación */
+  .shell{display:flex;width:948px;min-height:900px}
+
+  /* ---------- sidebar 240px: intacta ---------- */
+  .sidebar{flex:none;width:240px;background:var(--surf);border-right:1px solid var(--bsub);padding:16px 12px;display:flex;flex-direction:column}
+  .brand{margin:0 0 16px;padding:0 12px;font-size:20px;font-weight:500;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+  .dot{width:8px;height:8px;border-radius:9999px;background:var(--accent)}
+  .nav-item{display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:2px;border-radius:8px;color:var(--dim);text-decoration:none;font-size:14px;transition:color var(--d-fast) var(--ease),background-color var(--d-fast) var(--ease)}
+  .nav-item:link,.nav-item:visited{color:var(--dim)}
+  .nav-item:hover{background:var(--raised);color:var(--ink)}
+  .nav-item.active,.nav-item.active:link,.nav-item.active:visited{background:var(--accsub);color:var(--accent)}
+  .nav-item svg{flex:none;width:20px;height:20px}
+  .user{margin-top:auto;display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;text-decoration:none}
+  .user,.user:link,.user:visited{color:var(--ink)}
+  .user:hover{background:var(--raised)}
+  .avatar{display:flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:9999px;background:var(--raised);border:1px solid var(--bsub);font-weight:600}
+  .user-name{font-size:13px;font-weight:500}
+  .user-meta{font-size:12px;color:var(--dim)}
+
+  /* ---------- igual que hoy, con piso en la conversación ---------- */
+  /* el marco de 24px de .d-shell-main sigue ahí: B no cambia nada estructural */
+  .content{flex:1;min-width:0;display:flex;padding:24px;overflow:auto;min-height:0}
+  .main{flex:1;display:flex;min-width:0;min-height:0}
+  .chats{flex:none;width:260px;border-right:1px solid var(--bsub);padding:12px;overflow-y:auto;background:var(--surf)}
+  .chats-new{width:100%;margin-bottom:12px}
+  .chat-list{list-style:none;margin:0;padding:0}
+  .chat-item{display:flex;align-items:flex-start;gap:4px;padding:8px 12px;margin-bottom:4px;border-radius:8px}
+  .chat-item:hover{background:var(--raised)}
+  .chat-item.active{background:var(--accsub)}
+  .chat-name{flex:1;min-width:0;font-size:14px;color:var(--dim)}
+  .chat-item:hover .chat-name,.chat-item.active .chat-name{color:var(--ink)}
+  .icon-btn{flex:none;background:none;border:0;border-radius:4px;padding:0 6px;font:inherit;font-size:16px;line-height:1.2;color:var(--dim);cursor:pointer;opacity:0}
+  .chat-item:hover .icon-btn,.chat-item.active .icon-btn{opacity:1}
+
+  /* EL CAMBIO: el piso */
+  .chat-view{flex:1;min-width:400px;display:flex;flex-direction:column;min-height:0}
+  .chat-scroll{flex:1;overflow-y:auto;padding:16px}
+  .col{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+  .msg-user{align-self:flex-end;max-width:80%;background:var(--accent);color:var(--on-accent);border-radius:12px;padding:12px 16px;font-size:13.5px}
+  .msg-bot{align-self:flex-start;max-width:80%;background:var(--surf);border:1px solid var(--bsub);border-radius:12px;padding:12px 16px;font-size:13.5px}
+  .msg-bot p{margin:0 0 10px}
+  .msg-bot p:last-child{margin-bottom:0}
+  .artifact{border:1px solid var(--bsub);border-radius:10px;overflow-x:auto;background:var(--surf);margin:10px 0}
+  table{width:100%;min-width:400px;border-collapse:collapse}
+  th{text-align:left;font-size:11px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);padding:8px 12px;border-bottom:1px solid var(--bsub);white-space:nowrap}
+  th.num,td.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+  td{padding:8px 12px;border-bottom:1px solid var(--grid);font-size:13px;white-space:nowrap}
+  tbody tr:last-child td{border-bottom:0}
+
+  .composer{flex:none;border-top:1px solid var(--bsub);padding:16px}
+  .composer-row{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:center}
+  .composer-trigger{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;background:var(--raised);border:1px solid var(--bsub);border-radius:9999px;color:var(--ink);cursor:pointer}
+  .composer-trigger svg{width:16px;height:16px}
+  .ask{flex:1;min-width:0;min-height:40px;background:var(--surf);color:var(--ink);border:1px solid var(--bsub);border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;resize:none}
+  .ask::placeholder{color:var(--dim)}
+
+  .btn{border:1px solid transparent;border-radius:8px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}
+  .btn-secondary{background:var(--raised);color:var(--ink);border-color:var(--bsub)}
+  .btn-secondary:hover{border-color:var(--bhover)}
+
+  /* el aviso no scrollea: queda pegado a la ventana, no al contenido */
+  .scroll-hint{position:absolute;right:12px;bottom:12px;z-index:5;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:9999px;background:var(--raised);border:1px solid var(--bhover);color:var(--ink);font-size:12px;pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.4)}
+  .scroll-hint svg{width:14px;height:14px;color:var(--dim)}
+
+  .caption{margin:0;border-top:1px solid var(--grid);background:var(--surf);padding:12px 24px;font-size:12px;color:var(--dim)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+</style>
+</head>
+<body>
+<div class="viewport">
+  <div class="scroller">
+    <div class="shell">
+      <nav class="sidebar" aria-label="Navegación principal">
+        <div class="brand"><span class="dot" aria-hidden="true"></span> Datara</div>
+        <a class="nav-item active" href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-4.5A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z"/></svg>Chat</a>
+        <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</a>
+        <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Historial</a>
+        <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>Ajustes</a>
+        <a class="user" href="#"><span class="avatar" aria-hidden="true">D</span><span><span class="user-name">Daniel De los Rios</span><br><span class="user-meta">danieldelrosiost@gmail.com</span></span></a>
+      </nav>
+
+      <div class="content">
+      <div class="main">
+        <aside class="chats" aria-label="Tus chats">
+          <button class="btn btn-secondary chats-new" type="button">Nuevo chat</button>
+          <ul class="chat-list">
+            <li class="chat-item"><span class="chat-name">probando</span><button class="icon-btn" type="button" aria-label="Opciones del chat">⋯</button></li>
+            <li class="chat-item"><span class="chat-name">Probando perfil</span><button class="icon-btn" type="button" aria-label="Opciones del chat">⋯</button></li>
+            <li class="chat-item active"><span class="chat-name">De que tratan estos datasets?</span><button class="icon-btn" type="button" aria-label="Opciones del chat">⋯</button></li>
+          </ul>
+        </aside>
+
+        <div class="chat-view">
+          <div class="chat-scroll">
+            <div class="col">
+              <div class="msg-user">De que tratan estos datasets?</div>
+              <div class="msg-bot">
+                <p>Los tres archivos son ventas por región del mismo trimestre. Este es el resumen:</p>
+                <div class="artifact">
+                  <table>
+                    <thead><tr><th>Archivo</th><th class="num">Filas</th><th class="num">Columnas</th></tr></thead>
+                    <tbody>
+                      <tr><td>ventas_centro.xlsx</td><td class="num">1.248</td><td class="num">7</td></tr>
+                      <tr><td>ventas_litoral.csv</td><td class="num">982</td><td class="num">7</td></tr>
+                      <tr><td>ventas_patagonia.csv</td><td class="num">604</td><td class="num">7</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="msg-bot"><p>La columna que manda es <span style="font-family:var(--mono)">importe</span>: sumada da 2.193.047,75 y el 58% cae en Centro.</p></div>
+            </div>
+          </div>
+          <div class="composer">
+            <div class="composer-row">
+              <button class="composer-trigger" type="button" aria-label="Adjuntar archivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+              <textarea class="ask" rows="1" placeholder="Pregunta por tus datos"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="scroll-hint" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    Desplaza de costado
+  </p>
+</div>
+<p class="caption">B · piso de 948px (240 sidebar + 24+24 de marco + 260 panel + 400 conversación): nada se aplasta nunca, pero a 768 casi la mitad de la conversación queda fuera de la vista y hay que arrastrar la barra horizontal. Pruébalo: el board scrollea de verdad.</p>
+</body>
+</html>
