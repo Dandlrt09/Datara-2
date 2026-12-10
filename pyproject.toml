@@ -1,6 +1,6 @@
 [project]
 name = "datara"
-version = "0.2.3"
+version = "0.2.4"
 description = "Open-source data analysis tool with AI-powered chat"
 requires-python = ">=3.12"
 license = "MIT"

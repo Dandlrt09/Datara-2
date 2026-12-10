@@ -7,6 +7,33 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-10
+
+### Added
+
+- The Historial screen is a list plus a detail card: files, rows, columns, the
+  created date, the origin chat and a real preview of the stored messages, so an
+  analysis can be judged without opening it. The heading says Historial and the
+  section says chat, never conversation.
+
+### Changed
+
+- The shell is responsive. At 1024px and up nothing changes; between 768 and
+  1023px the sidebar becomes the 64px icon rail; below 768px navigation is an
+  off-canvas drawer under a 56px top bar.
+- Chat is full-bleed. The 24px frame that showed as black bands around the chat
+  now applies only to Archivos, Historial and Ajustes, and below 1024px the chat
+  list is an overlay drawer under the chat header, so opening it never reflows
+  the conversation.
+
+### Fixed
+
+- Each drawer closes when its own layout asks: navigating, selecting a session or
+  leaving its breakpoint no longer leaves an overlay covering the screen, and
+  Escape closes the drawer that owns the focus instead of two layers at once.
+- The chat list no longer stays open over the conversation a selected session
+  just opened, and the chat header no longer renders an empty heading.
+
 ## [0.2.3] - 2026-12-09
 
 ### Fixed
