@@ -126,6 +126,26 @@
   .sidebar .avatar { width: 24px; height: 24px; border-radius: 9999px; background: var(--surface-raised); border: 1px solid var(--border-subtle); }
   .main { flex: 1; display: flex; flex-direction: column; }
   .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid var(--gridline); }
+
+  /* Responsive shell — the same panel at three widths (global.css:504-614).
+     Rail: 64px, labels leave, names survive in aria-label + title. Mobile:
+     56px top bar over a 280px off-canvas drawer and a 40% scrim. */
+  .shell-row { display: grid; grid-template-columns: 1.15fr 0.7fr 1fr; gap: 16px; align-items: start; }
+  .shell-row .spec { font-family: var(--font-mono); font-size: 12px; color: var(--ink-dim); margin-bottom: 8px; }
+  .rail { width: 64px; flex: none; background: var(--surface); border-right: 1px solid var(--border-subtle); padding: 16px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .rail .brand { display: flex; align-items: center; justify-content: center; padding: 0; margin-bottom: 14px; }
+  .rail .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+  .rail .nav-item { width: 40px; height: 40px; padding: 0; justify-content: center; gap: 0; }
+  .rail .user { margin-top: auto; display: flex; justify-content: center; padding: 4px; }
+  .rail .avatar { width: 24px; height: 24px; border-radius: 9999px; background: var(--surface-raised); border: 1px solid var(--border-subtle); }
+  .m-shell { display: flex; flex-direction: column; height: 320px; border: 1px solid var(--border-subtle); border-radius: 12px; overflow: hidden; background: var(--bg-base); }
+  .m-topbar { display: flex; align-items: center; gap: 10px; flex: none; height: 56px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--border-subtle); }
+  .m-trigger { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-dim); }
+  .m-brand { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; color: var(--ink); }
+  .m-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .m-behind { position: absolute; inset: 0; padding: 16px 16px 16px 300px; }
+  .m-drawer { position: absolute; top: 0; bottom: 0; left: 0; z-index: 2; width: 280px; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); border-right: 1px solid var(--border-subtle); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); }
+  .m-scrim { position: absolute; top: 0; bottom: 0; left: 280px; right: 0; z-index: 1; background: rgba(0, 0, 0, 0.4); }
   .canvas { flex: 1; padding: 20px; display: flex; justify-content: center; }
   .chat-col { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 12px; }
   .msg-user { align-self: flex-end; max-width: 78%; background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 10px 14px; }
@@ -279,7 +299,7 @@
   </div>
 
   <h2 class="section">Spacing, radius, elevation and glass</h2>
-  <p class="section-note">4px grid. The chat column is 760px centered; data screens use the full width. Sidebar 240px, rail 64px, topbar 56px (defined, not rendered). Sources: <span class="t-code">tokens.ts</span> · <span class="t-code">space</span>, <span class="t-code">layout</span>, <span class="t-code">radius</span>, <span class="t-code">elevation</span>, <span class="t-code">glass</span>.</p>
+  <p class="section-note">4px grid. The chat column is 760px centered; data screens use the full width. Sidebar 240px, rail 64px, top bar 56px (the bar is rendered only below 768px). Sources: <span class="t-code">tokens.ts</span> · <span class="t-code">space</span>, <span class="t-code">layout</span>, <span class="t-code">radius</span>, <span class="t-code">elevation</span>, <span class="t-code">glass</span>.</p>
   <div class="grid cols-2">
     <div class="card">
       <div class="eyebrow" style="margin-bottom:14px">space / gutter / margin</div>
@@ -466,32 +486,76 @@
   </div>
 
   <h2 class="section">App shell</h2>
-  <p class="section-note">Every app screen shares it: 240px sidebar, one active nav item. The 56px topbar is a token, but no screen renders one today. Source: <span class="t-code">global.css</span> · <span class="t-code">.d-shell</span>.</p>
-  <div class="shell">
-    <div class="sidebar">
-      <div class="brand"><span class="dot"></span> Datara</div>
-      <div class="nav-item active"><span class="ico"></span> Chat</div>
-      <div class="nav-item"><span class="ico"></span> Archivos</div>
-      <div class="nav-item"><span class="ico"></span> Historial</div>
-      <div class="nav-item"><span class="ico"></span> Ajustes</div>
-      <div class="user"><span class="avatar"></span> Daniel</div>
-    </div>
-    <div class="main">
-      <div class="topbar">
-        <span class="t-h3">Ventas 2026</span>
-        <button class="btn btn-primary">Nuevo análisis</button>
+  <p class="section-note">Every app screen shares it: one navigation panel with one active item, three widths. From 1024px the 240px sidebar with labels. Between 768 and 1023px the 64px icon rail: labels leave, every item keeps its accessible name and tooltip, and the wordmark collapses to the accent dot. Below 768px a 56px top bar over an off-canvas 280px drawer on a 40% black scrim. Below 1024px the chat also turns its session column into an overlay drawer, and the Chat route drops the 24px frame the data screens keep. Source: <span class="t-code">global.css:343-780</span>.</p>
+  <div class="shell-row">
+    <div>
+      <div class="spec">≥1024px · sidebar 240</div>
+      <div class="shell">
+        <div class="sidebar">
+          <div class="brand"><span class="dot"></span> Datara</div>
+          <div class="nav-item active"><span class="ico"></span> Chat</div>
+          <div class="nav-item"><span class="ico"></span> Archivos</div>
+          <div class="nav-item"><span class="ico"></span> Historial</div>
+          <div class="nav-item"><span class="ico"></span> Ajustes</div>
+          <div class="user"><span class="avatar"></span> Daniel</div>
+        </div>
+        <div class="main">
+          <div class="canvas">
+            <div class="chat-col">
+              <div class="msg-user">¿Qué región creció más este trimestre?</div>
+              <div class="msg-assistant">Centro creció <strong>12,4%</strong> y es la única con alza sostenida.</div>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="canvas">
-        <div class="chat-col">
-          <div class="msg-user">¿Qué región creció más este trimestre?</div>
-          <div class="msg-assistant">
-            Centro creció <strong>12,4%</strong> y es la única con alza sostenida.
-            <div class="thinking" style="margin-top:10px"><i></i><i></i><i></i></div>
+    </div>
+    <div>
+      <div class="spec">768–1023px · rail 64</div>
+      <div class="shell">
+        <div class="rail">
+          <div class="brand"><span class="dot"></span></div>
+          <div class="nav-item active" title="Chat"><span class="ico"></span></div>
+          <div class="nav-item" title="Archivos"><span class="ico"></span></div>
+          <div class="nav-item" title="Historial"><span class="ico"></span></div>
+          <div class="nav-item" title="Ajustes"><span class="ico"></span></div>
+          <div class="user"><span class="avatar"></span></div>
+        </div>
+        <div class="main">
+          <div class="canvas">
+            <div class="chat-col">
+              <div class="msg-user">¿Qué región creció más?</div>
+              <div class="msg-assistant">Centro creció <strong>12,4%</strong>.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="spec">&lt;768px · top bar 56 + drawer 280</div>
+      <div class="m-shell">
+        <div class="m-topbar">
+          <span class="m-trigger"><span class="ico" style="width:20px;height:20px;border:1.5px solid currentColor;border-radius:4px"></span></span>
+          <span class="m-brand">Datara</span>
+        </div>
+        <div class="m-body">
+          <div class="m-behind">
+            <div class="chat-col">
+              <div class="msg-user">¿Qué región creció más?</div>
+              <div class="msg-assistant">Centro creció <strong>12,4%</strong>.</div>
+            </div>
+          </div>
+          <div class="m-scrim"></div>
+          <div class="m-drawer">
+            <div class="nav-item active"><span class="ico"></span> Chat</div>
+            <div class="nav-item"><span class="ico"></span> Archivos</div>
+            <div class="nav-item"><span class="ico"></span> Historial</div>
+            <div class="nav-item"><span class="ico"></span> Ajustes</div>
           </div>
         </div>
       </div>
     </div>
   </div>
+  <p class="t-body-sm" style="color:var(--ink-dim);margin:14px 0 0">A narrow board is not a shrunken desktop board: it is the drawer state, with the scrim behind it and the trigger visible in the top bar. The slides animate <span class="t-code">transform</span> and <span class="t-code">visibility</span> only, never width or position, and the whole block collapses under <span class="t-code">prefers-reduced-motion</span>.</p>
 
   <h2 class="section">Motion</h2>
   <p class="section-note">Motion explains a change of state, never decorates. Transform and opacity only. Every rule collapses under <code>prefers-reduced-motion</code>. Source: <span class="t-code">web/src/design/motion.ts</span> and <span class="t-code">global.css</span>.</p>

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes · A — Todo abierto</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --warning: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --base: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased; display: flex;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  .nav {
+    width: 240px; flex: none; background: var(--surface);
+    border-right: 1px solid var(--border-subtle);
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; height: 100vh;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-weight: 500; font-size: 15px; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); flex: none; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px;
+    color: var(--ink-dim); font-size: 14px; text-decoration: none;
+    transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .nav-item:hover { background: var(--surface-raised); color: var(--ink); }
+  .nav-item.active { background: var(--accent-subtle); color: var(--accent); }
+  .nav-item svg { width: 20px; height: 20px; flex: none; }
+  .nav-user { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: var(--ink-dim); font-size: 13px; }
+  .avatar {
+    width: 24px; height: 24px; border-radius: 9999px; flex: none;
+    background: var(--surface-raised); border: 1px solid var(--border-subtle);
+    display: grid; place-items: center; font-size: 11px; color: var(--ink);
+  }
+
+  main { flex: 1; min-width: 0; height: 100vh; overflow: auto; padding: 24px 32px 0; display: flex; flex-direction: column; }
+  .page { width: 100%; max-width: 720px; margin: 0 auto; }
+
+  h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 6px 0 6px; }
+  h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 0; }
+  .lede { color: var(--ink-dim); margin: 0 0 24px; max-width: 60ch; }
+  .eyebrow {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0 0 8px;
+  }
+  .hint { font-size: 13px; line-height: 20px; color: var(--ink-dim); margin: 0; }
+  .mono { font-family: var(--mono); font-size: 13px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 10px; }
+  .steps { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+  .step { padding: 16px 20px; }
+  .step-head { display: flex; align-items: center; gap: 12px; }
+  .step-num {
+    width: 28px; height: 28px; flex: none; border-radius: 9999px; display: grid; place-items: center;
+    font-family: var(--mono); font-size: 13px; font-weight: 500;
+    border: 1px solid var(--border-hover); color: var(--ink-dim); background: var(--surface-raised);
+  }
+  .step-num[data-state="done"] { border-color: var(--border-hover); color: var(--success); background: var(--surface-raised); }
+  .step-num[data-state="current"] { border-color: var(--accent); color: var(--on-accent); background: var(--accent); }
+  .step-text { min-width: 0; flex: 1; }
+  .step-text .step-sum { margin: 2px 0 0; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .step-body { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--gridline); display: flex; flex-direction: column; gap: 16px; }
+  .step-body-in { padding-left: 40px; }
+
+  .btn {
+    font: inherit; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--border-subtle); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); padding: 6px 10px; }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 13px; line-height: 20px; font-weight: 500; }
+  .label-row { display: flex; align-items: center; gap: 8px; }
+  .input, .select {
+    width: 100%; font: inherit; font-size: 14px;
+    background: var(--surface-raised); color: var(--ink);
+    border: 1px solid var(--border-subtle); border-radius: 8px;
+    padding: 9px 12px; outline: none;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input:focus, .select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[readonly] { color: var(--ink-dim); background: var(--surface-sunken); }
+  .select-wrap { position: relative; }
+  .select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer; }
+  .select-wrap .chev { position: absolute; right: 12px; top: 50%; margin-top: -7px; pointer-events: none; color: var(--ink-dim); width: 14px; height: 14px; }
+  .link-row { display: flex; gap: 14px; align-items: baseline; }
+  .inline-link {
+    background: none; border: 0; padding: 0; font: inherit; font-size: 13px;
+    color: var(--accent-soft); cursor: pointer; text-decoration: underline;
+    text-underline-offset: 2px; text-decoration-color: var(--border-hover);
+  }
+  .inline-link:hover { text-decoration-color: currentColor; }
+
+  .models { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .model {
+    text-align: left; font: inherit; cursor: pointer; color: var(--ink);
+    background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: 8px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
+    transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+  }
+  .model:hover { border-color: var(--border-hover); }
+  .model[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-subtle); }
+  .model-name { font-size: 13px; line-height: 20px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .model-meta { font-size: 12px; line-height: 16px; color: var(--ink-dim); }
+  .tag {
+    font-size: 11px; line-height: 1; font-weight: 500; padding: 3px 6px; border-radius: 4px;
+    border: 1px solid var(--border-hover); color: var(--ink-dim);
+  }
+  .tag-accent { color: var(--accent-soft); border-color: var(--accent); background: var(--accent-subtle); }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1; font-weight: 500;
+    padding: 3px 6px; border-radius: 4px; color: var(--success);
+    border: 1px solid var(--border-hover); background: var(--surface-raised);
+  }
+  .check { width: 14px; height: 14px; color: var(--accent); }
+
+  .guide { background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px 16px; }
+  .guide h3 { font-size: 14px; line-height: 22.4px; font-weight: 500; margin: 0 0 8px; }
+  .guide ol { margin: 0; padding-left: 18px; color: var(--ink-dim); font-size: 13px; line-height: 22px; }
+  .guide .guide-foot { margin-top: 12px; }
+
+  .savebar {
+    position: sticky; bottom: 0; margin: 0 -32px; padding: 14px 32px;
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(16, 18, 22, 0.92); backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border-subtle); z-index: 5;
+  }
+  .savebar .spacer { flex: 1; }
+  .state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+  .state .dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--success); }
+  .state[data-state="ok"] { color: var(--success); }
+  .state[data-state="warn"] { color: var(--warning); }
+  .state[data-state="warn"] .dot { background: var(--warning); }
+
+  .foot { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 14px 0 20px; color: var(--ink-dim); font-size: 13px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="brand"><span class="dot"></span> Datara</div>
+  <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Chat</a>
+  <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Archivos</a>
+  <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg> Historial</a>
+  <a class="nav-item active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg> Ajustes</a>
+  <div class="nav-user"><span class="avatar">D</span> Daniel</div>
+</nav>
+
+<main>
+  <div class="page">
+    <h1>Ajustes</h1>
+    <p class="lede">Los tres pasos de la configuración, siempre a la vista. Cierra el que ya está resuelto y trabaja en el que necesites.</p>
+
+    <div class="steps">
+
+      <!-- 1 — abierto -->
+      <section class="card step" aria-labelledby="s1">
+        <div class="step-head">
+          <span class="step-num" data-state="done">1</span>
+          <div class="step-text">
+            <h2 id="s1">Proveedor</h2>
+            <p class="step-sum">OpenRouter · https://openrouter.ai/api/v1</p>
+          </div>
+          <span class="badge">Listo</span>
+          <button class="btn btn-ghost">Cerrar</button>
+        </div>
+
+        <div class="step-body step-body-in">
+          <div class="field">
+            <label for="provider">Proveedor</label>
+            <div class="select-wrap">
+              <select class="select" id="provider">
+                <option>OpenRouter</option>
+                <option>Groq</option>
+                <option>Ollama</option>
+                <option>LM Studio</option>
+                <option>Otro proveedor compatible</option>
+              </select>
+              <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m4 6 4 4 4-4"/></svg>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="url">URL base</label>
+            <input class="input mono" id="url" value="https://openrouter.ai/api/v1" readonly>
+            <div class="link-row">
+              <button class="inline-link">Editar URL</button>
+              <button class="inline-link">Usar la predeterminada</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2 — abierto -->
+      <section class="card step" aria-labelledby="s2">
+        <div class="step-head">
+          <span class="step-num" data-state="done">2</span>
+          <div class="step-text">
+            <h2 id="s2">Credenciales</h2>
+            <p class="step-sum">Clave guardada · sk-…4f2a</p>
+          </div>
+          <span class="badge">Listo</span>
+          <button class="btn btn-ghost">Cerrar</button>
+        </div>
+
+        <div class="step-body step-body-in">
+          <div class="field">
+            <div class="label-row">
+              <label for="key">Clave de API</label>
+              <span class="badge">Guardada</span>
+            </div>
+            <input class="input" id="key" type="password" placeholder="Deja en blanco para mantener la clave actual">
+            <p class="hint">Se guarda en tu servidor y nunca vuelve al navegador. Escribir una clave nueva reemplaza la anterior sin vuelta atrás.</p>
+          </div>
+
+          <div class="guide">
+            <h3>Cómo configurar OpenRouter</h3>
+            <ol>
+              <li>Entra a openrouter.ai y crea una cuenta.</li>
+              <li>En «Keys», genera una clave y cópiala.</li>
+              <li>Pégala arriba y guarda. Los modelos recomendados aparecen solos.</li>
+            </ol>
+            <div class="guide-foot"><button class="btn btn-secondary">Abrir OpenRouter</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 — abierto -->
+      <section class="card step" aria-labelledby="s3">
+        <div class="step-head">
+          <span class="step-num" data-state="current">3</span>
+          <div class="step-text">
+            <h2 id="s3">Modelo</h2>
+            <p class="step-sum">anthropic/claude-sonnet-5.5 · Entrada $2 / Salida $10 por 1M tokens</p>
+          </div>
+          <span class="tag tag-accent">En uso</span>
+        </div>
+
+        <div class="step-body step-body-in">
+          <div>
+            <p class="eyebrow">Recomendados para OpenRouter</p>
+            <div class="models" role="group" aria-label="Modelos recomendados">
+              <button class="model" aria-pressed="true">
+                <span class="model-name">anthropic/claude-sonnet-5.5
+                  <svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
+                </span>
+                <span class="model-meta">De pago · Entrada $2 / Salida $10 por 1M tokens</span>
+              </button>
+              <button class="model" aria-pressed="false">
+                <span class="model-name">openai/gpt-6.1-sol</span>
+                <span class="model-meta">De pago · Entrada $2 / Salida $10 por 1M tokens</span>
+              </button>
+              <button class="model" aria-pressed="false">
+                <span class="model-name">anthropic/claude-opus-5.5</span>
+                <span class="model-meta">De pago · Entrada $4 / Salida $20 por 1M tokens</span>
+              </button>
+              <button class="model" aria-pressed="false">
+                <span class="model-name">inclusionai/ling-3.1-flash <span class="tag">Gratis</span></span>
+                <span class="model-meta">Gratis · Entrada $0 / Salida $0 por 1M tokens</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="model">Modelo predeterminado</label>
+            <input class="input mono" id="model" value="anthropic/claude-sonnet-5.5" spellcheck="false">
+            <p class="hint">Puedes escribir el nombre de cualquier modelo que acepte OpenRouter.</p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <div class="savebar">
+    <span class="state" data-state="warn"><span class="dot"></span> Hay cambios sin guardar</span>
+    <span class="spacer"></span>
+    <button class="btn btn-secondary">Probar conexión</button>
+    <button class="btn btn-primary">Guardar cambios</button>
+  </div>
+
+  <div class="page foot">
+    <span>Datara 0.2.4</span>
+    <span>Preferencias de formato: números es · fechas dd/mm/aaaa · moneda US$</span>
+  </div>
+</main>
+
+</body>
+</html>

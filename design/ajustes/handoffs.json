@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "chosen": "04-a-todo-abierto.html",
+  "handoffs": {
+    "04-a-todo-abierto.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-12-11T17:21:07.542Z",
+      "startedAt": null,
+      "implementedAt": null
+    }
+  }
+}

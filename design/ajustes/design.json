@@ -1,0 +1,34 @@
+{
+  "title": "Ajustes — propuestas de diseño",
+  "brief": "Rediseño de la pantalla Ajustes de Datara sobre Dark Cockpit: hoy es una sola columna de 500px con estilos inline, sin estados de sistema, con el botón Guardar abajo a la izquierda y los enlaces secundarios en 0.85em. Tres direcciones estructurales distintas para conectar proveedor, credenciales, modelo y preferencias.",
+  "artboards": [
+    {
+      "file": "01-tres-pasos.html",
+      "title": "A — Tres pasos con barra fija",
+      "tradeoff": "Orientación máxima y el guardado siempre a la vista; obliga a scrollear si los tres pasos están abiertos y repite el flujo guiado en la vista avanzada.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-indice-panel.html",
+      "title": "B — Índice y panel",
+      "tradeoff": "Escala cuando se suman secciones y el índice muestra el estado de cada una; agregás un click por sección y necesitás guardia de cambios sin guardar al navegar.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-estado-formulario.html",
+      "title": "C — Estado primero y un formulario",
+      "tradeoff": "Responde «¿está funcionando?» antes de editar y muestra preferencias y el límite de subida en el mismo lugar; el estado duplica lo que el formulario ya dice y la densidad es la más alta de las tres.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-a-todo-abierto.html",
+      "title": "A · Todo abierto",
+      "tradeoff": "La misma dirección A con los tres pasos desplegados a la vez: muestra cuánto mide la pantalla completa sin acordeón y si el guardado fijo alcanza cuando todo está abierto. Si preferís esto, el acordeón era ruido.",
+      "width": 1440,
+      "height": 1240
+    }
+  ]
+}

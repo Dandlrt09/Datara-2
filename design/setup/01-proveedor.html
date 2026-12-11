@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · 1 — Proveedor</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface: #101216;
+    --surface-sunken: #0d0e10;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --warning: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 40px 20px;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; margin-bottom: 20px; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+
+  .card {
+    width: 100%; max-width: 560px;
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    border-radius: 12px; padding: 28px;
+  }
+  .progress { display: flex; align-items: center; gap: 6px; margin-bottom: 20px; }
+  .seg { height: 3px; flex: 1; border-radius: 9999px; background: var(--gridline); }
+  .seg[data-on="true"] { background: var(--accent); }
+  .step-label {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0 0 8px;
+  }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .lede { color: var(--ink-dim); margin: 0 0 20px; }
+
+  .choices { display: flex; flex-direction: column; gap: 8px; }
+  .choice {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+    background: var(--surface-raised); border: 1px solid var(--border-subtle);
+    border-radius: 8px; padding: 12px 14px;
+    transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+  }
+  .choice:hover { border-color: var(--border-hover); }
+  .choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-subtle); }
+  .radio {
+    width: 16px; height: 16px; flex: none; border-radius: 9999px;
+    border: 1.5px solid var(--border-hover); display: grid; place-items: center;
+  }
+  .choice[aria-pressed="true"] .radio { border-color: var(--accent); }
+  .choice[aria-pressed="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+  .choice-text { flex: 1; min-width: 0; }
+  .choice-name { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+  .choice-note { font-size: 12px; line-height: 16px; color: var(--ink-dim); }
+  .tag {
+    font-size: 11px; line-height: 1; font-weight: 500; padding: 3px 6px; border-radius: 4px;
+    border: 1px solid var(--accent); color: var(--accent-soft); background: var(--accent-subtle);
+  }
+  .tag-neutral { border-color: var(--border-hover); color: var(--ink-dim); background: var(--surface-raised); }
+
+  .hint { font-size: 13px; line-height: 20px; color: var(--ink-dim); margin: 12px 0 0; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 24px; }
+  .actions .spacer { flex: 1; }
+  .btn {
+    font: inherit; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 9px 18px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn:disabled { background: var(--surface-raised); color: var(--ink-dim); border-color: var(--border-subtle); cursor: not-allowed; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="brand"><span class="dot"></span> Datara</div>
+
+  <section class="card" aria-labelledby="t">
+    <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Paso 1 de 4">
+      <span class="seg" data-on="true"></span>
+      <span class="seg"></span>
+      <span class="seg"></span>
+      <span class="seg"></span>
+    </div>
+
+    <p class="step-label">Paso 1 de 4</p>
+    <h1 id="t">¿Con qué proveedor quieres trabajar?</h1>
+    <p class="lede">Datara usa un modelo para leer tus archivos y responder. El proveedor es quién te da ese modelo.</p>
+
+    <div class="choices" role="group" aria-label="Proveedor">
+      <button class="choice" aria-pressed="true">
+        <span class="radio"></span>
+        <span class="choice-text">
+          <span class="choice-name">OpenRouter <span class="tag">Recomendado</span></span>
+          <span class="choice-note">Muchos modelos con una sola clave.</span>
+        </span>
+      </button>
+      <button class="choice" aria-pressed="false">
+        <span class="radio"></span>
+        <span class="choice-text">
+          <span class="choice-name">Groq</span>
+          <span class="choice-note">Respuestas rápidas y baratas.</span>
+        </span>
+      </button>
+      <button class="choice" aria-pressed="false">
+        <span class="radio"></span>
+        <span class="choice-text">
+          <span class="choice-name">Ollama <span class="tag tag-neutral">Sin clave</span></span>
+          <span class="choice-note">Corre en tu computadora; nada sale de tu máquina.</span>
+        </span>
+      </button>
+      <button class="choice" aria-pressed="false">
+        <span class="radio"></span>
+        <span class="choice-text">
+          <span class="choice-name">LM Studio <span class="tag tag-neutral">Sin clave</span></span>
+          <span class="choice-note">Otro servidor local, con interfaz propia.</span>
+        </span>
+      </button>
+      <button class="choice" aria-pressed="false">
+        <span class="radio"></span>
+        <span class="choice-text">
+          <span class="choice-name">Otro proveedor compatible</span>
+          <span class="choice-note">Cualquier API que hable el formato de OpenAI.</span>
+        </span>
+      </button>
+    </div>
+
+    <p class="hint">OpenRouter usará <span class="mono">https://openrouter.ai/api/v1</span>. Lo puedes cambiar en el paso siguiente.</p>
+
+    <div class="actions">
+      <span class="spacer"></span>
+      <button class="btn btn-primary">Continuar</button>
+    </div>
+  </section>
+
+</body>
+</html>

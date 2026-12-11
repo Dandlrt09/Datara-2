@@ -1,0 +1,55 @@
+{
+  "title": "Setup — primera vez",
+  "brief": "El wizard de primera configuración como momento de la app y no como modo de Ajustes: ruta propia, sin shell de datos (todavía no hay nada que navegar), una decisión por pantalla y el resultado con la prueba de conexión al final. Reusa la lógica que ya existe en GuidedFlow (guardar credenciales antes de listar modelos, validar por paso, probar al final). Complementa design/ajustes/.",
+  "artboards": [
+    {
+      "file": "01-proveedor.html",
+      "title": "1 · Proveedor",
+      "tradeoff": "Una decisión por pantalla con el propósito de cada proveedor escrito al lado; cinco filas ocupan más alto que un select, que es justo el punto en primera vez.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-credenciales.html",
+      "title": "2 · Credenciales",
+      "tradeoff": "Muestra el error de validación en su lugar y la guía inline, en vez de dejar la clave sola; alarga el paso con contenido que un usuario repetido no necesita.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-modelo.html",
+      "title": "3 · Modelo",
+      "tradeoff": "Lista corta y curada con precio a la derecha más el identificador libre; el precio en mono alinea la comparación, pero cuatro modelos no cubren a quien ya sabe qué quiere.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-resultado.html",
+      "title": "4 · Resultado, los dos estados",
+      "tradeoff": "El éxito y el fallo dibujados lado a lado para que la diferencia sea visible antes de implementar; un fallo real muestra un solo estado y el board no lo representa.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "05-local-sin-clave.html",
+      "title": "5 · Ollama / LM Studio — local sin clave",
+      "tradeoff": "Sin campo de clave, el paso 2 pasa a ser la comprobación del servidor local y su error de conexión; el paso 3 pierde catálogo, precios y lista, así que pide el identificador a mano.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "06-groq.html",
+      "title": "6 · Groq — con clave, otro catálogo",
+      "tradeoff": "Misma pantalla que OpenRouter con datos distintos (URL, guía, enlace y tres modelos): demuestra que la guía es contenido y no una pantalla por proveedor; el catálogo de Groq no tiene plan gratuito y el copy lo dice.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "07-compatible.html",
+      "title": "7 · Otro proveedor compatible — la URL primero",
+      "tradeoff": "No hay preset: la URL base es el campo principal y puede rechazarse (host privado), la clave es opcional y el paso 3 queda sin lista ni catálogo. Es el único camino donde el usuario puede equivocarse sin que la app lo sepa.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}
