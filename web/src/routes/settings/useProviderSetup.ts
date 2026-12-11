@@ -29,7 +29,7 @@ import {
   type UserSettings,
 } from "../../queries/useSettings";
 import { COPY } from "../setup/copy";
-import { PRESETS } from "../setup/presets";
+import { PRESETS, type ApiKeyMode } from "../setup/presets";
 import {
   useFetchModels,
   type ModelInfo,
@@ -78,7 +78,7 @@ export interface ProviderOption {
   id: string;
   label: string;
   defaultBaseUrl: string;
-  apiKeyRequired: boolean;
+  apiKeyMode: ApiKeyMode;
   legacy: boolean;
 }
 
@@ -155,6 +155,10 @@ export interface ProviderSetup {
    * collect the key and an empty one would send the user forward with nothing.
    * The full view deliberately does not require it: the server falls back to
    * the OPENAI_API_KEY environment variable, which the client cannot see.
+   *
+   * Which providers can block is `apiKeyMode === "required"`, not "the field is
+   * shown": a compatible server shows the field and still accepts an empty key
+   * (see `presets.ts`).
    */
   validateCredentials(values: ProviderForm, requireApiKey?: boolean): string | null;
   validateModel(values: ProviderForm): string | null;
@@ -220,7 +224,9 @@ export function useProviderSetup(): ProviderSetup {
             id: legacyProvider,
             label: COPY.LEGACY_PROVIDER_LABEL(legacyProvider),
             defaultBaseUrl: "",
-            apiKeyRequired: true,
+            // A provider written by an older server: keep the strict rule,
+            // since nothing says whether it authenticates.
+            apiKeyMode: "required" as const,
             legacy: true,
           },
         ]
@@ -315,7 +321,7 @@ export function useProviderSetup(): ProviderSetup {
     const option = providerOptions.find((p) => p.id === v.provider_type);
     if (!option) return COPY.PROVIDER_REQUIRED;
     if (option.id === "custom" && !v.base_url.trim()) return COPY.BASE_URL_REQUIRED;
-    if (!requireApiKey || !option.apiKeyRequired) return null;
+    if (!requireApiKey || option.apiKeyMode !== "required") return null;
     // A stored key counts: re-entering the flow must not force retyping a key
     // the server already holds (the PUT keeps it when api_key is omitted).
     const hasStoredKey = settings?.has_api_key === true;

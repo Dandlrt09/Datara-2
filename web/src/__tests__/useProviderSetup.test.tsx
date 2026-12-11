@@ -172,6 +172,20 @@ describe("useProviderSetup — validation", () => {
     ).toBe(COPY.KEY_REQUIRED);
   });
 
+  it("lets a compatible provider continue without a key in the guided flow", () => {
+    // A compatible server may authenticate nobody, or rely on OPENAI_API_KEY:
+    // its own guide and the server both accept an empty key, so the step must
+    // not demand one. Only the providers that truly need a key may block.
+    setupMocks({ has_api_key: false });
+    const { result } = renderEngine();
+    expect(
+      result.current.validateCredentials(
+        blankForm({ provider_type: "custom", base_url: "https://mi-servidor/v1" }),
+        true,
+      ),
+    ).toBeNull();
+  });
+
   it("never requires an api key in the full view, where the env fallback may be in use", () => {
     setupMocks({ has_api_key: false });
     const { result } = renderEngine();

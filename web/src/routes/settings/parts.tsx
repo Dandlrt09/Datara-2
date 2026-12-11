@@ -83,7 +83,8 @@ export function ProviderChoices({ setup }: PartProps) {
               })}
             />{" "}
             {option.label}
-            {option.apiKeyRequired && " (clave de API requerida)"}
+            {option.apiKeyMode === "required" && " (clave de API requerida)"}
+            {option.apiKeyMode === "optional" && " (clave de API opcional)"}
           </label>
           {preset?.id === option.id && option.defaultBaseUrl && (
             <div style={{ ...HINT, marginLeft: 24 }}>
@@ -163,7 +164,7 @@ export function BaseUrlField({ setup, id = "base-url" }: PartProps & { id?: stri
 /** Keyless providers (Ollama, LM Studio) need the endpoint, not a key. */
 export function KeylessProviderNote({ setup }: PartProps) {
   const { values, preset } = setup;
-  if (!preset || preset.apiKeyRequired) return null;
+  if (!preset || preset.apiKeyMode !== "none") return null;
   return (
     <div style={{ marginBottom: 16, padding: 12, backgroundColor: "#f0f0f0", borderRadius: 4 }}>
       <p style={{ margin: "0 0 8px" }}>{COPY.KEYLESS_NO_KEY_REQUIRED(preset.label)}</p>
@@ -182,13 +183,19 @@ export function KeylessProviderNote({ setup }: PartProps) {
  */
 export function ApiKeyField({ setup, id = "api-key" }: PartProps & { id?: string }) {
   const { form, preset, settings } = setup;
-  if (!preset?.apiKeyRequired) return null;
+  if (!preset || preset.apiKeyMode === "none") return null;
   const stored = settings?.has_api_key === true;
+  // Only a provider that truly needs the key gets the asterisk; a compatible
+  // server gets the field and the word "opcional" instead.
+  const required = preset.apiKeyMode === "required";
 
   return (
     <div style={{ marginBottom: 16 }}>
       <label htmlFor={id} style={FIELD_LABEL}>
-        Clave de API {!stored && "*"}{" "}
+        Clave de API {required && !stored && "*"}{" "}
+        {!required && (
+          <span style={{ fontSize: "0.85em", color: "#666" }}>(opcional)</span>
+        )}{" "}
         {stored && (
           <span style={{ color: "green", fontSize: "0.85em" }}>
             (guardada — deja en blanco para mantenerla)
@@ -384,7 +391,7 @@ export function ModelField({ setup, id = "default-model" }: PartProps & { id?: s
           {modelsError && <p style={{ color: "orange", margin: "0 0 8px" }}>{COPY.MODEL_LIST_FALLBACK}</p>}
           {/* Keyless providers: the likely missing piece is the server itself,
               so say that instead of leaving the user guessing. */}
-          {modelsError && preset && !preset.apiKeyRequired && (
+          {modelsError && preset && preset.apiKeyMode === "none" && (
             <p style={{ ...HINT, margin: "0 0 8px" }}>
               {COPY.MODEL_LOCAL_SERVER_HINT(preset.label)}
             </p>

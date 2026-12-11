@@ -80,7 +80,7 @@ const OPENROUTER = "OpenRouter (clave de API requerida)";
 const GROQ = "Groq (clave de API requerida)";
 const OLLAMA = "Ollama";
 const LMSTUDIO = "LM Studio";
-const CUSTOM = "Custom (clave de API requerida)";
+const CUSTOM = "Custom (clave de API opcional)";
 
 /**
  * The guided flow as the user reaches it: it is one of the two modes of the
