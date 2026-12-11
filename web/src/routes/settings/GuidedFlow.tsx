@@ -11,9 +11,14 @@
 // connection. That is also why credentials are saved when leaving step 2 while
 // the model is saved at the end — the same two saves the old wizard did, minus
 // the step that only asked the user to press a button.
+//
+// It is its own route now (`/app/setup`), not a mode of Ajustes: it is what a
+// fresh install lands on, and Ajustes is the screen you reach once it is done.
+// The chrome comes from `./theme.ts`; it used to be a light-theme island.
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { palette } from "../../design/tokens";
 import { COPY } from "../setup/copy";
 import ProviderGuide from "./ProviderGuide";
 import {
@@ -25,6 +30,14 @@ import {
   RecommendedModels,
   SaveStatusLine,
 } from "./parts";
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  PAGE_LEDE,
+  PAGE_TITLE,
+  STATUS_ERROR,
+  STEP_TITLE,
+} from "./theme";
 import type { ProviderSetup } from "./useProviderSetup";
 
 const STEP_PROVIDER = 0;
@@ -36,7 +49,7 @@ interface GuidedFlowProps {
   setup: ProviderSetup;
   /**
    * "page" renders the standalone route (its own heading and an exit to
-   * Ajustes); "embedded" is a mode inside the Ajustes screen.
+   * Ajustes); "embedded" is the mode the Ajustes screen used to host.
    */
   layout?: "page" | "embedded";
   /** Called instead of navigating when the flow is embedded in a screen. */
@@ -110,29 +123,50 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
 
   const busy = setup.status === "saving" || setup.status === "checking";
   const probeFailed = setup.status === "saved-unverified" || setup.status === "save-error";
+  const page = layout === "page";
 
   return (
-    <div style={layout === "page" ? { maxWidth: 500, padding: 24 } : undefined}>
-      {layout === "page" && <h1>Configuración del proveedor</h1>}
+    <div style={page ? { width: "100%", maxWidth: 640, margin: "0 auto" } : undefined}>
+      {page && (
+        <>
+          <h1 style={PAGE_TITLE}>Configuración del proveedor</h1>
+          <p style={PAGE_LEDE}>
+            Cuatro pasos y una sola vez: elegís el proveedor, guardás la clave y elegís el
+            modelo con el que Datara va a leer tus archivos. Después puedes cambiarlo en
+            Ajustes.
+          </p>
+        </>
+      )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 24 }}>
-        {COPY.GUIDED_STEPS.map((label, index) => (
-          <div
-            key={label}
-            style={{
-              textAlign: "center",
-              flex: 1,
-              padding: 8,
-              backgroundColor: index === step ? "#007acc" : "#f0f0f0",
-              color: index === step ? "white" : "#666",
-              fontWeight: index === step ? "bold" : "normal",
-              borderRadius: 4,
-              margin: "0 4px",
-            }}
-          >
-            {label}
-          </div>
-        ))}
+      <div
+        style={{ display: "flex", gap: 6, marginBottom: 24 }}
+        role="list"
+        aria-label="Pasos de la configuración"
+      >
+        {COPY.GUIDED_STEPS.map((label, index) => {
+          const current = index === step;
+          return (
+            <div
+              key={label}
+              role="listitem"
+              aria-current={current ? "step" : undefined}
+              style={{
+                flex: 1,
+                textAlign: "center",
+                padding: 8,
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: current ? 500 : 400,
+                ...(current
+                  ? { background: BUTTON_PRIMARY.background, color: BUTTON_PRIMARY.color }
+                  : { background: BUTTON_SECONDARY.background, color: palette.inkDim }),
+                border: BUTTON_SECONDARY.border,
+              }}
+            >
+              {label}
+            </div>
+          );
+        })}
       </div>
 
       <form
@@ -144,14 +178,14 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
       >
         {step === STEP_PROVIDER && (
           <div>
-            <h3>{COPY.GUIDED_STEPS[STEP_PROVIDER]}</h3>
+            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_PROVIDER]}</h2>
             <ProviderChoices setup={setup} />
           </div>
         )}
 
         {step === STEP_CREDENTIALS && (
           <div>
-            <h3>{COPY.GUIDED_STEPS[STEP_CREDENTIALS]}</h3>
+            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_CREDENTIALS]}</h2>
             {setup.values.provider_type && (
               <ProviderGuide guideId={setup.values.provider_type} />
             )}
@@ -163,7 +197,7 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
 
         {step === STEP_MODEL && (
           <div>
-            <h3>{COPY.GUIDED_STEPS[STEP_MODEL]}</h3>
+            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_MODEL]}</h2>
             <RecommendedModels setup={setup} />
             <ModelField setup={setup} />
           </div>
@@ -171,13 +205,13 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
 
         {step === STEP_RESULT && (
           <div>
-            <h3>{COPY.GUIDED_STEPS[STEP_RESULT]}</h3>
+            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_RESULT]}</h2>
             {probeFailed && (
               <button
                 type="button"
                 onClick={() => void retryProbe()}
                 disabled={busy}
-                style={{ padding: "8px 16px", marginRight: 8 }}
+                style={{ ...BUTTON_SECONDARY, marginRight: 8 }}
               >
                 {COPY.BUTTONS.RETRY}
               </button>
@@ -186,7 +220,7 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
         )}
 
         {stepError && (
-          <p style={{ color: "red" }} role="alert">
+          <p style={STATUS_ERROR} role="alert">
             {stepError}
           </p>
         )}
@@ -198,32 +232,24 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
               <button
                 type="button"
                 onClick={goBack}
-                style={{ marginRight: 8, padding: "8px 16px" }}
+                style={{ ...BUTTON_SECONDARY, marginRight: 8 }}
               >
                 {COPY.BUTTONS.PREVIOUS}
               </button>
             )}
-            <button type="button" onClick={exit} style={{ padding: "8px 16px" }}>
-              {layout === "page" ? COPY.BUTTONS.EXIT : "Volver a la vista completa"}
+            <button type="button" onClick={exit} style={BUTTON_SECONDARY}>
+              {page ? COPY.BUTTONS.EXIT : "Volver a la vista completa"}
             </button>
           </div>
 
           <div>
             {step < STEP_MODEL && (
-              <button
-                type="submit"
-                disabled={busy}
-                style={{ padding: "8px 16px", backgroundColor: "#007acc", color: "white" }}
-              >
+              <button type="submit" disabled={busy} style={BUTTON_PRIMARY}>
                 {COPY.BUTTONS.NEXT}
               </button>
             )}
             {step === STEP_MODEL && (
-              <button
-                type="submit"
-                disabled={busy}
-                style={{ padding: "8px 16px", backgroundColor: "#007acc", color: "white" }}
-              >
+              <button type="submit" disabled={busy} style={BUTTON_PRIMARY}>
                 {COPY.BUTTONS.FINISH}
               </button>
             )}
@@ -231,7 +257,7 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
               <button
                 type="button"
                 onClick={() => navigate("/app/chat")}
-                style={{ padding: "8px 16px", backgroundColor: "#007acc", color: "white" }}
+                style={BUTTON_PRIMARY}
               >
                 Ir al chat
               </button>

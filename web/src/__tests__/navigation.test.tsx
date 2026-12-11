@@ -10,6 +10,10 @@ vi.mock("../routes/ChatView", () => ({
 vi.mock("../routes/FilesView", () => ({
   default: () => <div data-testid="files-view"><h1>Files</h1></div>,
 }));
+vi.mock("../routes/SetupScreen", () => ({
+  default: () => <div data-testid="setup-view"><h1>Setup</h1></div>,
+}));
+
 vi.mock("../routes/SettingsView", () => ({
   default: () => <div data-testid="settings-view"><h1>Settings</h1></div>,
 }));
@@ -142,10 +146,13 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
     });
   });
 
-  it("sends the old /app/setup URL back to the single settings screen", async () => {
+  it("renders the first configuration at /app/setup, not Ajustes", async () => {
+    // The wizard stopped being a mode of Ajustes (S2): the URL that used to
+    // bounce back to the settings screen now IS the step-by-step screen.
     renderWithProviders(<AppShell />, { route: "/app/setup", path: "/app/*" });
 
-    expect(await screen.findByTestId("settings-view")).toBeTruthy();
+    expect(await screen.findByTestId("setup-view")).toBeTruthy();
+    expect(screen.queryByTestId("settings-view")).toBeNull();
   });
 
   it("lands on Ajustes when nothing is configured", async () => {

@@ -46,6 +46,7 @@ import type { ChatSession } from "../queries/useSessions";
 const loadChatView = () => import("./ChatView");
 const loadFilesView = () => import("./FilesView");
 const loadSettingsView = () => import("./SettingsView");
+const loadSetupScreen = () => import("./SetupScreen");
 const loadArchiveList = () => import("./ArchiveList");
 const loadProfileView = () => import("./ProfileView");
 
@@ -754,9 +755,16 @@ function AppShellContent({ user }: { user: User }) {
                       <LazyRoute viewName="Settings" load={loadSettingsView} />,
                     )}
                   />
-                  {/* The guided flow lives inside Ajustes as one of its two modes;
-                      the old standalone URL keeps working for bookmarks. */}
-                  <Route path="/setup" element={<Navigate to="/app/settings" replace />} />
+                  {/* The first configuration is its own screen (S2): a fresh
+                      install lands here, Ajustes is what you reach once it is
+                      done, and this URL is where "volver a configurar" goes. */}
+                  <Route
+                    path="/setup"
+                    element={withErrorBoundary(
+                      "Setup",
+                      <LazyRoute viewName="Setup" load={loadSetupScreen} />,
+                    )}
+                  />
                   {/* A stale bookmark or reload after the step was answered. */}
                   <Route path="/lock-step" element={<Navigate to="/app" replace />} />
                   <Route

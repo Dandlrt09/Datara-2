@@ -111,11 +111,7 @@ function deferred<T>() {
  */
 function renderHub(overrides: Record<string, unknown> = {}) {
   setupMocks(overrides);
-  const utils = renderWithProviders(<SettingsView />, { route: "/app/settings" });
-  if (screen.queryAllByRole("radio").length > 0) {
-    fireEvent.click(screen.getByRole("button", { name: "Avanzado" }));
-  }
-  return utils;
+  return renderWithProviders(<SettingsView />, { route: "/app/settings" });
 }
 
 beforeEach(() => {
@@ -430,102 +426,30 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
   });
 });
 
-describe("SettingsView — el modo no se cambia solo", () => {
-  it("keeps the guided flow when saving the provider makes the app configured (O10)", async () => {
-    // Reproduces what the usability round found: the provider had been cleared
-    // but a model was still stored, so the app opened in the guided flow.
-    // Saving the provider flipped "is it configured?" to true, and because the
-    // mode was re-derived on every render, the screen jumped to the full view
-    // and cut the step-by-step in half.
-    const live: Record<string, unknown> = {
-      ...emptySettings,
-      provider_type: null,
-      default_model: "gpt-4o",
-      has_api_key: false,
-    };
-    useSettingsMock.mockImplementation(() => ({
-      data: live,
-      isLoading: false,
-      isPending: false,
-      isFetching: false,
-      fetchStatus: "idle",
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    }));
-    // The PUT updates the stored row; the settings query would refetch it.
-    mutateAsyncMock.mockImplementation(async (data: Record<string, unknown>) => {
-      Object.assign(live, data);
-      return { ...live };
-    });
-    fetchModelsMock.mockResolvedValue({ models: [], error: null });
-
+describe("SettingsView — sin modos", () => {
+  it("offers the step-by-step instead of being it when nothing is configured", () => {
+    setupMocks();
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
-    // Unconfigured: the guided flow is open (provider radios, not a dropdown).
-    fireEvent.click(screen.getByRole("radio", { name: /OpenRouter/ }));
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.NEXT }));
-    fireEvent.change(await screen.findByPlaceholderText("sk-..."), {
-      target: { value: "sk-test" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.NEXT }));
-
-    // Still guided after the save: the step indicator is the discriminator, the
-    // full view has no steps at all.
-    expect(await screen.findByText(COPY.GUIDED_STEPS[3])).toBeTruthy();
+    // The wizard is a route now (S2), so an unconfigured app is offered the way
+    // there — never a switch that turns this screen into the wizard.
     expect(screen.queryByRole("radio")).toBeNull();
-  });
-});
-
-describe("SettingsView — los dos modos (la forma elegida)", () => {
-  it("opens the guided flow when nothing is configured, and switches to the full view", () => {
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    // Unconfigured: guided by default (S5), so the provider radios are shown.
-    expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
-    expect(screen.queryByLabelText("URL base")).toBeNull();
-
-    fireEvent.click(screen.getByText("Avanzado"));
-    expect(screen.getByLabelText("URL base")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Configurar el proveedor" }).getAttribute("href"),
+    ).toBe("/app/setup");
   });
 
-  it("returns from the guided flow to the full view", () => {
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
-    fireEvent.click(screen.getByText("Volver a la vista completa"));
-    expect(screen.getByLabelText("URL base")).toBeTruthy();
-  });
-
-  it("opens the full view when the app is already configured, with the way back offered", () => {
+  it("keeps the way back to the step-by-step when the app is configured", () => {
     setupMocks({ provider_type: "openrouter", default_model: "gpt-4o", has_api_key: true });
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
     expect(screen.getByLabelText("URL base")).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
-    // The switch stays available: the guided flow is never a one-way door.
-    expect(screen.getByRole("button", { name: "Guiado" })).toBeTruthy();
-  });
-
-  it("never links to a second settings screen", () => {
-    // The arrangement that won puts everything in one screen; the other two and
-    // their link to /app/setup were deleted with the scaffolding.
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.queryByText("Configurar paso a paso")).toBeNull();
-  });
-
-  it("ignores a stale ?variante= left in a bookmark", () => {
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings?variante=c" });
-
-    // Nothing reads that parameter any more: an old bookmark cannot resurrect a
-    // deleted arrangement.
-    expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
-    expect(screen.queryByText("Configurar paso a paso")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Guiado" })).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: "Volver a configurar desde el inicio" })
+        .getAttribute("href"),
+    ).toBe("/app/setup");
   });
 });
 

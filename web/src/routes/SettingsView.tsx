@@ -6,17 +6,16 @@
 // holds, and a save bar pinned to the bottom so the primary action and the save
 // state are always in view.
 //
-// The guided flow still exists as a mode of this screen until the wizard gets
-// its own route (T5); both render the same pieces (`parts.tsx`) over the same
-// rules (`useProviderSetup.ts`), so a rule fixed once is fixed in both.
+// There is no mode switch here any more. The guided flow is not a mode of this
+// screen: it is its own route (`/app/setup`), which is what a fresh install
+// lands on. This screen configures what is already set up, and offers the way
+// back to the step-by-step instead of pretending to be it.
 
-import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
 import { queryUiState } from "../lib/queryState";
 import { useAppConfig } from "../queries/useAppConfig";
 import { Loading } from "../components/Loading";
-import { COPY } from "./setup/copy";
-import GuidedFlow from "./settings/GuidedFlow";
 import ProviderGuide from "./settings/ProviderGuide";
 import {
   ApiKeyField,
@@ -34,13 +33,15 @@ import { priceLabel } from "./settings/recommended";
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  HINT,
+  LINK_BUTTON,
   PAGE_LEDE,
   PAGE_TITLE,
   SAVE_BAR,
+  WELL,
 } from "./settings/theme";
+import { COPY } from "./setup/copy";
 import UpdateNotice from "../components/UpdateNotice";
-
-type Mode = "guiado" | "avanzado";
 
 /**
  * Every field at once, with one save: the view a user reaches to change a
@@ -121,7 +122,7 @@ function AdvancedView({ setup }: { setup: ProviderSetup }) {
 export default function SettingsView() {
   const setup = useProviderSetup();
   // F8/S3: which version is running. Read from the config the app already
-  // fetches, and shown regardless of the mode or of a settings failure.
+  // fetches, and shown regardless of a settings failure.
   const config = useAppConfig();
   // F7 (T10): resolve the settings observer's real state. A paused (offline)
   // query is pending but not fetching, so `!isLoading && !isError` alone would
@@ -132,21 +133,6 @@ export default function SettingsView() {
     isFetching: setup.isFetching,
     fetchStatus: setup.fetchStatus,
   });
-  // Once the user picks a mode, that choice wins; until then an app with
-  // nothing configured opens the guided flow and a configured one opens the
-  // full view (S5).
-  const [chosenMode, setChosenMode] = useState<Mode | null>(null);
-  // The default is decided ONCE, as soon as settings are known, and then never
-  // re-derived: the guided flow configures the provider itself, so the instant
-  // its credentials save succeeds "is it configured?" flips to true and a
-  // re-derived mode would switch the screen to the full view, cutting the
-  // step-by-step in half (found in the Ronda 10 usability pass, O10).
-  const [initialMode, setInitialMode] = useState<Mode | null>(null);
-  useEffect(() => {
-    if (initialMode === null && !setup.isLoading) {
-      setInitialMode(setup.isConfigured ? "avanzado" : "guiado");
-    }
-  }, [initialMode, setup.isLoading, setup.isConfigured]);
 
   if (setupState === "paused") {
     return (
@@ -165,12 +151,6 @@ export default function SettingsView() {
   // as `!isLoading` did before. Only paused/loading/error change the answer.
   if (setupState === "loading") return <Loading label="Cargando ajustes..." />;
 
-  // The derived value is only the fallback for the first render with settings,
-  // so a configured app never flashes the guided flow.
-  const mode: Mode =
-    chosenMode ?? initialMode ?? (setup.isConfigured ? "avanzado" : "guiado");
-  const guided = mode === "guiado";
-
   return (
     <div style={{ width: "100%", maxWidth: 720, margin: "0 auto" }}>
       <h1 style={PAGE_TITLE}>Ajustes</h1>
@@ -179,33 +159,35 @@ export default function SettingsView() {
         servidor; la clave nunca vuelve al navegador.
       </p>
 
-      {/* One failure surface for both modes: the guided flow also needs the
-          stored settings (the stored key, the whitelist, the saved row), so a
-          failed query must not let it render blind. */}
+      {/* One failure surface: the form needs the stored settings (the stored
+          key, the whitelist, the saved row), so a failed query must not let it
+          render blind. */}
       <QueryError error={setup.settingsError} onRetry={setup.refetchSettings}>
-      {/* The mode toggle leaves with T5, when the wizard gets its own route.
-          Until then it wears the system's chrome instead of the light-theme
-          pill it shipped with. */}
-      <div style={{ display: "flex", gap: 8, marginBottom: 16 }} role="group" aria-label="Modo de configuración">
-        {(["guiado", "avanzado"] as Mode[]).map((value) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => setChosenMode(value)}
-            aria-pressed={mode === value}
-            style={mode === value ? BUTTON_PRIMARY : BUTTON_SECONDARY}
-          >
-            {value === "guiado" ? "Guiado" : "Avanzado"}
-          </button>
-        ))}
-      </div>
+        {!setup.isConfigured && (
+          <div style={WELL}>
+            <p style={{ margin: "0 0 8px" }}>Todavía no hay un proveedor configurado.</p>
+            <p style={{ ...HINT, margin: "0 0 12px" }}>
+              La primera configuración se hace en cuatro pasos, con la guía de cada
+              proveedor al lado.
+            </p>
+            <Link to="/app/setup" style={{ ...BUTTON_PRIMARY, textDecoration: "none" }}>
+              Configurar el proveedor
+            </Link>
+          </div>
+        )}
 
-      {guided ? (
-        <GuidedFlow setup={setup} layout="embedded" onExit={() => setChosenMode("avanzado")} />
-      ) : (
         <AdvancedView setup={setup} />
-      )}
       </QueryError>
+
+      {/* The way back is explicit and does not re-open a mode: the step-by-step
+          is a route, not a switch. */}
+      {setup.isConfigured && (
+        <p style={{ marginTop: 16 }}>
+          <Link to="/app/setup" style={LINK_BUTTON}>
+            Volver a configurar desde el inicio
+          </Link>
+        </p>
+      )}
 
       {/* F8/S2: the update notice sits next to the running version it compares
           against. It renders nothing when there is no update or the read
@@ -216,9 +198,7 @@ export default function SettingsView() {
           be checked by hand. Nothing is rendered when the config could not be
           read: an unknown version is not a version. */}
       {config.data?.version ? (
-        <p style={{ marginTop: 16, fontSize: 13 }}>
-          {`Versión ${config.data.version}`}
-        </p>
+        <p style={{ marginTop: 16, fontSize: 13 }}>{`Versión ${config.data.version}`}</p>
       ) : null}
     </div>
   );
