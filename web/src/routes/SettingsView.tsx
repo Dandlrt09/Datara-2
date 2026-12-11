@@ -1,20 +1,21 @@
-// The Ajustes screen: one screen, two modes.
+// The Ajustes screen: one screen, one direction.
 //
-// "Guiado" walks provider -> credentials -> model with the shared engine;
-// "Avanzado" puts every field at once with a single save. Both modes render the
-// same pieces (`parts.tsx`) over the same rules (`useProviderSetup.ts`), so a
-// rule fixed once is fixed in both.
+// Direction A (chosen on the canvas on 2026-12-11, `design/ajustes/04-a-todo-abierto.html`):
+// a 720px column with the three sections of the configuration as numbered
+// cards — provider, credentials, model — each showing the value it currently
+// holds, and a save bar pinned to the bottom so the primary action and the save
+// state are always in view.
 //
-// This arrangement is the one the Ronda 10 usability pass chose (see
-// `~/OneDrive/Escritorio/datara-validaciones-beta.txt`); the two arrangements it
-// beat were deleted with their scaffolding, and the mode no longer depends on
-// any URL parameter.
+// The guided flow still exists as a mode of this screen until the wizard gets
+// its own route (T5); both render the same pieces (`parts.tsx`) over the same
+// rules (`useProviderSetup.ts`), so a rule fixed once is fixed in both.
 
 import { useEffect, useState } from "react";
 import { ErrorCard, QueryError } from "../components/ErrorCard";
 import { queryUiState } from "../lib/queryState";
 import { useAppConfig } from "../queries/useAppConfig";
 import { Loading } from "../components/Loading";
+import { COPY } from "./setup/copy";
 import GuidedFlow from "./settings/GuidedFlow";
 import ProviderGuide from "./settings/ProviderGuide";
 import {
@@ -26,8 +27,17 @@ import {
   RecommendedModels,
   SaveButton,
   SaveStatusLine,
+  StepCard,
 } from "./settings/parts";
 import { useProviderSetup, type ProviderSetup } from "./settings/useProviderSetup";
+import { priceLabel } from "./settings/recommended";
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  PAGE_LEDE,
+  PAGE_TITLE,
+  SAVE_BAR,
+} from "./settings/theme";
 import UpdateNotice from "../components/UpdateNotice";
 
 type Mode = "guiado" | "avanzado";
@@ -39,6 +49,22 @@ type Mode = "guiado" | "avanzado";
  * the old hub's contract, kept).
  */
 function AdvancedView({ setup }: { setup: ProviderSetup }) {
+  const { values, preset, settings, recommendedModels } = setup;
+
+  const providerSummary = [preset?.label, values.base_url].filter(Boolean).join(" · ");
+  const keySummary =
+    preset?.apiKeyMode === "none"
+      ? `«${preset.label}» no requiere clave`
+      : settings?.has_api_key
+        ? "Clave guardada"
+        : "";
+  const chosen = recommendedModels.find((m) => m.model === values.default_model);
+  const modelSummary = values.default_model
+    ? chosen
+      ? `${values.default_model} · ${priceLabel(chosen)}`
+      : values.default_model
+    : "";
+
   return (
     <form
       onSubmit={(event) => {
@@ -47,20 +73,47 @@ function AdvancedView({ setup }: { setup: ProviderSetup }) {
       }}
       noValidate
     >
-      <section style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: "1.1em", margin: "0 0 12px" }}>Proveedor de LLM</h2>
+      <StepCard
+        number={1}
+        title="Proveedor"
+        summary={providerSummary}
+        state={values.provider_type ? "done" : "current"}
+      >
         <ProviderSelect setup={setup} />
         <BaseUrlField setup={setup} />
+      </StepCard>
+
+      <StepCard
+        number={2}
+        title="Credenciales"
+        summary={keySummary}
+        state={keySummary ? "done" : "todo"}
+      >
         <ApiKeyField setup={setup} />
         <KeylessProviderNote setup={setup} />
-      </section>
-      {setup.values.provider_type && (
-        <ProviderGuide guideId={setup.values.provider_type} />
-      )}
-      <RecommendedModels setup={setup} />
-      <ModelField setup={setup} />
-      <SaveStatusLine setup={setup} />
-      <SaveButton setup={setup} />
+        {values.provider_type && <ProviderGuide guideId={values.provider_type} />}
+      </StepCard>
+
+      <StepCard
+        number={3}
+        title="Modelo"
+        summary={modelSummary}
+        state={values.default_model ? "done" : "current"}
+      >
+        <RecommendedModels setup={setup} />
+        <ModelField setup={setup} />
+      </StepCard>
+
+      {/* The bar is the only place that reports the save and offers it: the
+          status sits next to the action that produces it. */}
+      <div style={SAVE_BAR}>
+        <SaveStatusLine setup={setup} />
+        <span style={{ flex: 1 }} />
+        <button type="button" style={BUTTON_SECONDARY} onClick={() => void setup.probe()}>
+          Probar conexión
+        </button>
+        <SaveButton setup={setup} label={COPY.BUTTONS.SAVE_CHANGES} style={BUTTON_PRIMARY} />
+      </div>
     </form>
   );
 }
@@ -119,27 +172,28 @@ export default function SettingsView() {
   const guided = mode === "guiado";
 
   return (
-    <div style={{ maxWidth: 500 }}>
-      <h1>Ajustes</h1>
+    <div style={{ width: "100%", maxWidth: 720, margin: "0 auto" }}>
+      <h1 style={PAGE_TITLE}>Ajustes</h1>
+      <p style={PAGE_LEDE}>
+        Conecta Datara con el proveedor y el modelo que quieras usar. Todo se guarda en tu
+        servidor; la clave nunca vuelve al navegador.
+      </p>
 
       {/* One failure surface for both modes: the guided flow also needs the
           stored settings (the stored key, the whitelist, the saved row), so a
           failed query must not let it render blind. */}
       <QueryError error={setup.settingsError} onRetry={setup.refetchSettings}>
-      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+      {/* The mode toggle leaves with T5, when the wizard gets its own route.
+          Until then it wears the system's chrome instead of the light-theme
+          pill it shipped with. */}
+      <div style={{ display: "flex", gap: 8, marginBottom: 16 }} role="group" aria-label="Modo de configuración">
         {(["guiado", "avanzado"] as Mode[]).map((value) => (
           <button
             key={value}
             type="button"
             onClick={() => setChosenMode(value)}
             aria-pressed={mode === value}
-            style={{
-              padding: "6px 12px",
-              borderRadius: 4,
-              border: mode === value ? "2px solid #007acc" : "1px solid #ccc",
-              backgroundColor: mode === value ? "#eaf6ff" : "white",
-              cursor: "pointer",
-            }}
+            style={mode === value ? BUTTON_PRIMARY : BUTTON_SECONDARY}
           >
             {value === "guiado" ? "Guiado" : "Avanzado"}
           </button>
@@ -162,7 +216,7 @@ export default function SettingsView() {
           be checked by hand. Nothing is rendered when the config could not be
           read: an unknown version is not a version. */}
       {config.data?.version ? (
-        <p style={{ marginTop: 16, fontSize: "0.85em", color: "#666" }}>
+        <p style={{ marginTop: 16, fontSize: 13 }}>
           {`Versión ${config.data.version}`}
         </p>
       ) : null}

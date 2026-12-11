@@ -165,6 +165,11 @@ export interface ProviderSetup {
 
   persist(scope: SaveScope): Promise<SaveResult>;
   persistAndProbe(scope: SaveScope): Promise<SaveResult>;
+  /**
+   * Ask the provider whether it answers, without saving anything. The save bar
+   * offers it next to the save so "is it connected?" never costs a write.
+   */
+  probe(): Promise<void>;
 
   status: SaveStatus;
   statusDetail: string | null;
@@ -416,6 +421,24 @@ export function useProviderSetup(): ProviderSetup {
     return result;
   };
 
+  const probe = useCallback(async () => {
+    setStatus("checking");
+    setStatusDetail(null);
+    try {
+      const res = await fetchModels();
+      if (res.error == null) {
+        setStatus("connected");
+        setStatusDetail(null);
+      } else {
+        setStatus("saved-unverified");
+        setStatusDetail(res.error.message);
+      }
+    } catch (err) {
+      setStatus("saved-unverified");
+      setStatusDetail(err instanceof Error ? err.message : "unknown error");
+    }
+  }, [fetchModels]);
+
   const resetStatus = useCallback(() => {
     setStatus("idle");
     setStatusDetail(null);
@@ -459,6 +482,7 @@ export function useProviderSetup(): ProviderSetup {
     validateModel,
     persist,
     persistAndProbe,
+    probe,
     status,
     statusDetail,
     resetStatus,

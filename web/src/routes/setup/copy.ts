@@ -34,6 +34,8 @@ export const COPY = {
     EXIT: "Salir",
     RETRY: "Reintentar",
     SAVE: "Guardar",
+    /** The Ajustes save bar: the action that applies the edits on screen. */
+    SAVE_CHANGES: "Guardar cambios",
     LOAD_MODELS: "Cargar modelos",
   },
 

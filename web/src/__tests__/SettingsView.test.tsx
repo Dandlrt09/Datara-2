@@ -216,7 +216,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     fireEvent.change(screen.getByLabelText("Modelo predeterminado"), {
       target: { value: "gpt-4o" },
     });
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() =>
       expect(mutateAsyncMock).toHaveBeenCalledWith({
@@ -237,7 +237,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
       error: { code: "timeout", message: "sin respuesta" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
@@ -252,7 +252,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
       body: { detail: { code: "invalid_base_url", message: "blocked" } },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
@@ -267,7 +267,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     mutateAsyncMock.mockResolvedValue({ ...emptySettings, provider_type: null });
 
     fireEvent.change(screen.getByLabelText("Proveedor"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() => expect(screen.getByText(COPY.STATUS.SAVED)).toBeTruthy());
     expect(fetchModelsMock).not.toHaveBeenCalled();
@@ -277,7 +277,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     renderHub({ provider_type: "openrouter", has_api_key: true });
     mutateAsyncMock.mockResolvedValue({ ...emptySettings, provider_type: undefined });
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() => expect(fetchModelsMock).toHaveBeenCalledTimes(1));
   });
@@ -289,7 +289,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     mutateAsyncMock.mockReturnValue(saving.promise);
     fetchModelsMock.mockReturnValue(probing.promise);
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
     expect(screen.getByText(COPY.STATUS.SAVING)).toBeTruthy();
 
     saving.resolve({ ...emptySettings, provider_type: "openrouter" });
@@ -577,5 +577,20 @@ describe("SettingsView — el aviso de actualización (F8/S2)", () => {
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
     expect(screen.queryByText(/Hay una versión nueva/)).toBeNull();
+  });
+});
+
+describe("SettingsView — la barra de guardado", () => {
+  it("probes the connection without writing anything", async () => {
+    // The bar offers "Probar conexión" next to the save: asking whether the
+    // provider answers must not cost a write. The probe reuses the same call
+    // the save uses to verify, so it reports the same honest result.
+    setupMocks({ provider_type: "openrouter", default_model: "gpt-4o", has_api_key: true });
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Probar conexión" }));
+
+    await waitFor(() => expect(fetchModelsMock).toHaveBeenCalledTimes(1));
+    expect(mutateAsyncMock).not.toHaveBeenCalled();
   });
 });
