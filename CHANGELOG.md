@@ -7,6 +7,45 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-11
+
+### Added
+
+- Ajustes en la dirección A: una columna de 720px con proveedor, credenciales y
+  modelo como tarjetas numeradas que muestran el valor que tienen hoy, y una
+  barra de guardado fija con el estado junto a la acción que lo produce.
+- `POST /api/settings/probe`: la prueba de conexión gasta un token del modelo
+  configurado. Antes era un listado de modelos, y el de OpenRouter es público,
+  así que cualquier clave terminaba en "Guardado · Conectado".
+- La primera configuración es su pantalla propia (`/app/setup`), con una pregunta
+  por pantalla, barra de progreso de cuatro segmentos y los proveedores como
+  tarjetas con el motivo para elegirlos.
+- El aviso de versión nueva vive en el shell: aparece al iniciar en cualquier
+  pantalla y se descarta por versión, así la próxima release vuelve a avisar.
+
+### Changed
+
+- Un guardado que lleva una credencial nueva se prueba antes de escribirla. Si el
+  proveedor la rechaza no se guarda nada y la configuración anterior queda
+  intacta; "Guardar de todas formas" sigue disponible para configurar un servidor
+  local que todavía no está corriendo.
+- La clave de un proveedor compatible es opcional: el campo se muestra sin
+  asterisco y el paso no bloquea. Antes se exigía una clave que su propia guía
+  mandaba dejar vacía.
+- El resultado del asistente distingue "guardado, pero falló la conexión" de "no se
+  guardó nada", y ofrece volver a las credenciales.
+- El aviso de actualización está repintado con los tokens del sistema.
+
+### Fixed
+
+- La prueba de conexión usaba el modelo guardado aunque perteneciera a otro
+  proveedor: al cambiar a Groq se pedía un modelo de OpenRouter y el proveedor
+  respondía 404.
+- El campo de clave ya no aconseja dejar vacío cuando la clave guardada es de otro
+  proveedor.
+- Los rechazos de credencial (401/403) y los modelos desconocidos (404) responden
+  en español en vez del texto crudo del SDK.
+
 ## [0.2.4] - 2026-12-10
 
 ### Added
