@@ -67,7 +67,7 @@ const GUIDES: Record<string, GuideContent> = {
     title: "Cómo configurar un proveedor compatible",
     steps: [
       "Usa cualquier servidor compatible con la API de OpenAI.",
-      "Pega la dirección de tu servidor; casi siempre termina en /v1, como https://mi-servidor/v1.",
+      "Ingresa la URL base que termina en /v1 (por ejemplo, https://mi-servidor/v1).",
       "Si el servidor exige autenticación, pega su clave de API; si no, déjala vacía.",
       "Escribe el nombre del modelo que ofrece tu servidor.",
     ],
