@@ -22,6 +22,7 @@ import { COPY } from "../setup/copy";
 import { priceLabel } from "./recommended";
 import type { ProviderSetup } from "./useProviderSetup";
 import {
+  BADGE,
   BADGE_ACCENT,
   CARD,
   CHOICE_NAME,
@@ -262,13 +263,21 @@ export function ApiKeyField({ setup, id = "api-key" }: PartProps & { id?: string
   // Only a provider that truly needs the key gets the asterisk; a compatible
   // server gets the field and the word "opcional" instead.
   const required = preset.apiKeyMode === "required";
+  // A stored key belongs to the provider that was saved. After switching, the
+  // old hint ("leave it blank to keep it") is a trap: the key it keeps is the
+  // other provider's.
+  const fromAnotherProvider =
+    stored && settings?.provider_type != null && settings.provider_type !== preset.id;
 
   return (
     <div style={{ ...FIELD, marginBottom: 0 }}>
       <label htmlFor={id} style={FIELD_LABEL}>
         Clave de API {required && !stored && "*"}{" "}
         {!required && <span style={HINT}>(opcional)</span>}{" "}
-        {stored && <span style={BADGE_ACCENT}>(guardada — deja en blanco para mantenerla)</span>}
+        {stored && !fromAnotherProvider && (
+          <span style={BADGE_ACCENT}>(guardada — deja en blanco para mantenerla)</span>
+        )}
+        {fromAnotherProvider && <span style={BADGE}>(hay una clave guardada de otro proveedor)</span>}
       </label>
       <input
         id={id}
@@ -278,8 +287,9 @@ export function ApiKeyField({ setup, id = "api-key" }: PartProps & { id?: string
         style={INPUT}
       />
       <p style={HINT}>
-        Se guarda en el servidor y nunca se devuelve al navegador. Si se deja vacía, se
-        usa la variable de entorno OPENAI_API_KEY.
+        {fromAnotherProvider
+          ? `Escribe la clave de ${preset.label}: la guardada es de otro proveedor y no sirve para este. Se guarda en el servidor y nunca se devuelve al navegador.`
+          : "Se guarda en el servidor y nunca se devuelve al navegador. Si se deja vacía, se usa la variable de entorno OPENAI_API_KEY."}
       </p>
     </div>
   );

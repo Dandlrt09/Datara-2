@@ -54,7 +54,8 @@ interface ProbeError {
 function setupMocks(
   settingsOverrides: Record<string, unknown> = {},
   models: LiveModel[] = [],
-  fetchError: ProbeError | null = null
+  fetchError: ProbeError | null = null,
+  probeError: ProbeError | null = null
 ) {
   useSettingsMock.mockReset();
   mutateMock.mockReset();
@@ -70,11 +71,11 @@ function setupMocks(
   });
   mutateMock.mockResolvedValue(undefined);
   fetchModelsMock.mockResolvedValue({ models, error: fetchError });
-  // The connection test spends a token on a real call; it agrees with the
-  // fixture's `fetchError` so every existing scenario keeps its meaning.
+  // The connection test spends a token on a real call and is its own fact: a
+  // list that did not arrive must not be simulated by breaking the probe too.
   probeConnectionMock.mockResolvedValue(
-    fetchError
-      ? { ok: false, model: null, error: fetchError }
+    probeError
+      ? { ok: false, model: null, error: probeError }
       : { ok: true, model: "gpt-4o", error: null },
   );
   useFetchModelsMock.mockReturnValue({
@@ -412,13 +413,14 @@ describe("Configuración — el flujo guiado", () => {
     ).toBe("anthropic/claude-sonnet-5.5");
 
     mutateMock.mockClear();
+    probeConnectionMock.mockClear();
     finish();
     await waitFor(() =>
       expect(mutateMock).toHaveBeenCalledWith({
         default_model: "anthropic/claude-sonnet-5.5",
       })
     );
-    // No provider_type in the model-scope payload, and the probe ran once.
+    // No provider_type in the model-scope payload, and Finalizar probes once.
     expect(probeConnectionMock).toHaveBeenCalledTimes(1);
   });
 
@@ -437,9 +439,16 @@ describe("Configuración — el flujo guiado", () => {
     a.unmount();
 
     // B: a probe error reports the honest copy plus a Retry that re-saves and re-probes.
-    setupMocks({ provider_type: "openrouter", has_api_key: true }, [], {
-      code: "timeout",
-      message: "sin respuesta",
+    // The key saves fine at step 2 and the provider stops answering afterwards:
+    // that is the only way to reach a failing result now that the credentials
+    // step tests the key before writing it.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    let probes = 0;
+    probeConnectionMock.mockImplementation(async () => {
+      probes += 1;
+      return probes === 1
+        ? { ok: true, model: "gpt-4o", error: null }
+        : { ok: false, model: null, error: { code: "timeout", message: "sin respuesta" } };
     });
     const b = renderSetup();
     next();
@@ -460,10 +469,42 @@ describe("Configuración — el flujo guiado", () => {
     b.unmount();
   });
 
+  it("does not write a rejected key at the credentials step", async () => {
+    // Re-running the wizard is the case where a bad key would destroy a working
+    // one: the credentials step tests the typed key before writing it.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
+      error: { code: "provider_error", message: "La clave no es válida o el proveedor la rechazó." },
+    });
+    renderSetup();
+    next();
+    await enterKey("sk-basura");
+    next();
+
+    expect(await screen.findByText(COPY.STATUS.BLOCKED("La clave no es válida o el proveedor la rechazó."))).toBeTruthy();
+    expect(mutateMock).not.toHaveBeenCalled();
+    // Still on the credentials step: the placeholder input is there.
+    expect(screen.getByPlaceholderText("sk-...")).toBeTruthy();
+  });
+
   it("a failed probe stops claiming success and lets the key be fixed", async () => {
-    setupMocks({ provider_type: "openrouter", has_api_key: true }, [], {
-      code: "provider_error",
-      message: "La clave no es válida o el proveedor la rechazó.",
+    // The key passes at step 2 and the provider rejects it at the final probe.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    let probes = 0;
+    probeConnectionMock.mockImplementation(async () => {
+      probes += 1;
+      return probes === 1
+        ? { ok: true, model: "gpt-4o", error: null }
+        : {
+            ok: false,
+            model: null,
+            error: {
+              code: "provider_error",
+              message: "La clave no es válida o el proveedor la rechazó.",
+            },
+          };
     });
     renderSetup();
     next();

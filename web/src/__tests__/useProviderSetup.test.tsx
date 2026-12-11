@@ -449,6 +449,29 @@ describe("useProviderSetup — payload scoping", () => {
     expect(outcome).toMatchObject({ ok: false });
   });
 
+  it("probes the selected provider's model, not the previous one", async () => {
+    // Switching from OpenRouter to Groq clears the form model while the stored
+    // row still holds the OpenRouter one. Probing with it made Groq answer 404
+    // model_not_found; the credentials step tests the key, so it asks the new
+    // provider with a model that provider serves.
+    setupMocks({ provider_type: "openrouter", default_model: "anthropic/claude-sonnet-5.5", has_api_key: true });
+    const { result } = renderEngine();
+    await waitFor(() => expect(result.current.values.provider_type).toBe("openrouter"));
+    act(() => result.current.chooseProvider("groq"));
+    act(() => result.current.form.setValue("api_key", "gsk-real"));
+
+    await act(async () => {
+      await result.current.persistAndProbe("credentials");
+    });
+
+    expect(probeConnectionMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider_type: "groq",
+        default_model: "openai/gpt-oss-120b",
+      }),
+    );
+  });
+
   it("writes it anyway when the user chooses to", async () => {
     // The escape hatch: a local server that is not running yet must still be
     // configurable in advance.

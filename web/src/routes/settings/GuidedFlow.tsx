@@ -91,8 +91,11 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
         return;
       }
       // Persist the credentials even if the user stops here: without them the
-      // model step cannot list or probe anything.
-      const result = await setup.persist("credentials");
+      // model step cannot list or probe anything. `persistAndProbe` (not
+      // `persist`) is what applies the rule: a key typed here is tested before
+      // it is written, so re-running this wizard cannot overwrite a working key
+      // with a rejected one.
+      const result = await setup.persistAndProbe("credentials");
       if (!result.ok) return; // the status line shows the reason; stay put
       setStep(STEP_MODEL);
       // Providers that own their catalog (Groq / Ollama / LM Studio) need the

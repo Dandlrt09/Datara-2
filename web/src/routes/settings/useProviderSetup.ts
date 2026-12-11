@@ -430,11 +430,25 @@ export function useProviderSetup(): ProviderSetup {
       setStatusDetail(null);
       let probeResult;
       try {
+        // The probe must call a model the *selected* provider knows. When the
+        // model in the form belongs to the previous provider (switching
+        // providers clears it, and the stored row still holds the old one), the
+        // provider's recommended model is the honest thing to test the key
+        // with: the credentials step tests a credential, not a model choice.
+        const catalog = modelsForProvider(v.provider_type);
+        const formModel = v.default_model.trim();
+        const formModelFits =
+          formModel !== "" &&
+          (catalog.length === 0 || catalog.some((m) => m.model === formModel));
+        const probeModel = formModelFits
+          ? formModel
+          : (catalog.find((m) => m.recommended)?.model ?? (formModel || null));
+
         probeResult = await probeConnection({
           provider_type: v.provider_type || null,
           base_url: v.base_url.trim() || null,
           api_key: v.api_key.trim() || null,
-          default_model: v.default_model.trim() || null,
+          default_model: probeModel,
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : "unknown error";
