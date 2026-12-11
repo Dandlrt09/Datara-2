@@ -175,6 +175,31 @@ class TestProbe:
             == "La clave no es válida o el proveedor la rechazó."
         )
 
+    def test_unknown_model_gets_a_readable_message(
+        self, client, auth_client, monkeypatch
+    ):
+        """A 404 for a model the provider does not serve must not leak the SDK text."""
+        _set_provider(client, auth_client)
+        _patch_provider(
+            monkeypatch,
+            error=LLMError(
+                "Error code: 404 - {'error': {'message': 'The model "
+                "`anthropic/claude-sonnet-5.5` does not exist', 'code': "
+                "'model_not_found'}}"
+            ),
+        )
+
+        resp = client.post("/api/settings/probe", headers={"Cookie": auth_client})
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["ok"] is False
+        assert data["error"]["code"] == "provider_error"
+        assert (
+            data["error"]["message"]
+            == "El proveedor no reconoce ese modelo. Elige otro o revisa el nombre."
+        )
+
     def test_valid_credential(self, client, auth_client, monkeypatch):
         """A working credential → ok true with the model echoed."""
         _set_provider(client, auth_client)

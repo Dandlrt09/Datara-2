@@ -482,6 +482,13 @@ async def probe_provider(
             for marker in ("401", "403", "Unauthorized", "Forbidden", "invalid_api_key")
         ):
             text = "La clave no es válida o el proveedor la rechazó."
+        elif any(
+            marker in text
+            for marker in ("model_not_found", "does not exist", "404")
+        ):
+            # A model that the provider does not serve is a model problem, and
+            # the SDK's English sentence is not an answer a user can act on.
+            text = "El proveedor no reconoce ese modelo. Elige otro o revisa el nombre."
         return ProbeResponse(
             ok=False,
             error=ProbeError(code="provider_error", message=text[:200]),
