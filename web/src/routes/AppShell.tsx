@@ -26,6 +26,7 @@ import {
 import { emailFlowsEnabled, useAppConfig } from "../queries/useAppConfig";
 import { useSettings } from "../queries/useSettings";
 import { isProviderConfigured } from "./settings/configured";
+import UpdateNotice from "../components/UpdateNotice";
 import { useSessions } from "../queries/useSessions";
 import { useFilesGlobal } from "../queries/useFiles";
 import { useChatStore } from "../stores/useChatStore";
@@ -731,6 +732,12 @@ function AppShellContent({ user }: { user: User }) {
               isChatRoute ? "d-shell-main d-shell-main--full" : "d-shell-main"
             }
           >
+            {/* The update notice answers "is there a newer version?" once, at
+                start, on every screen: it used to live inside Ajustes, so only
+                someone who opened the settings screen ever saw it. */}
+            <div style={{ padding: "16px 24px 0" }}>
+              <UpdateNotice />
+            </div>
             <PreferencesProvider>
               <Suspense fallback={<Loading />}>
                 <Routes>

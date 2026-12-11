@@ -482,35 +482,6 @@ describe("SettingsView — la versión en ejecución (F8/S3)", () => {
   });
 });
 
-describe("SettingsView — el aviso de actualización (F8/S2)", () => {
-  it("shows the update notice when a newer release is published", () => {
-    setupMocks();
-    useLatestReleaseMock.mockReturnValue({
-      data: {
-        latest_version: "0.2.0",
-        release_url:
-          "https://github.com/Dandlrt09/Datara-2/releases/tag/v0.2.0",
-        sha256: null,
-        update_available: true,
-      },
-      isError: false,
-    });
-
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.getByText(/Hay una versión nueva/)).toBeTruthy();
-  });
-
-  it("shows no update notice when the read failed", () => {
-    setupMocks();
-    useLatestReleaseMock.mockReturnValue({ data: undefined, isError: true });
-
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.queryByText(/Hay una versión nueva/)).toBeNull();
-  });
-});
-
 describe("SettingsView — la barra de guardado", () => {
   it("probes the connection without writing anything", async () => {
     // The bar offers "Probar conexión" next to the save: asking whether the

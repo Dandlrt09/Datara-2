@@ -41,7 +41,6 @@ import {
   WELL,
 } from "./settings/theme";
 import { COPY } from "./setup/copy";
-import UpdateNotice from "../components/UpdateNotice";
 
 /**
  * Every field at once, with one save: the view a user reaches to change a
@@ -197,11 +196,6 @@ export default function SettingsView() {
           </Link>
         </p>
       )}
-
-      {/* F8/S2: the update notice sits next to the running version it compares
-          against. It renders nothing when there is no update or the read
-          failed. */}
-      <UpdateNotice />
 
       {/* F8/S3: the running version, readable so the update notice's claim can
           be checked by hand. Nothing is rendered when the config could not be
