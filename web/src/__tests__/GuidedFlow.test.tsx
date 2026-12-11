@@ -5,11 +5,12 @@ import { renderWithProviders } from "./test-utils";
 import { COPY } from "../routes/setup/copy";
 import { RECOMMENDED_MODELS } from "../routes/settings/recommended";
 
-const { useSettingsMock, mutateMock, fetchModelsMock, useFetchModelsMock } = vi.hoisted(
+const { useSettingsMock, mutateMock, fetchModelsMock, probeConnectionMock, useFetchModelsMock } = vi.hoisted(
   () => ({
     useSettingsMock: vi.fn(),
     mutateMock: vi.fn(),
     fetchModelsMock: vi.fn(),
+    probeConnectionMock: vi.fn(),
     useFetchModelsMock: vi.fn(),
   })
 );
@@ -58,6 +59,7 @@ function setupMocks(
   useSettingsMock.mockReset();
   mutateMock.mockReset();
   fetchModelsMock.mockReset();
+  probeConnectionMock.mockReset();
   useFetchModelsMock.mockReset();
 
   useSettingsMock.mockReturnValue({
@@ -68,11 +70,19 @@ function setupMocks(
   });
   mutateMock.mockResolvedValue(undefined);
   fetchModelsMock.mockResolvedValue({ models, error: fetchError });
+  // The connection test spends a token on a real call; it agrees with the
+  // fixture's `fetchError` so every existing scenario keeps its meaning.
+  probeConnectionMock.mockResolvedValue(
+    fetchError
+      ? { ok: false, model: null, error: fetchError }
+      : { ok: true, model: "gpt-4o", error: null },
+  );
   useFetchModelsMock.mockReturnValue({
     models,
     isLoading: false,
     error: fetchError ? new Error(fetchError.message) : null,
     fetchModels: fetchModelsMock,
+    probeConnection: probeConnectionMock,
   });
 }
 
@@ -409,7 +419,7 @@ describe("Configuración — el flujo guiado", () => {
       })
     );
     // No provider_type in the model-scope payload, and the probe ran once.
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
   });
 
   it("result step reports a good probe, a failed probe, retries and offers the chat", async () => {
@@ -443,11 +453,35 @@ describe("Configuración — el flujo guiado", () => {
     ).toBeTruthy();
     const retry = screen.getByRole("button", { name: COPY.BUTTONS.RETRY });
     mutateMock.mockClear();
-    fetchModelsMock.mockClear();
+    probeConnectionMock.mockClear();
     fireEvent.click(retry);
     await waitFor(() => expect(mutateMock).toHaveBeenCalledTimes(1));
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
     b.unmount();
+  });
+
+  it("a failed probe stops claiming success and lets the key be fixed", async () => {
+    setupMocks({ provider_type: "openrouter", has_api_key: true }, [], {
+      code: "provider_error",
+      message: "La clave no es válida o el proveedor la rechazó.",
+    });
+    renderSetup();
+    next();
+    await screen.findByPlaceholderText("sk-...");
+    next();
+    fireEvent.click(await screen.findByRole("button", { name: /Claude Sonnet 5\.5/ }));
+    finish();
+
+    // The heading must not say "Todo listo" for a saved row the provider rejected.
+    expect(await screen.findByText(COPY.GUIDED.FAILED_TITLE)).toBeTruthy();
+    expect(screen.queryByText(COPY.GUIDED.TITLES[3])).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ir al chat" })).toBeNull();
+
+    // And there is a way back to the credential, not just a retry.
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.REVIEW_CREDENTIALS }));
+
+    expect(await screen.findByPlaceholderText("sk-...")).toBeTruthy();
+    expect(screen.getByText(COPY.GUIDED.TITLES[1])).toBeTruthy();
   });
 
   it("Anterior goes back one step and clears the step error", async () => {
@@ -485,11 +519,11 @@ describe("Configuración — el flujo guiado", () => {
       target: { value: "gpt-4o" },
     });
     mutateMock.mockClear();
-    fetchModelsMock.mockClear();
+    probeConnectionMock.mockClear();
     fireEvent.click(finishButton);
 
     await waitFor(() => expect(mutateMock).toHaveBeenCalledTimes(1));
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
   });
 
   it("shows the list warning and the empty-field error together (no dedupe)", async () => {

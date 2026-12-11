@@ -112,6 +112,13 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
     }
   };
 
+  /** Back to the key when the probe says the credential is the problem. */
+  const reviewCredentials = () => {
+    setStepError(null);
+    setup.resetStatus();
+    setStep(STEP_CREDENTIALS);
+  };
+
   const goBack = () => {
     setStepError(null);
     setup.resetStatus();
@@ -127,6 +134,22 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
   const probeFailed = setup.status === "saved-unverified" || setup.status === "save-error";
   const page = layout === "page";
   const total = COPY.GUIDED_STEPS.length;
+  // A saved row that the provider rejects is not success, and the heading must
+  // not claim it is.
+  // A blocked save never reached the server: the copy must not claim the row
+  // was written.
+  const blocked = step === STEP_RESULT && setup.status === "blocked";
+  const failed = step === STEP_RESULT && (probeFailed || blocked);
+  const title = blocked
+    ? COPY.GUIDED.BLOCKED_TITLE
+    : failed
+      ? COPY.GUIDED.FAILED_TITLE
+      : COPY.GUIDED.TITLES[step];
+  const lede = blocked
+    ? COPY.GUIDED.BLOCKED_LEDE
+    : failed
+      ? COPY.GUIDED.FAILED_LEDE
+      : COPY.GUIDED.LEDES[step];
 
   const flow = (
     <>
@@ -146,8 +169,8 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
       </div>
 
       <p style={STEP_COUNTER}>{COPY.GUIDED.STEP(step + 1, total)}</p>
-      <h1 style={QUESTION}>{COPY.GUIDED.TITLES[step]}</h1>
-      <p style={PAGE_LEDE}>{COPY.GUIDED.LEDES[step]}</p>
+      <h1 style={QUESTION}>{title}</h1>
+      <p style={PAGE_LEDE}>{lede}</p>
 
       <form
         onSubmit={(event) => {
@@ -182,15 +205,35 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
               {setup.preset?.label}
               {setup.values.default_model ? ` · ${setup.values.default_model}` : ""}
             </p>
-            {probeFailed && (
-              <button
-                type="button"
-                onClick={() => void retryProbe()}
-                disabled={busy}
-                style={BUTTON_SECONDARY}
-              >
-                {COPY.BUTTONS.RETRY}
-              </button>
+            {blocked && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => void setup.forceSave("model")}
+                  disabled={busy}
+                  style={BUTTON_SECONDARY}
+                >
+                  {COPY.BUTTONS.SAVE_ANYWAY}
+                </button>
+                <button type="button" onClick={reviewCredentials} style={BUTTON_SECONDARY}>
+                  {COPY.BUTTONS.REVIEW_CREDENTIALS}
+                </button>
+              </div>
+            )}
+            {probeFailed && !blocked && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => void retryProbe()}
+                  disabled={busy}
+                  style={BUTTON_SECONDARY}
+                >
+                  {COPY.BUTTONS.RETRY}
+                </button>
+                <button type="button" onClick={reviewCredentials} style={BUTTON_SECONDARY}>
+                  {COPY.BUTTONS.REVIEW_CREDENTIALS}
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -227,7 +270,7 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
                 {COPY.BUTTONS.FINISH}
               </button>
             )}
-            {step === STEP_RESULT && (
+            {step === STEP_RESULT && !failed && (
               <button
                 type="button"
                 onClick={() => navigate("/app/chat")}

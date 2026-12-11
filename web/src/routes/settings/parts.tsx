@@ -464,6 +464,15 @@ export function SaveStatusLine({ setup }: PartProps) {
   const { status, statusDetail } = setup;
   if (status === "saved") return <p style={STATUS_SUCCESS}>{COPY.STATUS.SAVED}</p>;
   if (status === "connected") return <p style={STATUS_SUCCESS}>{COPY.STATUS.CONNECTED}</p>;
+  if (status === "blocked") {
+    // Nothing was persisted on purpose: say what stopped it, not just that it
+    // failed.
+    return (
+      <p style={STATUS_ERROR} role="alert">
+        {COPY.STATUS.BLOCKED(statusDetail ?? "")}
+      </p>
+    );
+  }
   if (status === "saved-unverified") {
     return (
       <p style={STATUS_ERROR} role="alert">

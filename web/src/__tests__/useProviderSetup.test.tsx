@@ -10,11 +10,12 @@ import {
 import { COPY } from "../routes/setup/copy";
 import { RECOMMENDED_MODELS } from "../routes/settings/recommended";
 
-const { useSettingsMock, mutateMock, fetchModelsMock, useFetchModelsMock } = vi.hoisted(
+const { useSettingsMock, mutateMock, fetchModelsMock, probeConnectionMock, useFetchModelsMock } = vi.hoisted(
   () => ({
     useSettingsMock: vi.fn(),
     mutateMock: vi.fn(),
     fetchModelsMock: vi.fn(),
+    probeConnectionMock: vi.fn(),
     useFetchModelsMock: vi.fn(),
   })
 );
@@ -44,6 +45,7 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}, models: unk
   useSettingsMock.mockReset();
   mutateMock.mockReset();
   fetchModelsMock.mockReset();
+  probeConnectionMock.mockReset();
   useFetchModelsMock.mockReset();
 
   useSettingsMock.mockReturnValue({
@@ -52,11 +54,15 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}, models: unk
   });
   mutateMock.mockResolvedValue({ ...baseSettings, ...settingsOverrides });
   fetchModelsMock.mockResolvedValue({ models, error: null });
+  // The connection test is a real call now (POST /api/settings/probe), so the
+  // engine verifies with probeConnection and only lists with fetchModels.
+  probeConnectionMock.mockResolvedValue({ ok: true, model: "gpt-4o", error: null });
   useFetchModelsMock.mockReturnValue({
     models,
     isLoading: false,
     error: null,
     fetchModels: fetchModelsMock,
+    probeConnection: probeConnectionMock,
   });
 }
 
@@ -299,15 +305,16 @@ describe("useProviderSetup — honest save lifecycle", () => {
       api_key: "sk-new",
       default_model: "gpt-4o",
     });
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("connected");
     expect(result.current.statusDetail).toBeNull();
   });
 
   it("reports the probe failure instead of pretending success", async () => {
     setupMocks({ provider_type: "openrouter", has_api_key: true });
-    fetchModelsMock.mockResolvedValue({
-      models: [],
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
       error: { code: "timeout", message: "sin respuesta" },
     });
     const { result } = renderEngine();
@@ -334,7 +341,7 @@ describe("useProviderSetup — honest save lifecycle", () => {
     });
 
     expect(result.current.status).toBe("saved");
-    expect(fetchModelsMock).not.toHaveBeenCalled();
+    expect(probeConnectionMock).not.toHaveBeenCalled();
   });
 
   it("reports a failed save and never probes", async () => {
@@ -353,7 +360,7 @@ describe("useProviderSetup — honest save lifecycle", () => {
     expect(outcome).toEqual({ ok: false, message: COPY.SSRF_REJECTION });
     expect(result.current.status).toBe("save-error");
     expect(result.current.statusDetail).toBe(COPY.SSRF_REJECTION);
-    expect(fetchModelsMock).not.toHaveBeenCalled();
+    expect(probeConnectionMock).not.toHaveBeenCalled();
   });
 
   it("maps the three FastAPI detail shapes to a user-readable reason", () => {
@@ -415,11 +422,80 @@ describe("useProviderSetup — payload scoping", () => {
     expect(mutateMock).toHaveBeenCalledWith({ provider_type: "custom", base_url: "" });
   });
 
+  it("does not write a typed key the provider rejects", async () => {
+    // The key is write-only and the upsert overwrites it: saving a rejected one
+    // destroys the configuration that worked, with no way back. The candidate
+    // is tested first, and nothing is written when it fails.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
+      error: { code: "provider_error", message: "La clave no es válida o el proveedor la rechazó." },
+    });
+    const { result } = renderEngine();
+    await waitFor(() => expect(result.current.values.provider_type).toBe("openrouter"));
+    act(() => result.current.form.setValue("api_key", "sk-basura"));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.persistAndProbe("credentials");
+    });
+
+    expect(mutateMock).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("blocked");
+    expect(result.current.statusDetail).toBe(
+      "La clave no es válida o el proveedor la rechazó.",
+    );
+    expect(outcome).toMatchObject({ ok: false });
+  });
+
+  it("writes it anyway when the user chooses to", async () => {
+    // The escape hatch: a local server that is not running yet must still be
+    // configurable in advance.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
+      error: { code: "network", message: "No se pudo conectar con el proveedor." },
+    });
+    const { result } = renderEngine();
+    await waitFor(() => expect(result.current.values.provider_type).toBe("openrouter"));
+    act(() => result.current.form.setValue("api_key", "sk-todavia-no"));
+
+    await act(async () => {
+      await result.current.forceSave("credentials");
+    });
+
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("saved-unverified");
+  });
+
+  it("never blocks a save that carries no new credential", async () => {
+    // A model change is not a credential: it saves even when the provider is
+    // down, and reports the honest "saved but unverified".
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
+      error: { code: "timeout", message: "sin respuesta" },
+    });
+    const { result } = renderEngine();
+    await waitFor(() => expect(result.current.values.provider_type).toBe("openrouter"));
+    act(() => result.current.form.setValue("default_model", "gpt-4o"));
+
+    await act(async () => {
+      await result.current.persistAndProbe("model");
+    });
+
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("saved-unverified");
+  });
+
   it("reports a thrown probe as unverified instead of crashing", async () => {
     // Only the {models, error} shape used to be pinned; a transport that throws
     // (DNS, proxy, abort) must still end in an honest status.
     setupMocks({ provider_type: "openrouter", has_api_key: true });
-    fetchModelsMock.mockRejectedValue(new Error("boom"));
+    probeConnectionMock.mockRejectedValue(new Error("boom"));
     const { result } = renderEngine();
     await waitFor(() => expect(result.current.values.provider_type).toBe("openrouter"));
     act(() => result.current.form.setValue("default_model", "gpt-4o"));

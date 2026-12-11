@@ -110,6 +110,15 @@ function AdvancedView({ setup }: { setup: ProviderSetup }) {
       <div style={SAVE_BAR}>
         <SaveStatusLine setup={setup} />
         <span style={{ flex: 1 }} />
+        {setup.status === "blocked" && (
+          <button
+            type="button"
+            style={BUTTON_SECONDARY}
+            onClick={() => void setup.forceSave("all")}
+          >
+            {COPY.BUTTONS.SAVE_ANYWAY}
+          </button>
+        )}
         <button type="button" style={BUTTON_SECONDARY} onClick={() => void setup.probe()}>
           Probar conexión
         </button>

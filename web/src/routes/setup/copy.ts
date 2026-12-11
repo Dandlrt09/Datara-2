@@ -24,6 +24,16 @@ export const COPY = {
       "El proveedor respondió con el modelo que elegiste. Ya puedes analizar tus archivos.",
     ],
     NO_PROVIDER: "Este proveedor no tiene un panel propio: la guía es todo lo que hay.",
+    // The result step tells the truth about what happened: a saved row that
+    // the provider rejects is not "todo listo".
+    FAILED_TITLE: "Guardado, pero falló la conexión",
+    FAILED_LEDE:
+      "Los ajustes quedaron guardados. Lo que no respondió es el proveedor con esa clave.",
+    // A credential the provider rejected is never written: the previous
+    // configuration stays exactly as it was.
+    BLOCKED_TITLE: "No se guardó nada",
+    BLOCKED_LEDE:
+      "El proveedor no respondió con esa clave, así que tu configuración anterior sigue intacta.",
   },
 
   // What each provider is for, in one line: the name alone says nothing to
@@ -51,6 +61,8 @@ export const COPY = {
     CONNECTED: "Guardado · Conectado",
     UNVERIFIED: (detail: string) => `Guardado, pero falló la conexión: ${detail}`,
     SAVE_ERROR: (detail: string) => `No se pudieron guardar los ajustes: ${detail}`,
+    /** Nothing was persisted: the credential was rejected before the save. */
+    BLOCKED: (detail: string) => `No se guardó nada: ${detail}`,
     SAVING: "Guardando...",
     CHECKING: "Comprobando...",
   },
@@ -66,6 +78,8 @@ export const COPY = {
     /** The Ajustes save bar: the action that applies the edits on screen. */
     SAVE_CHANGES: "Guardar cambios",
     LOAD_MODELS: "Cargar modelos",
+    REVIEW_CREDENTIALS: "Revisar credenciales",
+    SAVE_ANYWAY: "Guardar de todas formas",
   },
 
   // Validation messages

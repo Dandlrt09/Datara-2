@@ -9,6 +9,7 @@ const {
   useSettingsMock,
   mutateAsyncMock,
   fetchModelsMock,
+  probeConnectionMock,
   useFetchModelsMock,
   useAppConfigMock,
   useLatestReleaseMock,
@@ -16,6 +17,7 @@ const {
   useSettingsMock: vi.fn(),
   mutateAsyncMock: vi.fn(),
   fetchModelsMock: vi.fn(),
+  probeConnectionMock: vi.fn(),
   useFetchModelsMock: vi.fn(),
   useAppConfigMock: vi.fn(),
   useLatestReleaseMock: vi.fn(),
@@ -58,6 +60,7 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
   useSettingsMock.mockReset();
   mutateAsyncMock.mockReset();
   fetchModelsMock.mockReset();
+  probeConnectionMock.mockReset();
   useFetchModelsMock.mockReset();
 
   useSettingsMock.mockReturnValue({
@@ -89,11 +92,14 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
   useLatestReleaseMock.mockReset();
   useLatestReleaseMock.mockReturnValue({ data: undefined, isError: false });
   fetchModelsMock.mockResolvedValue({ models: [], error: null });
+  // The connection test is a real call now, not a model listing.
+  probeConnectionMock.mockResolvedValue({ ok: true, model: "gpt-4o", error: null });
   useFetchModelsMock.mockReturnValue({
     models: [],
     isLoading: false,
     error: null,
     fetchModels: fetchModelsMock,
+    probeConnection: probeConnectionMock,
   });
 }
 
@@ -222,14 +228,15 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
         default_model: "gpt-4o",
       })
     );
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByText(COPY.STATUS.CONNECTED)).toBeTruthy());
   });
 
   it("reports a failed probe instead of pretending success", async () => {
     renderHub({ provider_type: "openrouter", has_api_key: true });
-    fetchModelsMock.mockResolvedValue({
-      models: [],
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
       error: { code: "timeout", message: "sin respuesta" },
     });
 
@@ -255,7 +262,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
         COPY.STATUS.SAVE_ERROR(COPY.SSRF_REJECTION)
       )
     );
-    expect(fetchModelsMock).not.toHaveBeenCalled();
+    expect(probeConnectionMock).not.toHaveBeenCalled();
   });
 
   it("reports a plain success without probing when the provider is cleared", async () => {
@@ -266,7 +273,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() => expect(screen.getByText(COPY.STATUS.SAVED)).toBeTruthy());
-    expect(fetchModelsMock).not.toHaveBeenCalled();
+    expect(probeConnectionMock).not.toHaveBeenCalled();
   });
 
   it("falls back to the submitted provider when the PUT omits it", async () => {
@@ -275,7 +282,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
-    await waitFor(() => expect(fetchModelsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(probeConnectionMock).toHaveBeenCalledTimes(1));
   });
 
   it("shows both in-flight states, then the connected result", async () => {
@@ -283,7 +290,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     const saving = deferred<unknown>();
     const probing = deferred<unknown>();
     mutateAsyncMock.mockReturnValue(saving.promise);
-    fetchModelsMock.mockReturnValue(probing.promise);
+    probeConnectionMock.mockReturnValue(probing.promise);
 
     fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
     expect(screen.getByText(COPY.STATUS.SAVING)).toBeTruthy();
@@ -291,7 +298,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     saving.resolve({ ...emptySettings, provider_type: "openrouter" });
     await waitFor(() => expect(screen.getByText(COPY.STATUS.CHECKING)).toBeTruthy());
 
-    probing.resolve({ models: [], error: null });
+    probing.resolve({ ok: true, model: "gpt-4o", error: null });
     await waitFor(() => expect(screen.getByText(COPY.STATUS.CONNECTED)).toBeTruthy());
   });
 
@@ -514,7 +521,7 @@ describe("SettingsView — la barra de guardado", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Probar conexión" }));
 
-    await waitFor(() => expect(fetchModelsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(probeConnectionMock).toHaveBeenCalledTimes(1));
     expect(mutateAsyncMock).not.toHaveBeenCalled();
   });
 });
