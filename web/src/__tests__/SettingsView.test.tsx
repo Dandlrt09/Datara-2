@@ -9,6 +9,7 @@ const {
   useSettingsMock,
   mutateAsyncMock,
   fetchModelsMock,
+  probeConnectionMock,
   useFetchModelsMock,
   useAppConfigMock,
   useLatestReleaseMock,
@@ -16,6 +17,7 @@ const {
   useSettingsMock: vi.fn(),
   mutateAsyncMock: vi.fn(),
   fetchModelsMock: vi.fn(),
+  probeConnectionMock: vi.fn(),
   useFetchModelsMock: vi.fn(),
   useAppConfigMock: vi.fn(),
   useLatestReleaseMock: vi.fn(),
@@ -58,6 +60,7 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
   useSettingsMock.mockReset();
   mutateAsyncMock.mockReset();
   fetchModelsMock.mockReset();
+  probeConnectionMock.mockReset();
   useFetchModelsMock.mockReset();
 
   useSettingsMock.mockReturnValue({
@@ -89,11 +92,14 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
   useLatestReleaseMock.mockReset();
   useLatestReleaseMock.mockReturnValue({ data: undefined, isError: false });
   fetchModelsMock.mockResolvedValue({ models: [], error: null });
+  // The connection test is a real call now, not a model listing.
+  probeConnectionMock.mockResolvedValue({ ok: true, model: "gpt-4o", error: null });
   useFetchModelsMock.mockReturnValue({
     models: [],
     isLoading: false,
     error: null,
     fetchModels: fetchModelsMock,
+    probeConnection: probeConnectionMock,
   });
 }
 
@@ -111,11 +117,7 @@ function deferred<T>() {
  */
 function renderHub(overrides: Record<string, unknown> = {}) {
   setupMocks(overrides);
-  const utils = renderWithProviders(<SettingsView />, { route: "/app/settings" });
-  if (screen.queryAllByRole("radio").length > 0) {
-    fireEvent.click(screen.getByRole("button", { name: "Avanzado" }));
-  }
-  return utils;
+  return renderWithProviders(<SettingsView />, { route: "/app/settings" });
 }
 
 beforeEach(() => {
@@ -216,7 +218,7 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     fireEvent.change(screen.getByLabelText("Modelo predeterminado"), {
       target: { value: "gpt-4o" },
     });
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() =>
       expect(mutateAsyncMock).toHaveBeenCalledWith({
@@ -226,18 +228,19 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
         default_model: "gpt-4o",
       })
     );
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByText(COPY.STATUS.CONNECTED)).toBeTruthy());
   });
 
   it("reports a failed probe instead of pretending success", async () => {
     renderHub({ provider_type: "openrouter", has_api_key: true });
-    fetchModelsMock.mockResolvedValue({
-      models: [],
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
       error: { code: "timeout", message: "sin respuesta" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
@@ -252,14 +255,14 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
       body: { detail: { code: "invalid_base_url", message: "blocked" } },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(
         COPY.STATUS.SAVE_ERROR(COPY.SSRF_REJECTION)
       )
     );
-    expect(fetchModelsMock).not.toHaveBeenCalled();
+    expect(probeConnectionMock).not.toHaveBeenCalled();
   });
 
   it("reports a plain success without probing when the provider is cleared", async () => {
@@ -267,19 +270,19 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     mutateAsyncMock.mockResolvedValue({ ...emptySettings, provider_type: null });
 
     fireEvent.change(screen.getByLabelText("Proveedor"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
     await waitFor(() => expect(screen.getByText(COPY.STATUS.SAVED)).toBeTruthy());
-    expect(fetchModelsMock).not.toHaveBeenCalled();
+    expect(probeConnectionMock).not.toHaveBeenCalled();
   });
 
   it("falls back to the submitted provider when the PUT omits it", async () => {
     renderHub({ provider_type: "openrouter", has_api_key: true });
     mutateAsyncMock.mockResolvedValue({ ...emptySettings, provider_type: undefined });
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
 
-    await waitFor(() => expect(fetchModelsMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(probeConnectionMock).toHaveBeenCalledTimes(1));
   });
 
   it("shows both in-flight states, then the connected result", async () => {
@@ -287,15 +290,15 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
     const saving = deferred<unknown>();
     const probing = deferred<unknown>();
     mutateAsyncMock.mockReturnValue(saving.promise);
-    fetchModelsMock.mockReturnValue(probing.promise);
+    probeConnectionMock.mockReturnValue(probing.promise);
 
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE }));
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.SAVE_CHANGES }));
     expect(screen.getByText(COPY.STATUS.SAVING)).toBeTruthy();
 
     saving.resolve({ ...emptySettings, provider_type: "openrouter" });
     await waitFor(() => expect(screen.getByText(COPY.STATUS.CHECKING)).toBeTruthy());
 
-    probing.resolve({ models: [], error: null });
+    probing.resolve({ ok: true, model: "gpt-4o", error: null });
     await waitFor(() => expect(screen.getByText(COPY.STATUS.CONNECTED)).toBeTruthy());
   });
 
@@ -430,102 +433,30 @@ describe("SettingsView — la vista completa (Avanzado)", () => {
   });
 });
 
-describe("SettingsView — el modo no se cambia solo", () => {
-  it("keeps the guided flow when saving the provider makes the app configured (O10)", async () => {
-    // Reproduces what the usability round found: the provider had been cleared
-    // but a model was still stored, so the app opened in the guided flow.
-    // Saving the provider flipped "is it configured?" to true, and because the
-    // mode was re-derived on every render, the screen jumped to the full view
-    // and cut the step-by-step in half.
-    const live: Record<string, unknown> = {
-      ...emptySettings,
-      provider_type: null,
-      default_model: "gpt-4o",
-      has_api_key: false,
-    };
-    useSettingsMock.mockImplementation(() => ({
-      data: live,
-      isLoading: false,
-      isPending: false,
-      isFetching: false,
-      fetchStatus: "idle",
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    }));
-    // The PUT updates the stored row; the settings query would refetch it.
-    mutateAsyncMock.mockImplementation(async (data: Record<string, unknown>) => {
-      Object.assign(live, data);
-      return { ...live };
-    });
-    fetchModelsMock.mockResolvedValue({ models: [], error: null });
-
+describe("SettingsView — sin modos", () => {
+  it("offers the step-by-step instead of being it when nothing is configured", () => {
+    setupMocks();
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
-    // Unconfigured: the guided flow is open (provider radios, not a dropdown).
-    fireEvent.click(screen.getByRole("radio", { name: /OpenRouter/ }));
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.NEXT }));
-    fireEvent.change(await screen.findByPlaceholderText("sk-..."), {
-      target: { value: "sk-test" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.NEXT }));
-
-    // Still guided after the save: the step indicator is the discriminator, the
-    // full view has no steps at all.
-    expect(await screen.findByText(COPY.GUIDED_STEPS[3])).toBeTruthy();
+    // The wizard is a route now (S2), so an unconfigured app is offered the way
+    // there — never a switch that turns this screen into the wizard.
     expect(screen.queryByRole("radio")).toBeNull();
-  });
-});
-
-describe("SettingsView — los dos modos (la forma elegida)", () => {
-  it("opens the guided flow when nothing is configured, and switches to the full view", () => {
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    // Unconfigured: guided by default (S5), so the provider radios are shown.
-    expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
-    expect(screen.queryByLabelText("URL base")).toBeNull();
-
-    fireEvent.click(screen.getByText("Avanzado"));
-    expect(screen.getByLabelText("URL base")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Configurar el proveedor" }).getAttribute("href"),
+    ).toBe("/app/setup");
   });
 
-  it("returns from the guided flow to the full view", () => {
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
-    fireEvent.click(screen.getByText("Volver a la vista completa"));
-    expect(screen.getByLabelText("URL base")).toBeTruthy();
-  });
-
-  it("opens the full view when the app is already configured, with the way back offered", () => {
+  it("keeps the way back to the step-by-step when the app is configured", () => {
     setupMocks({ provider_type: "openrouter", default_model: "gpt-4o", has_api_key: true });
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
     expect(screen.getByLabelText("URL base")).toBeTruthy();
-    expect(screen.queryByRole("radio")).toBeNull();
-    // The switch stays available: the guided flow is never a one-way door.
-    expect(screen.getByRole("button", { name: "Guiado" })).toBeTruthy();
-  });
-
-  it("never links to a second settings screen", () => {
-    // The arrangement that won puts everything in one screen; the other two and
-    // their link to /app/setup were deleted with the scaffolding.
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.queryByText("Configurar paso a paso")).toBeNull();
-  });
-
-  it("ignores a stale ?variante= left in a bookmark", () => {
-    setupMocks();
-    renderWithProviders(<SettingsView />, { route: "/app/settings?variante=c" });
-
-    // Nothing reads that parameter any more: an old bookmark cannot resurrect a
-    // deleted arrangement.
-    expect(screen.getByRole("radio", { name: /OpenRouter/ })).toBeTruthy();
-    expect(screen.queryByText("Configurar paso a paso")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Guiado" })).toBeNull();
+    expect(
+      screen
+        .getByRole("link", { name: "Volver a configurar desde el inicio" })
+        .getAttribute("href"),
+    ).toBe("/app/setup");
   });
 });
 
@@ -551,31 +482,17 @@ describe("SettingsView — la versión en ejecución (F8/S3)", () => {
   });
 });
 
-describe("SettingsView — el aviso de actualización (F8/S2)", () => {
-  it("shows the update notice when a newer release is published", () => {
-    setupMocks();
-    useLatestReleaseMock.mockReturnValue({
-      data: {
-        latest_version: "0.2.0",
-        release_url:
-          "https://github.com/Dandlrt09/Datara-2/releases/tag/v0.2.0",
-        sha256: null,
-        update_available: true,
-      },
-      isError: false,
-    });
-
+describe("SettingsView — la barra de guardado", () => {
+  it("probes the connection without writing anything", async () => {
+    // The bar offers "Probar conexión" next to the save: asking whether the
+    // provider answers must not cost a write. The probe reuses the same call
+    // the save uses to verify, so it reports the same honest result.
+    setupMocks({ provider_type: "openrouter", default_model: "gpt-4o", has_api_key: true });
     renderWithProviders(<SettingsView />, { route: "/app/settings" });
 
-    expect(screen.getByText(/Hay una versión nueva/)).toBeTruthy();
-  });
+    fireEvent.click(await screen.findByRole("button", { name: "Probar conexión" }));
 
-  it("shows no update notice when the read failed", () => {
-    setupMocks();
-    useLatestReleaseMock.mockReturnValue({ data: undefined, isError: true });
-
-    renderWithProviders(<SettingsView />, { route: "/app/settings" });
-
-    expect(screen.queryByText(/Hay una versión nueva/)).toBeNull();
+    await waitFor(() => expect(probeConnectionMock).toHaveBeenCalledTimes(1));
+    expect(mutateAsyncMock).not.toHaveBeenCalled();
   });
 });

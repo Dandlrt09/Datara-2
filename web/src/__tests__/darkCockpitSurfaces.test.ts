@@ -26,6 +26,10 @@ const SURFACES = [
   "../components/PlotlyChart.tsx",
   "../routes/ChatView.tsx",
   "../routes/FilesView.tsx",
+  "../routes/SettingsView.tsx",
+  "../routes/settings/parts.tsx",
+  "../routes/settings/theme.ts",
+  "../routes/settings/ProviderGuide.tsx",
   "../components/ProfileTable.tsx",
   "../components/ConfirmDialog.tsx",
   "../components/ErrorCard.tsx",
@@ -51,12 +55,23 @@ const SOURCES = import.meta.glob("../{components,routes,design}/*.{ts,tsx}", {
   eager: true,
 }) as Record<string, string>;
 
+/** One level deeper: `routes/settings/*` and `routes/setup/*` are out of reach
+ * of the pattern above, and the Ajustes surface lives there. Kept separate from
+ * {@link SOURCES} so the unitless line-height scan keeps its current scope. */
+const NESTED_SOURCES = import.meta.glob("../routes/{settings,setup}/*.{ts,tsx}", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
+
+const ALL_SOURCES = { ...SOURCES, ...NESTED_SOURCES };
+
 /** A hex colour literal, the shape the design system forbids in components. */
 const RAW_HEX = /#[0-9a-fA-F]{3,8}\b/g;
 
 describe("Dark Cockpit surfaces", () => {
   it.each(SURFACES)("%s carries no raw hex literal", (file) => {
-    const source = SOURCES[file];
+    const source = ALL_SOURCES[file];
 
     // A missing key would make the assertion below pass for the wrong reason.
     expect(source, `${file} was not picked up by the glob`).toBeTypeOf(

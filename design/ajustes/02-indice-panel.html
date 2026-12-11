@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes · B — Índice y panel</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --warning: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --base: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased; display: flex;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  .nav {
+    width: 240px; flex: none; background: var(--surface);
+    border-right: 1px solid var(--border-subtle);
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; height: 100vh;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 16px; font-weight: 500; font-size: 15px; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); flex: none; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px;
+    color: var(--ink-dim); font-size: 14px; text-decoration: none;
+    transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .nav-item:hover { background: var(--surface-raised); color: var(--ink); }
+  .nav-item.active { background: var(--accent-subtle); color: var(--accent); }
+  .nav-item svg { width: 20px; height: 20px; flex: none; }
+  .nav-user { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: var(--ink-dim); font-size: 13px; }
+  .avatar {
+    width: 24px; height: 24px; border-radius: 9999px; flex: none;
+    background: var(--surface-raised); border: 1px solid var(--border-subtle);
+    display: grid; place-items: center; font-size: 11px; color: var(--ink);
+  }
+
+  main { flex: 1; min-width: 0; height: 100vh; overflow: auto; padding: 24px 32px; }
+  .page { max-width: 960px; margin: 0 auto; }
+
+  h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 6px 0 6px; }
+  h2 { font-size: 20px; line-height: 28px; font-weight: 500; letter-spacing: -0.01em; margin: 0; }
+  h3 { font-size: 16px; line-height: 24px; font-weight: 500; margin: 0; }
+  .lede { color: var(--ink-dim); margin: 0; max-width: 62ch; }
+  .eyebrow {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0 0 10px;
+  }
+  .hint { font-size: 13px; line-height: 20px; color: var(--ink-dim); margin: 0; }
+  .mono { font-family: var(--mono); font-size: 13px; }
+
+  .page-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+  .page-head .grow { flex: 1; min-width: 0; }
+  .state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--success); padding-top: 10px; }
+  .state .dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--success); }
+  .state[data-state="warn"] { color: var(--warning); }
+  .state[data-state="warn"] .dot { background: var(--warning); }
+
+  .layout { display: grid; grid-template-columns: 208px 1fr; gap: 20px; align-items: start; }
+
+  /* ---------- index ---------- */
+  .index { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; }
+  .index-item {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 9px 10px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--ink-dim); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+    transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .index-item:hover { background: var(--surface-raised); color: var(--ink); }
+  .index-item[aria-current="true"] { background: var(--accent-subtle); color: var(--ink); font-weight: 500; box-shadow: inset 2px 0 0 var(--accent); }
+  .index-item .mark { width: 6px; height: 6px; border-radius: 9999px; flex: none; background: var(--ink-faint); }
+  .index-item .mark[data-state="ok"] { background: var(--success); }
+  .index-item .mark[data-state="todo"] { background: var(--warning); }
+  .index-note { font-size: 12px; line-height: 16px; color: var(--ink-dim); margin-left: 16px; }
+  .index-sep { height: 1px; background: var(--gridline); margin: 8px 4px; }
+
+  /* ---------- panel ---------- */
+  .panel { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 10px; }
+  .panel-head { padding: 20px 24px 16px; border-bottom: 1px solid var(--gridline); display: flex; gap: 12px; align-items: flex-start; }
+  .panel-head .grow { flex: 1; }
+  .panel-body { padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; }
+  .panel-foot {
+    padding: 14px 24px; border-top: 1px solid var(--border-subtle);
+    display: flex; align-items: center; gap: 12px; background: var(--surface-sunken);
+    border-radius: 0 0 10px 10px;
+  }
+  .panel-foot .spacer { flex: 1; }
+
+  /* ---------- provider cards ---------- */
+  .providers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .provider {
+    text-align: left; font: inherit; cursor: pointer; color: var(--ink);
+    background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: 8px;
+    padding: 12px; display: flex; flex-direction: column; gap: 4px;
+    transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+  }
+  .provider:hover { border-color: var(--border-hover); }
+  .provider[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-subtle); }
+  .provider-name { font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+  .provider-note { font-size: 12px; line-height: 16px; color: var(--ink-dim); }
+  .tag {
+    font-size: 11px; line-height: 1; font-weight: 500; padding: 3px 6px; border-radius: 4px;
+    border: 1px solid var(--border-hover); color: var(--ink-dim);
+  }
+  .tag-accent { color: var(--accent-soft); border-color: var(--accent); background: var(--accent-subtle); }
+  .check { width: 14px; height: 14px; color: var(--accent); }
+
+  /* ---------- fields ---------- */
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 13px; line-height: 20px; font-weight: 500; }
+  .field .label-row { display: flex; align-items: baseline; gap: 8px; }
+  .input {
+    width: 100%; font: inherit; font-size: 14px; background: var(--surface-raised); color: var(--ink);
+    border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 12px; outline: none;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[readonly] { color: var(--ink-dim); background: var(--surface-sunken); }
+  .link-row { display: flex; gap: 14px; }
+  .inline-link {
+    background: none; border: 0; padding: 0; font: inherit; font-size: 13px;
+    color: var(--accent-soft); cursor: pointer; text-decoration: underline;
+    text-underline-offset: 2px; text-decoration-color: var(--border-hover);
+  }
+  .inline-link:hover { text-decoration-color: currentColor; }
+
+  /* ---------- guide ---------- */
+  .guide { background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px 16px; }
+  .guide h3 { font-size: 14px; line-height: 22.4px; margin-bottom: 8px; }
+  .guide ol { margin: 0; padding-left: 18px; color: var(--ink-dim); font-size: 13px; line-height: 22px; }
+  .guide .guide-foot { margin-top: 12px; }
+
+  .note {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--warning-surface); border: 1px solid var(--warning);
+    border-radius: 8px; padding: 12px 14px;
+  }
+  .note svg { width: 16px; height: 16px; color: var(--warning); flex: none; margin-top: 3px; }
+  .note p { margin: 0; font-size: 13px; line-height: 20px; color: var(--warning); }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    font: inherit; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--border-subtle); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn:disabled { background: var(--surface-raised); color: var(--ink-dim); border-color: var(--border-subtle); cursor: not-allowed; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="brand"><span class="dot"></span> Datara</div>
+  <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 5h16v11H9l-5 4z"/></svg> Chat</a>
+  <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Archivos</a>
+  <a class="nav-item" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg> Historial</a>
+  <a class="nav-item active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg> Ajustes</a>
+  <div class="nav-user"><span class="avatar">D</span> Daniel</div>
+</nav>
+
+<main>
+  <div class="page">
+
+    <div class="page-head">
+      <div class="grow">
+        <h1>Ajustes</h1>
+        <p class="lede">Elige un proveedor una vez y trabaja. Puedes volver aquí cuando quieras cambiar el modelo.</p>
+      </div>
+      <span class="state"><span class="dot"></span> Conectado</span>
+      <button class="btn btn-secondary">Probar conexión</button>
+    </div>
+
+    <div class="layout">
+
+      <nav class="index" aria-label="Secciones de Ajustes">
+        <button class="index-item" aria-current="true"><span class="mark" data-state="ok"></span> Proveedor</button>
+        <p class="index-note">OpenRouter</p>
+        <button class="index-item"><span class="mark" data-state="ok"></span> Credenciales</button>
+        <p class="index-note">Clave guardada</p>
+        <button class="index-item"><span class="mark" data-state="ok"></span> Modelo</button>
+        <p class="index-note">claude-sonnet-5.5</p>
+        <button class="index-item"><span class="mark" data-state="todo"></span> Preferencias</button>
+        <p class="index-note">Sin revisar</p>
+        <div class="index-sep"></div>
+        <button class="index-item"><span class="mark"></span> Límites</button>
+        <p class="index-note">100 MB por archivo</p>
+        <button class="index-item"><span class="mark"></span> Acerca de</button>
+        <p class="index-note">Versión 0.2.4</p>
+      </nav>
+
+      <section class="panel" aria-labelledby="panel-title">
+        <div class="panel-head">
+          <div class="grow">
+            <h2 id="panel-title">Proveedor</h2>
+            <p class="hint">De aquí sale el modelo que responde tus preguntas. Cambiarlo no borra tus archivos.</p>
+          </div>
+          <span class="tag tag-accent">En uso</span>
+        </div>
+
+        <div class="panel-body">
+
+          <div class="field">
+            <div class="label-row"><span class="eyebrow" style="margin:0">Proveedor</span></div>
+            <div class="providers" role="group" aria-label="Proveedor">
+              <button class="provider" aria-pressed="true">
+                <span class="provider-name">OpenRouter
+                  <svg class="check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8.5 6.5 12 13 4.5"/></svg>
+                </span>
+                <span class="provider-note">Muchos modelos con una clave</span>
+              </button>
+              <button class="provider" aria-pressed="false">
+                <span class="provider-name">Groq</span>
+                <span class="provider-note">Rápido y barato</span>
+              </button>
+              <button class="provider" aria-pressed="false">
+                <span class="provider-name">Ollama</span>
+                <span class="provider-note">Local, sin clave</span>
+              </button>
+              <button class="provider" aria-pressed="false">
+                <span class="provider-name">LM Studio</span>
+                <span class="provider-note">Local, sin clave</span>
+              </button>
+              <button class="provider" aria-pressed="false">
+                <span class="provider-name">Otro</span>
+                <span class="provider-note">Cualquier API compatible</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="url">URL base</label>
+            <input class="input mono" id="url" value="https://openrouter.ai/api/v1" readonly>
+            <div class="link-row">
+              <button class="inline-link">Editar URL</button>
+              <button class="inline-link">Usar la predeterminada</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="key">Clave de API</label>
+              <span class="tag" style="color:var(--success);border-color:var(--border-hover);background:var(--surface-raised)">Guardada</span>
+            </div>
+            <input class="input" id="key" type="password" placeholder="sk-… (deja en blanco para mantener la actual)">
+            <p class="hint">Se guarda en tu servidor y nunca vuelve al navegador. Escribir una clave nueva reemplaza la anterior sin vuelta atrás.</p>
+          </div>
+
+          <div class="guide">
+            <h3>Cómo configurar OpenRouter</h3>
+            <ol>
+              <li>Entra a openrouter.ai y crea una cuenta.</li>
+              <li>En «Keys», genera una clave y cópiala.</li>
+              <li>Pégala arriba y guarda. Los modelos recomendados aparecen solos.</li>
+            </ol>
+            <div class="guide-foot"><button class="btn btn-secondary">Abrir OpenRouter</button></div>
+          </div>
+
+        </div>
+
+        <div class="panel-foot">
+          <span class="hint">Última prueba: hace 2 minutos</span>
+          <span class="spacer"></span>
+          <button class="btn btn-primary">Guardar</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+</body>
+</html>

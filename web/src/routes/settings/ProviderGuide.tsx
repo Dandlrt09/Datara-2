@@ -4,8 +4,12 @@
 // owns its own optional setupUrl so providers without a curated catalog
 // (Ollama, LM Studio) still render their guide. An unknown id renders nothing,
 // so callers can pass a catalog guideId without defending it.
+//
+// The chrome comes from `./theme.ts`: this block used to be a light card with a
+// grey border and a blue button inside the dark shell.
 
 import { GROQ_SETUP_URL, OPENROUTER_SETUP_URL } from "./recommended";
+import { BUTTON_SECONDARY, HINT, SECTION_TITLE, WELL } from "./theme";
 
 interface GuideContent {
   title: string;
@@ -65,7 +69,7 @@ const GUIDES: Record<string, GuideContent> = {
       "Usa cualquier servidor compatible con la API de OpenAI.",
       "Ingresa la URL base que termina en /v1 (por ejemplo, https://mi-servidor/v1).",
       "Si el servidor exige autenticación, pega su clave de API; si no, déjala vacía.",
-      "Escribe el identificador del modelo que expone tu servidor.",
+      "Escribe el nombre del modelo que ofrece tu servidor.",
     ],
     linkLabel: "",
   },
@@ -80,11 +84,11 @@ export default function ProviderGuide({ guideId }: ProviderGuideProps) {
   if (!guide) return null;
 
   return (
-    <section style={{ marginBottom: 24, padding: 16, border: "1px solid #ddd", borderRadius: 4 }}>
-      <h2 style={{ fontSize: "1.1em", marginTop: 0 }}>{guide.title}</h2>
-      <ol style={{ margin: "0 0 12px", paddingLeft: 20 }}>
+    <section style={{ ...WELL, marginTop: 16 }}>
+      <h3 style={{ ...SECTION_TITLE, fontSize: 14, margin: "0 0 8px" }}>{guide.title}</h3>
+      <ol style={{ margin: "0 0 12px", paddingLeft: 18, color: "inherit" }}>
         {guide.steps.map((step, index) => (
-          <li key={index} style={{ marginBottom: 4 }}>
+          <li key={index} style={{ ...HINT, marginBottom: 4 }}>
             {step}
           </li>
         ))}
@@ -94,10 +98,15 @@ export default function ProviderGuide({ guideId }: ProviderGuideProps) {
           href={guide.setupUrl}
           target="_blank"
           rel="noopener noreferrer"
-          style={{ display: "inline-block", padding: "8px 16px", backgroundColor: "#007acc", color: "white", borderRadius: 4, textDecoration: "none" }}
+          style={{ ...BUTTON_SECONDARY, textDecoration: "none", display: "inline-block" }}
         >
           {guide.linkLabel}
         </a>
+      )}
+      {!guide.setupUrl && (
+        <p style={{ ...HINT, margin: 0 }}>
+          Este proveedor no tiene un panel propio: la guía es todo lo que hay.
+        </p>
       )}
     </section>
   );

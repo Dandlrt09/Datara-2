@@ -1,14 +1,16 @@
 # Datara design system — Dark Cockpit
 
-Source of truth: the code. Every value below was re-harvested read-only from the code on 2026-12-09 (the first
-harvest was 2026-12-07, the second the same day, before the grouped-files work). This third pass follows `ba68758`
-(group the Files list by session) and `92aaeee` (the session filter becomes a dropdown). The token tables were
-re-matched for the third time and still agree with `tokens.ts`/`motion.ts` exactly; nothing in the palette, the type
-scale, spacing, radius, elevation or motion moved. What did change is the tool row that replaced the retired
-`Ver archivos:` radios and the `Subir a la sesión:` select, and the collapsible group headers inside the Files table;
-both are recorded in Components and Files table family, and the line numbers cited for those two families were read
-from the working tree in this pass. Line numbers for rules this pass did not touch are carried over from the second
-harvest and rot as the file grows. The
+Source of truth: the code. Every value below was re-harvested read-only from the code on 2026-12-11 (the first
+harvest was 2026-12-05... no: 2026-12-07, the second the same day, before the grouped-files work, the third on
+2026-12-09). This fourth pass follows `300c562` (the shell becomes responsive and the chat gets a drawer). The token
+tables were re-matched for the fourth time and still agree with `tokens.ts`/`motion.ts` exactly — that commit did not
+touch either file, so nothing in the palette, the type scale, spacing, radius, elevation or motion moved. What changed
+is structure: the shell gained a 64px icon rail between 768 and 1023px, a 56px top bar plus an off-canvas 280px drawer
+below 768px, and the chat gained a 48px header with its own overlay drawer below 1024px; the Chat route is also
+full-bleed now. All of it is recorded in the new `## Responsive shell` section, and the two places that claimed no
+screen rendered a top bar (the `topbar-height` row and the Responsive bullet) were corrected. Every line number cited
+in that section was read from the working tree in this pass; line numbers for earlier rules are carried over and rot
+as the file grows. The
 harvest reads `web/src/design/tokens.ts` (visual), `web/src/design/motion.ts` (temporal),
 `web/src/design/plotlyTheme.ts` (chart chrome) and `web/src/styles/global.css`
 (the CSS custom-property mirror and the shared `.d-*` classes). The lineage is
@@ -118,7 +120,7 @@ px scale still consumed by pre-repaint surfaces and is retired as each surface m
 | `content-max` | `760px` | Chat column max width, centered | `web/src/design/tokens.ts` · `layout.contentMaxWidth` |
 | `sidebar-width` | `240px` | Fixed left sidebar at ≥1024px | `web/src/design/tokens.ts` · `layout.sidebarWidth` |
 | `rail-width` | `64px` | Icon rail between 768px and 1023px | `web/src/design/tokens.ts` · `layout.railWidth` |
-| `topbar-height` | `56px` | Transparent topbar (defined in `layout`, not rendered by any screen today) | `web/src/design/tokens.ts` · `layout.topbarHeight` |
+| `topbar-height` | `56px` | The mobile top bar, rendered only below 768px (`global.css:459`, `:548-556`) | `web/src/design/tokens.ts` · `layout.topbarHeight` |
 | `breakpoint-mobile` | `768px` | Below this the sidebar becomes an off-canvas drawer | `web/src/design/tokens.ts` · `layout.breakpoint.mobile` |
 | `breakpoint-desktop` | `1024px` | From this width the sidebar shows full labels | `web/src/design/tokens.ts` · `layout.breakpoint.desktop` |
 
@@ -253,11 +255,71 @@ Rules of motion:
   choices, and the result bar (one `success` segment plus muted segments) above the `role="status"` sentence.
 - **Content canvas**: data screens (tables) use the full width; the chat column is capped at 760px.
 - **Auth screens**: share the tokens but have no shell — one centered card on `bg-base`.
-- **Responsive (desktop-first)**: ≥1024px full 240px sidebar; 768–1023px 64px icon rail with tooltips; <768px
-  off-canvas drawer. Tables scroll horizontally inside their card. Below 1440px the Files table's wrapper
-  (`.d-files-table-scroll`) switches to `overflow-x: auto` (`global.css:1557-1560`), so the 1152px table only clips
+- **Responsive (desktop-first)**: ≥1024px full 240px sidebar; 768–1023px 64px icon rail with tooltips; <768px a
+  56px top bar over an off-canvas 280px drawer. The chat adds its own breakpoint at 1024px. Full detail in
+  `## Responsive shell` below. Tables scroll horizontally inside their card: below 1440px the Files table's wrapper
+  (`.d-files-table-scroll`) switches to `overflow-x: auto` (`global.css:1887-1890`), so the 1152px table only clips
   horizontally where it genuinely overflows; at 1440 and up the wrapper is `overflow: visible` so it cannot cut the
   last row's menu.
+
+## Responsive shell
+
+Harvested from `web/src/styles/global.css:343-780` after `300c562`. The shell is desktop-first: the base rules in the
+stylesheet are the ≥1024px layout and every narrower state is a `@media` override, so a screen that never adds a rule
+keeps working at 1024 and up. There are exactly five media queries in the file: `min-width: 768px and max-width:
+1023px` (`:504`, the rail), `max-width: 767px` (`:548`, the mobile drawer), `prefers-reduced-motion: reduce` (`:615`),
+`max-width: 1023px` (`:751`, the chat drawer) and `max-width: 1439px` (`:1887`, the Files table scroll).
+
+| Breakpoint | Shell | Navigation | Chat |
+| --- | --- | --- | --- |
+| ≥1024px | 240px fixed sidebar (`--d-sidebar-width`) | Nav items with icon plus label; wordmark visible | 260px session column inside the flex layout; no header |
+| 768–1023px | 64px icon rail (`--d-rail-width`) | Labels and wordmark leave; every item keeps `aria-label` plus `title`; the wordmark collapses to the brand dot | 48px chat header plus the session column as an overlay drawer |
+| <768px | 56px top bar (`--d-topbar-height`) over an off-canvas 280px drawer | Hamburger in the top bar; drawer slides over a 40% black scrim | Same drawer as above, inside the narrower viewport |
+
+- **Brand mark** (`global.css:343-352`): `.d-brand-dot` is an 8px accent circle, `display: none` until the rail or the
+  mobile drawer shows it. `.d-brand-word` is hidden on the rail. Two marks, one wordmark: the dot is the brand at the
+  widths where a word would not fit.
+- **Nav label** (`global.css:354-356`): `.d-nav-label` is `inline` by default and `display: none` on the rail. The name
+  survives in `aria-label` and `title`, so the rail is a visual collapse, never an accessibility one.
+- **Rail** (`global.css:504-547`): `.d-shell-nav` becomes 64px wide, `padding: 16px 0`, centred; `.d-brand` drops its
+  padding and centres; `.d-nav-item` becomes a 40×40 centred square with `gap: 0`; the user block centres and drops
+  `.d-user-lines`. The 40×40 target is what keeps the rail touch-reachable (WCAG 2.2 SC 2.5.8).
+- **Mobile top bar** (`.d-topbar`, `global.css:459-494`): `display: none` in the base rules, `display: flex` below
+  768px. 56px tall, `--d-surface` fill, `border-subtle` bottom border, 12px side padding. `.d-topbar-trigger` is a
+  40×40 transparent 8px-radius button that turns `--d-surface-raised` with `--d-ink` on hover, holding one 20px icon;
+  `.d-topbar-brand` is the wordmark at 18px 500 `-0.01em`.
+- **Nav drawer** (`global.css:548-614`): `.d-shell` turns `flex-direction: column`; `.d-shell-nav` becomes
+  `position: fixed` under the top bar, 280px wide, `translateX(-100%)` and `visibility: hidden`. Opening is a
+  `data-open="true"` attribute, not a second class: it moves to `translateX(0)` with `--d-duration-base` and
+  `--d-ease-standard`, and the `visibility` half waits out the duration so the panel does not vanish mid-slide. The
+  drawer is `z-index: 60` over a `.d-nav-scrim` at 55 — a real `<button>` covering everything under the top bar, 40%
+  black, so the scrim closes the drawer and also catches the tap on its own. Under 768px the brand dot shows even
+  though the wordmark is not on the top bar.
+- **Full-bleed chat** (`.d-shell-main--full`, `global.css:454-457`): `padding: 0`. The 24px frame on `.d-shell-main`
+  (`:425`) is the data surfaces' canvas; the chat route opts out of it, which is why Archivos, Historial and Ajustes
+  keep the frame and Chat does not. Below 1024px this is what lets the chat header sit flush under the shell edges.
+- **Chat layout** (`.d-chat-layout` / `.d-chat-main`, `global.css:644-656`): a `position: relative` flex row filling the
+  height; `.d-chat-main` is `flex: 1` with `min-width: 0` so a long message can shrink instead of forcing the column
+  wide. Under 1024px the layout turns `flex-direction: column` and `.d-chat-main` gets `min-height: 0`, the flexbox rule
+  that lets a column child scroll.
+- **Chat header** (`.d-chat-head`, `global.css:658-660` and `:751-764`): `display: none` at 1024 and up, a 48px flex
+  row with a `border-subtle` bottom edge below it. It carries `.d-chats-toggle` (the `Chats` trigger, 36px pill on
+  `--d-surface-raised`, 13px, `aria-expanded` mirrored into a hover/active state from `:692-695`) and
+  `.d-chat-head-title`, the active session's name. This is the only chat chrome that exists at narrow widths, so the
+  conversation keeps its whole height.
+- **Chat drawer** (`.d-chats`, `global.css:751-780`): below 1024px the session column detaches into
+  `position: absolute` under the 48px header, `translateX(-100%)` plus `visibility: hidden`, `z-index: 30`, and it
+  borrows `--d-elevation`'s large shadow verbatim (`0 12px 32px rgba(0,0,0,0.55)`) because it genuinely floats. Opening
+  is again `data-open="true"`. `.d-chats-scrim` (`z-index: 29`, same 40% black) sits between drawer and conversation.
+  Because the drawer floats instead of pushing, opening it cannot reflow the messages — that is the whole point of the
+  behaviour change, not a detail.
+- **Drawer head** (`.d-chats-head`, `.d-chats-close`, `global.css:662-664`, `:715-750`): a space-between row with the
+  `Chats` title at 13px 500 `--d-ink` and a 24×24 close button (16px icon) that turns `--d-surface-raised` on hover.
+  The drawer needs its own close affordance because the trigger that opened it is behind the drawer.
+
+Two rules for new artboards: a narrow board is not a shrunken desktop board — it is the drawer state, with the scrim
+behind it and the trigger visible in the header. And nothing in this section animates `width`, `height`, `top` or
+`left`: the slides are `transform` plus `visibility`, which is what the Motion section demands.
 
 ## Files table family
 

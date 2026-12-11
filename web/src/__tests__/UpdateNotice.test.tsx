@@ -6,7 +6,7 @@
  * failed update check is not an error the user needs to see.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, cleanup } from "@testing-library/react";
+import { screen, cleanup, fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import UpdateNotice from "../components/UpdateNotice";
 
@@ -29,9 +29,37 @@ function renderNotice(data: unknown, isError = false) {
 beforeEach(() => {
   cleanup();
   useLatestReleaseMock.mockReset();
+  // The dismissal is remembered per version in localStorage.
+  window.localStorage.clear();
 });
 
 describe("UpdateNotice", () => {
+  it("can be dismissed, and stays dismissed for that version", () => {
+    // It shows up at start, so it must be dismissible; the decision is
+    // remembered per version so the next release is announced again.
+    const data = {
+      latest_version: "0.2.0",
+      release_url: RELEASE_URL,
+      sha256: null,
+      update_available: true,
+    };
+    const first = renderNotice(data);
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar el aviso de actualización" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    first.unmount();
+
+    // A reload keeps it dismissed…
+    cleanup();
+    renderNotice(data);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // …and a newer version brings it back.
+    cleanup();
+    renderNotice({ ...data, latest_version: "0.3.0" });
+    expect(screen.getByText("Hay una versión nueva: 0.3.0")).toBeTruthy();
+  });
+
+
   it("renders nothing when there is no update", () => {
     renderNotice({
       latest_version: "0.1.0",

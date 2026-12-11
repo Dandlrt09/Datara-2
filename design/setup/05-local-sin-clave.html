@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · 5 — Local sin clave (Ollama, LM Studio)</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface: #101216;
+    --surface-sunken: #0d0e10;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --warning: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 32px 20px;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; width: 100%; max-width: 1040px; align-items: start; }
+  .state-label {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0 0 8px;
+  }
+  .card { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 26px; }
+  .progress { display: flex; gap: 6px; margin-bottom: 18px; }
+  .seg { height: 3px; flex: 1; border-radius: 9999px; background: var(--gridline); }
+  .seg[data-on="true"] { background: var(--accent); }
+  .step-label {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0 0 6px;
+  }
+  h1 { font-size: 22px; line-height: 30px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 6px; }
+  h2 { font-size: 14px; line-height: 22.4px; font-weight: 500; margin: 0 0 8px; }
+  .lede { color: var(--ink-dim); margin: 0 0 18px; }
+  .hint { font-size: 13px; line-height: 20px; color: var(--ink-dim); margin: 0; }
+  .mono { font-family: var(--mono); font-size: 13px; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .field label { font-size: 13px; line-height: 20px; font-weight: 500; }
+  .input {
+    width: 100%; font: inherit; font-size: 14px; background: var(--surface-raised); color: var(--ink);
+    border: 1px solid var(--border-subtle); border-radius: 8px; padding: 9px 12px; outline: none;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[readonly] { color: var(--ink-dim); background: var(--surface-sunken); }
+  .link-row { display: flex; gap: 14px; align-items: baseline; }
+  .inline-link {
+    background: none; border: 0; padding: 0; font: inherit; font-size: 13px;
+    color: var(--accent-soft); cursor: pointer; text-decoration: underline;
+    text-underline-offset: 2px; text-decoration-color: var(--border-hover);
+  }
+  .inline-link:hover { text-decoration-color: currentColor; }
+  .fail {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--error-surface); border: 1px solid var(--error); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 16px;
+  }
+  .fail svg { width: 16px; height: 16px; color: var(--error); flex: none; margin-top: 2px; }
+  .fail p { margin: 0; font-size: 13px; line-height: 20px; color: var(--error-text); }
+  .fail .code { font-family: var(--mono); font-size: 12px; color: var(--ink-dim); display: block; margin-top: 4px; }
+  .guide { background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; }
+  .guide ol { margin: 0; padding-left: 18px; color: var(--ink-dim); font-size: 13px; line-height: 20px; }
+  .guide ol li { margin-bottom: 4px; }
+  .guide .guide-foot { margin-top: 12px; }
+  .note {
+    display: flex; gap: 10px; align-items: flex-start; margin-top: 14px;
+    background: var(--warning-surface); border: 1px solid var(--warning); border-radius: 8px; padding: 12px 14px;
+  }
+  .note svg { width: 16px; height: 16px; color: var(--warning); flex: none; margin-top: 3px; }
+  .note p { margin: 0; font-size: 13px; line-height: 20px; color: var(--warning); }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 22px; }
+  .actions .spacer { flex: 1; }
+  .btn {
+    font: inherit; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 9px 18px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--border-subtle); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn:disabled { background: var(--surface-raised); color: var(--ink-dim); border-color: var(--border-subtle); cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="brand"><span class="dot"></span> Datara</div>
+
+  <div class="pair">
+
+    <!-- paso 2 -->
+    <div>
+      <p class="state-label">Ollama · paso 2 de 4 — sin clave, servidor local</p>
+      <section class="card" aria-labelledby="p2">
+        <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="2" aria-label="Paso 2 de 4">
+          <span class="seg" data-on="true"></span>
+          <span class="seg" data-on="true"></span>
+          <span class="seg"></span>
+          <span class="seg"></span>
+        </div>
+        <p class="step-label">Paso 2 de 4</p>
+        <h1 id="p2">Datara se conecta a tu Ollama</h1>
+        <p class="lede">No hace falta clave de API: el modelo corre en tu máquina y nada sale de ella.</p>
+
+        <div class="field">
+          <label for="endpoint">URL base</label>
+          <input class="input mono" id="endpoint" value="http://localhost:11434/v1" readonly>
+          <p class="hint">La dirección donde responde Ollama en tu computadora. Cambia el puerto solo si lo moviste.</p>
+          <div class="link-row"><button class="inline-link">Editar URL</button></div>
+        </div>
+
+        <div class="fail" role="alert">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5.2v.6" stroke-linecap="round"/></svg>
+          <p>
+            No responde en <span class="mono">http://localhost:11434/v1</span>.
+            Inicia Ollama y vuelve a comprobar; si ya está abierto, revisa que el puerto sea 11434.
+            <span class="code">network_error · ECONNREFUSED</span>
+          </p>
+        </div>
+
+        <div class="guide">
+          <h2>Cómo configurar Ollama</h2>
+          <ol>
+            <li>Instala Ollama en tu máquina.</li>
+            <li>Inicia el servidor local (Ollama lo levanta al abrir la app o con «ollama serve»).</li>
+            <li>Descarga un modelo, por ejemplo «ollama pull llama3.2».</li>
+            <li>No hace falta clave de API: Datara se conecta al servidor local que ya tienes corriendo.</li>
+          </ol>
+          <div class="guide-foot"><button class="btn btn-secondary">Descargar Ollama</button></div>
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-ghost">Volver</button>
+          <span class="spacer"></span>
+          <button class="btn btn-secondary">Volver a comprobar</button>
+          <button class="btn btn-primary">Continuar</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- paso 3 -->
+    <div>
+      <p class="state-label">Ollama · paso 3 de 4 — sin catálogo curado</p>
+      <section class="card" aria-labelledby="p3">
+        <div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="3" aria-label="Paso 3 de 4">
+          <span class="seg" data-on="true"></span>
+          <span class="seg" data-on="true"></span>
+          <span class="seg" data-on="true"></span>
+          <span class="seg"></span>
+        </div>
+        <p class="step-label">Paso 3 de 4</p>
+        <h1 id="p3">Escribe el modelo que descargaste</h1>
+        <p class="lede">Los proveedores locales no tienen lista recomendada: el catálogo de Datara es sólo de OpenRouter y Groq.</p>
+
+        <div class="field">
+          <label for="modelo-local">Modelo</label>
+          <input class="input mono" id="modelo-local" value="llama3.2" spellcheck="false">
+          <p class="hint">El nombre es el mismo que ves en <span class="mono">ollama list</span>.</p>
+        </div>
+
+        <div class="note">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 1.8 15 14H1z" stroke-linejoin="round"/><path d="M8 6v3.5M8 11.6v.4" stroke-linecap="round"/></svg>
+          <p>Un modelo local no cobra por token, pero ocupa RAM y responde más lento que uno alojado. Si tu máquina es modesta, elige uno chico.</p>
+        </div>
+
+        <p class="hint" style="margin-top:16px">La prueba de conexión de este paso consulta tu servidor local, no internet.</p>
+
+        <div class="actions">
+          <button class="btn btn-ghost">Volver</button>
+          <span class="spacer"></span>
+          <button class="btn btn-primary">Finalizar y probar</button>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+</body>
+</html>

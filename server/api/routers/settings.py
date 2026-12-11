@@ -8,20 +8,38 @@ current one, via the store's COALESCE upsert).
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Literal
 
+import openai
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from core.errors import (
+    LLMError,
+    AuthInvalidKeyError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
 from server.api.deps import current_user, get_store
 from server.limits import get_limits
 from server.services.base_url_guard import BaseUrlRejected, validate_base_url
 from server.services.preferences import effective_preferences
-from server.services.provider_registry import fetch_models
+from server.services.provider_registry import build_provider, fetch_models
 from server.services.sqlite_store import SqliteStore
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
+
+# Fallback model for the connection probe when neither the saved settings nor
+# the OPENAI_MODEL override name one. Mirrors the chat router's _DEFAULT_MODEL
+# (server/api/routers/chat.py); importing it from there would create an import
+# cycle (chat imports this module).
+_DEFAULT_MODEL = "gpt-4o-2024-08-06"
+
+# How long the probe waits for the minimal completion before reporting a
+# timeout. Short on purpose: it is a one-token ping, not a real turn.
+_PROBE_TIMEOUT_SECONDS = 20.0
 
 # Known OpenAI chat models accepted for default_model. The chat provider
 # resolves this string per request, so an invalid value would only fail
@@ -168,6 +186,18 @@ class ModelsResponse(BaseModel):
     error: FetchModelsError | None
 
 
+class ProbeError(BaseModel):
+    """Error information returned by POST /api/settings/probe."""
+    code: Literal["no_provider", "no_model", "provider_error", "timeout", "network"]
+    message: str
+
+
+class ProbeResponse(BaseModel):
+    """Response for POST /api/settings/probe."""
+    ok: bool
+    model: str | None = None
+    error: ProbeError | None = None
+
 @router.get("", response_model=SettingsResponse)
 async def get_settings(
     store: SqliteStore = Depends(get_store),
@@ -313,3 +343,160 @@ async def fetch_available_models(
         models=result["models"],
         error=FetchModelsError(**result["error"]) if result["error"] else None,
     )
+
+
+class ProbeRequest(BaseModel):
+    """What the caller wants to test, before it is saved.
+
+    Every field is optional and falls back to the stored row, so a probe with no
+    body still answers "is my saved configuration working?". A key typed into
+    the form never has to be persisted to be tested — which is what lets the
+    screen refuse to save a credential the provider rejects.
+    """
+
+    provider_type: Literal["openrouter", "ollama", "lmstudio", "groq", "custom"] | None = None
+    base_url: str | None = None
+    api_key: str | None = None
+    default_model: str | None = None
+
+
+@router.post("/probe", response_model=ProbeResponse)
+async def probe_provider(
+    body: ProbeRequest | None = None,
+    store: SqliteStore = Depends(get_store),
+    user: dict = Depends(current_user),
+):
+    """Exercise the saved credential with a real, minimal completion.
+
+    The old connection test was ``POST /api/settings/models`` (a model
+    listing). OpenRouter's list endpoint is public, so any garbage key
+    returned 200 and the UI reported "Conectado" for an invalid key. The
+    probe instead calls the configured model with a one-token prompt.
+
+    Always returns HTTP 200 with the ``ProbeResponse`` shape, like
+    ``/models``. The API key is never returned nor logged.
+    """
+    settings = await store.get_user_settings(user["id"]) or {}
+    candidate = body or ProbeRequest()
+
+    provider_type = candidate.provider_type or settings.get("provider_type")
+    if not provider_type:
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(
+                code="no_provider",
+                message="No hay un proveedor configurado.",
+            ),
+        )
+
+    # An empty submitted key means "keep the stored one", exactly like the PUT:
+    # the field never comes back from the server, so blank is the normal case.
+    api_key = (candidate.api_key or "").strip() or settings.get("api_key_enc")
+    base_url = candidate.base_url if candidate.base_url is not None else settings.get("base_url")
+
+    # A URL supplied by the caller is untrusted input: the same SSRF guard the
+    # PUT runs has to run here, or the probe becomes a way to reach hosts the
+    # save would have refused.
+    if base_url:
+        try:
+            await validate_base_url(base_url, provider_type=provider_type)
+        except BaseUrlRejected as e:
+            return ProbeResponse(
+                ok=False,
+                error=ProbeError(code="provider_error", message=e.reason),
+            )
+
+    model = (
+        candidate.default_model
+        or settings.get("default_model")
+        or os.environ.get("OPENAI_MODEL")
+        or _DEFAULT_MODEL
+    )
+    if not model:
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(
+                code="no_model",
+                message="No hay un modelo configurado.",
+            ),
+        )
+
+    provider = build_provider(
+        provider_type=provider_type,
+        api_key=api_key,
+        model=model,
+        base_url=base_url,
+        timeout=_PROBE_TIMEOUT_SECONDS,
+    )
+
+    try:
+        await provider.complete(
+            [{"role": "user", "content": "ping"}], max_tokens=1
+        )
+    except (AuthInvalidKeyError, openai.AuthenticationError, openai.PermissionDeniedError):
+        # 401 (openai.AuthenticationError wrapped by the provider as
+        # AuthInvalidKeyError) and 403 (PermissionDeniedError).
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(
+                code="provider_error",
+                message="La clave no es válida o el proveedor la rechazó.",
+            ),
+        )
+    except (LLMTimeoutError, asyncio.TimeoutError, openai.APITimeoutError):
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(
+                code="timeout",
+                message="El proveedor tardó demasiado en responder.",
+            ),
+        )
+    except openai.APIConnectionError:
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(
+                code="network",
+                message="No se pudo conectar con el proveedor.",
+            ),
+        )
+    except LLMRateLimitError:
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(
+                code="provider_error",
+                message=(
+                    "El proveedor limitó las solicitudes. "
+                    "Inténtalo de nuevo en unos segundos."
+                ),
+            ),
+        )
+    except LLMError as e:
+        # The provider wrapper turns a 401 into a typed AuthInvalidKeyError
+        # (caught above) but re-raises any other status error — 403 included —
+        # as a plain LLMError carrying the SDK's English text. That text is what
+        # the user saw on screen; an authentication rejection gets the same
+        # sentence as a 401, whatever status carried it.
+        text = str(e)
+        if any(
+            marker in text
+            for marker in ("401", "403", "Unauthorized", "Forbidden", "invalid_api_key")
+        ):
+            text = "La clave no es válida o el proveedor la rechazó."
+        elif any(
+            marker in text
+            for marker in ("model_not_found", "does not exist", "404")
+        ):
+            # A model that the provider does not serve is a model problem, and
+            # the SDK's English sentence is not an answer a user can act on.
+            text = "El proveedor no reconoce ese modelo. Elige otro o revisa el nombre."
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(code="provider_error", message=text[:200]),
+        )
+    except Exception as e:  # noqa: BLE001 - last-resort mapping, never leaks the key
+        return ProbeResponse(
+            ok=False,
+            error=ProbeError(code="provider_error", message=str(e)[:200]),
+        )
+
+    return ProbeResponse(ok=True, model=model, error=None)

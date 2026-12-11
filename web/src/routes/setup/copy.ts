@@ -7,6 +7,45 @@ export const COPY = {
   // result of saving, which is what the user can actually observe.
   GUIDED_STEPS: ["Proveedor", "Credenciales", "Modelo", "Resultado"],
 
+  // One question per screen (design/setup/): the wizard asks, it does not just
+  // label a form. Neutral Spanish, tuteo.
+  GUIDED: {
+    STEP: (current: number, total: number) => `Paso ${current} de ${total}`,
+    TITLES: [
+      "¿Con qué proveedor quieres trabajar?",
+      "Conecta tu cuenta",
+      "Elige el modelo que va a leer tus archivos",
+      "Todo listo",
+    ],
+    LEDES: [
+      "Datara usa un modelo para leer tus archivos y responder. El proveedor es quién te da ese modelo.",
+      "La clave se guarda en tu servidor y nunca vuelve al navegador.",
+      "Puedes cambiarlo cuando quieras desde Ajustes.",
+      "El proveedor respondió con el modelo que elegiste. Ya puedes analizar tus archivos.",
+    ],
+    NO_PROVIDER: "Este proveedor no tiene un panel propio: la guía es todo lo que hay.",
+    // The result step tells the truth about what happened: a saved row that
+    // the provider rejects is not "todo listo".
+    FAILED_TITLE: "Guardado, pero falló la conexión",
+    FAILED_LEDE:
+      "Los ajustes quedaron guardados. Lo que no respondió es el proveedor con esa clave.",
+    // A credential the provider rejected is never written: the previous
+    // configuration stays exactly as it was.
+    BLOCKED_TITLE: "No se guardó nada",
+    BLOCKED_LEDE:
+      "El proveedor no respondió con esa clave, así que tu configuración anterior sigue intacta.",
+  },
+
+  // What each provider is for, in one line: the name alone says nothing to
+  // someone configuring Datara for the first time.
+  PROVIDER_NOTES: {
+    openrouter: "Muchos modelos con una sola clave.",
+    groq: "Respuestas rápidas y baratas.",
+    ollama: "Corre en tu computadora; nada sale de tu máquina.",
+    lmstudio: "Otro servidor local, con interfaz propia.",
+    custom: "Cualquier servidor que hable el formato de OpenAI.",
+  } as Record<string, string>,
+
   // Provider step (shared by every screen since the fusion).
   PROVIDER_REQUIRED: "Selecciona un proveedor",
   // A stored provider that no shipped preset carries is offered, never
@@ -22,6 +61,8 @@ export const COPY = {
     CONNECTED: "Guardado · Conectado",
     UNVERIFIED: (detail: string) => `Guardado, pero falló la conexión: ${detail}`,
     SAVE_ERROR: (detail: string) => `No se pudieron guardar los ajustes: ${detail}`,
+    /** Nothing was persisted: the credential was rejected before the save. */
+    BLOCKED: (detail: string) => `No se guardó nada: ${detail}`,
     SAVING: "Guardando...",
     CHECKING: "Comprobando...",
   },
@@ -34,7 +75,11 @@ export const COPY = {
     EXIT: "Salir",
     RETRY: "Reintentar",
     SAVE: "Guardar",
+    /** The Ajustes save bar: the action that applies the edits on screen. */
+    SAVE_CHANGES: "Guardar cambios",
     LOAD_MODELS: "Cargar modelos",
+    REVIEW_CREDENTIALS: "Revisar credenciales",
+    SAVE_ANYWAY: "Guardar de todas formas",
   },
 
   // Validation messages

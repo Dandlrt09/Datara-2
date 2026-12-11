@@ -29,7 +29,7 @@ import {
   type UserSettings,
 } from "../../queries/useSettings";
 import { COPY } from "../setup/copy";
-import { PRESETS } from "../setup/presets";
+import { PRESETS, type ApiKeyMode } from "../setup/presets";
 import {
   useFetchModels,
   type ModelInfo,
@@ -55,6 +55,8 @@ export interface ProviderForm {
 
 export type SaveStatus =
   | "idle"
+  /** The candidate credential was rejected, so nothing was persisted. */
+  | "blocked"
   | "saving"
   | "checking"
   | "saved"
@@ -78,7 +80,7 @@ export interface ProviderOption {
   id: string;
   label: string;
   defaultBaseUrl: string;
-  apiKeyRequired: boolean;
+  apiKeyMode: ApiKeyMode;
   legacy: boolean;
 }
 
@@ -155,12 +157,27 @@ export interface ProviderSetup {
    * collect the key and an empty one would send the user forward with nothing.
    * The full view deliberately does not require it: the server falls back to
    * the OPENAI_API_KEY environment variable, which the client cannot see.
+   *
+   * Which providers can block is `apiKeyMode === "required"`, not "the field is
+   * shown": a compatible server shows the field and still accepts an empty key
+   * (see `presets.ts`).
    */
   validateCredentials(values: ProviderForm, requireApiKey?: boolean): string | null;
   validateModel(values: ProviderForm): string | null;
 
   persist(scope: SaveScope): Promise<SaveResult>;
   persistAndProbe(scope: SaveScope): Promise<SaveResult>;
+  /**
+   * Ask the provider whether it answers, without saving anything. The save bar
+   * offers it next to the save so "is it connected?" never costs a write.
+   */
+  probe(): Promise<void>;
+  /**
+   * Save even though the credential did not answer. The escape hatch: a local
+   * server that is not running yet, or a provider under maintenance, must still
+   * be configurable in advance.
+   */
+  forceSave(scope: SaveScope): Promise<SaveResult>;
 
   status: SaveStatus;
   statusDetail: string | null;
@@ -183,6 +200,7 @@ export function useProviderSetup(): ProviderSetup {
     isLoading: modelsLoading,
     error: modelsError,
     fetchModels,
+    probeConnection,
   } = useFetchModels();
 
   const form = useForm<ProviderForm>({
@@ -220,7 +238,9 @@ export function useProviderSetup(): ProviderSetup {
             id: legacyProvider,
             label: COPY.LEGACY_PROVIDER_LABEL(legacyProvider),
             defaultBaseUrl: "",
-            apiKeyRequired: true,
+            // A provider written by an older server: keep the strict rule,
+            // since nothing says whether it authenticates.
+            apiKeyMode: "required" as const,
             legacy: true,
           },
         ]
@@ -315,7 +335,7 @@ export function useProviderSetup(): ProviderSetup {
     const option = providerOptions.find((p) => p.id === v.provider_type);
     if (!option) return COPY.PROVIDER_REQUIRED;
     if (option.id === "custom" && !v.base_url.trim()) return COPY.BASE_URL_REQUIRED;
-    if (!requireApiKey || !option.apiKeyRequired) return null;
+    if (!requireApiKey || option.apiKeyMode !== "required") return null;
     // A stored key counts: re-entering the flow must not force retyping a key
     // the server already holds (the PUT keeps it when api_key is omitted).
     const hasStoredKey = settings?.has_api_key === true;
@@ -379,9 +399,83 @@ export function useProviderSetup(): ProviderSetup {
     }
   };
 
+  /**
+   * Does this save carry a credential the server does not have yet?
+   *
+   * Only then is the candidate tested *before* it is written. The key is
+   * write-only and the upsert overwrites it, so saving one the provider rejects
+   * destroys a working configuration with no way back — that changed
+   * credential is the one case worth blocking. A model change never blocks, and
+   * a preset URL that nobody edited is not a new credential.
+   */
+  const carriesNewCredential = () => {
+    const v = form.getValues();
+    // Clearing the provider carries no credential to test.
+    if (!v.provider_type) return false;
+    const typedKey = v.api_key.trim() !== "";
+    const candidateUrl = v.base_url.trim();
+    const storedUrl = (settings?.base_url ?? "").trim();
+    const editedUrl = candidateUrl !== storedUrl && candidateUrl !== presetDefault;
+    const switchedProvider =
+      v.provider_type !== (settings?.provider_type ?? "") && settings?.has_api_key === true;
+    return typedKey || editedUrl || switchedProvider;
+  };
+
   const persistAndProbe = async (scope: SaveScope): Promise<SaveResult> => {
+    const v = form.getValues();
+    let verifiedBeforeSaving = false;
+
+    if (carriesNewCredential()) {
+      setStatus("checking");
+      setStatusDetail(null);
+      let probeResult;
+      try {
+        // The probe must call a model the *selected* provider knows. When the
+        // model in the form belongs to the previous provider (switching
+        // providers clears it, and the stored row still holds the old one), the
+        // provider's recommended model is the honest thing to test the key
+        // with: the credentials step tests a credential, not a model choice.
+        const catalog = modelsForProvider(v.provider_type);
+        const formModel = v.default_model.trim();
+        const formModelFits =
+          formModel !== "" &&
+          (catalog.length === 0 || catalog.some((m) => m.model === formModel));
+        const probeModel = formModelFits
+          ? formModel
+          : (catalog.find((m) => m.recommended)?.model ?? (formModel || null));
+
+        probeResult = await probeConnection({
+          provider_type: v.provider_type || null,
+          base_url: v.base_url.trim() || null,
+          api_key: v.api_key.trim() || null,
+          default_model: probeModel,
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "unknown error";
+        setStatus("blocked");
+        setStatusDetail(message);
+        return { ok: false, message };
+      }
+      if (!probeResult.ok) {
+        // Nothing is written: the previous configuration stays intact.
+        const message = probeResult.error?.message ?? "El proveedor no respondió.";
+        setStatus("blocked");
+        setStatusDetail(message);
+        return { ok: false, message };
+      }
+      verifiedBeforeSaving = true;
+    }
+
     const result = await persist(scope);
     if (!result.ok) return result;
+
+    // The exact values that were just verified are the ones now stored: no
+    // second probe, no second token.
+    if (verifiedBeforeSaving) {
+      setStatus("connected");
+      setStatusDetail(null);
+      return result;
+    }
 
     // Trust the server-returned provider_type; fall back to the submitted
     // value when the response omits it. A falsy value means the provider was
@@ -395,13 +489,13 @@ export function useProviderSetup(): ProviderSetup {
 
     setStatus("checking");
     try {
-      const res = await fetchModels();
-      if (res.error == null) {
+      const res = await probeConnection();
+      if (res.ok) {
         setStatus("connected");
         setStatusDetail(null);
       } else {
         setStatus("saved-unverified");
-        setStatusDetail(res.error.message);
+        setStatusDetail(res.error?.message ?? "");
       }
     } catch (err) {
       setStatus("saved-unverified");
@@ -409,6 +503,42 @@ export function useProviderSetup(): ProviderSetup {
     }
     return result;
   };
+
+  /** The escape hatch: write it anyway and report honestly what the probe says. */
+  const forceSave = async (scope: SaveScope): Promise<SaveResult> => {
+    const result = await persist(scope);
+    if (!result.ok) return result;
+    await probe();
+    return result;
+  };
+
+  const probe = useCallback(
+    async (candidate?: {
+      provider_type?: string | null;
+      base_url?: string | null;
+      api_key?: string | null;
+      default_model?: string | null;
+    }) => {
+    setStatus("checking");
+    setStatusDetail(null);
+    try {
+      // A real call, not a model listing: see `ProbeResponse` for why listing
+      // models proved nothing about the key.
+      const res = await probeConnection(candidate);
+      if (res.ok) {
+        setStatus("connected");
+        setStatusDetail(null);
+      } else {
+        setStatus("saved-unverified");
+        setStatusDetail(res.error?.message ?? COPY.STATUS.UNVERIFIED(""));
+      }
+    } catch (err) {
+      setStatus("saved-unverified");
+      setStatusDetail(err instanceof Error ? err.message : "unknown error");
+    }
+    },
+    [probeConnection],
+  );
 
   const resetStatus = useCallback(() => {
     setStatus("idle");
@@ -453,6 +583,8 @@ export function useProviderSetup(): ProviderSetup {
     validateModel,
     persist,
     persistAndProbe,
+    forceSave,
+    probe,
     status,
     statusDetail,
     resetStatus,

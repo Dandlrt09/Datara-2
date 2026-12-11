@@ -1,15 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
-import SettingsView from "../routes/SettingsView";
+import SetupScreen from "../routes/SetupScreen";
 import { renderWithProviders } from "./test-utils";
 import { COPY } from "../routes/setup/copy";
 import { RECOMMENDED_MODELS } from "../routes/settings/recommended";
 
-const { useSettingsMock, mutateMock, fetchModelsMock, useFetchModelsMock } = vi.hoisted(
+const { useSettingsMock, mutateMock, fetchModelsMock, probeConnectionMock, useFetchModelsMock } = vi.hoisted(
   () => ({
     useSettingsMock: vi.fn(),
     mutateMock: vi.fn(),
     fetchModelsMock: vi.fn(),
+    probeConnectionMock: vi.fn(),
     useFetchModelsMock: vi.fn(),
   })
 );
@@ -53,11 +54,13 @@ interface ProbeError {
 function setupMocks(
   settingsOverrides: Record<string, unknown> = {},
   models: LiveModel[] = [],
-  fetchError: ProbeError | null = null
+  fetchError: ProbeError | null = null,
+  probeError: ProbeError | null = null
 ) {
   useSettingsMock.mockReset();
   mutateMock.mockReset();
   fetchModelsMock.mockReset();
+  probeConnectionMock.mockReset();
   useFetchModelsMock.mockReset();
 
   useSettingsMock.mockReturnValue({
@@ -68,11 +71,19 @@ function setupMocks(
   });
   mutateMock.mockResolvedValue(undefined);
   fetchModelsMock.mockResolvedValue({ models, error: fetchError });
+  // The connection test spends a token on a real call and is its own fact: a
+  // list that did not arrive must not be simulated by breaking the probe too.
+  probeConnectionMock.mockResolvedValue(
+    probeError
+      ? { ok: false, model: null, error: probeError }
+      : { ok: true, model: "gpt-4o", error: null },
+  );
   useFetchModelsMock.mockReturnValue({
     models,
     isLoading: false,
     error: fetchError ? new Error(fetchError.message) : null,
     fetchModels: fetchModelsMock,
+    probeConnection: probeConnectionMock,
   });
 }
 
@@ -80,23 +91,15 @@ const OPENROUTER = "OpenRouter (clave de API requerida)";
 const GROQ = "Groq (clave de API requerida)";
 const OLLAMA = "Ollama";
 const LMSTUDIO = "LM Studio";
-const CUSTOM = "Custom (clave de API requerida)";
+const CUSTOM = "Custom (clave de API opcional)";
 
 /**
- * The guided flow as the user reaches it: it is one of the two modes of the
- * Ajustes screen (the arrangement the Ronda 10 usability pass chose), not a
- * standalone page.
- *
- * The mode is picked explicitly: an unconfigured app opens Guiado by itself, but
- * a configured one opens Avanzado, and every test here needs the same starting
- * point regardless of its stored-settings fixture.
+ * The guided flow as the user reaches it: its own screen at `/app/setup`, which
+ * is what a fresh install lands on. It is not a mode of Ajustes any more, so
+ * there is no switch to press before the steps appear.
  */
 function renderSetup() {
-  const utils = renderWithProviders(<SettingsView />, { route: "/app/settings" });
-  if (screen.queryAllByRole("radio").length === 0) {
-    fireEvent.click(screen.getByRole("button", { name: "Guiado" }));
-  }
-  return utils;
+  return renderWithProviders(<SetupScreen />, { route: "/app/setup" });
 }
 
 function choose(name: string | RegExp) {
@@ -132,17 +135,21 @@ beforeEach(() => {
   setupMocks();
 });
 
-describe("Ajustes — el flujo guiado (modo Guiado)", () => {
-  it("shows the four guided steps and never the old five", () => {
+describe("Configuración — el flujo guiado", () => {
+  it("asks one question per screen, with the four-step progress bar", () => {
     renderSetup();
 
+    // The wizard is the designed one (design/setup/): a counter, a progress bar
+    // and a question — not a row of step chips over a form.
     expect(COPY.GUIDED_STEPS).toHaveLength(4);
-    for (const label of COPY.GUIDED_STEPS) {
-      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
-    }
+    expect(screen.getByText(COPY.GUIDED.STEP(1, 4))).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+    expect(
+      screen.getByRole("heading", { name: COPY.GUIDED.TITLES[0] }),
+    ).toBeTruthy();
+
     // The connection test and the confirmation stopped being steps by design.
     expect(screen.queryByText("Prueba de conexión")).toBeNull();
-    expect(screen.queryByText("Listo")).toBeNull();
   });
 
   it("offers the five presets as selectable radios and requires a choice", async () => {
@@ -406,14 +413,15 @@ describe("Ajustes — el flujo guiado (modo Guiado)", () => {
     ).toBe("anthropic/claude-sonnet-5.5");
 
     mutateMock.mockClear();
+    probeConnectionMock.mockClear();
     finish();
     await waitFor(() =>
       expect(mutateMock).toHaveBeenCalledWith({
         default_model: "anthropic/claude-sonnet-5.5",
       })
     );
-    // No provider_type in the model-scope payload, and the probe ran once.
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    // No provider_type in the model-scope payload, and Finalizar probes once.
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
   });
 
   it("result step reports a good probe, a failed probe, retries and offers the chat", async () => {
@@ -431,9 +439,16 @@ describe("Ajustes — el flujo guiado (modo Guiado)", () => {
     a.unmount();
 
     // B: a probe error reports the honest copy plus a Retry that re-saves and re-probes.
-    setupMocks({ provider_type: "openrouter", has_api_key: true }, [], {
-      code: "timeout",
-      message: "sin respuesta",
+    // The key saves fine at step 2 and the provider stops answering afterwards:
+    // that is the only way to reach a failing result now that the credentials
+    // step tests the key before writing it.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    let probes = 0;
+    probeConnectionMock.mockImplementation(async () => {
+      probes += 1;
+      return probes === 1
+        ? { ok: true, model: "gpt-4o", error: null }
+        : { ok: false, model: null, error: { code: "timeout", message: "sin respuesta" } };
     });
     const b = renderSetup();
     next();
@@ -447,11 +462,67 @@ describe("Ajustes — el flujo guiado (modo Guiado)", () => {
     ).toBeTruthy();
     const retry = screen.getByRole("button", { name: COPY.BUTTONS.RETRY });
     mutateMock.mockClear();
-    fetchModelsMock.mockClear();
+    probeConnectionMock.mockClear();
     fireEvent.click(retry);
     await waitFor(() => expect(mutateMock).toHaveBeenCalledTimes(1));
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
     b.unmount();
+  });
+
+  it("does not write a rejected key at the credentials step", async () => {
+    // Re-running the wizard is the case where a bad key would destroy a working
+    // one: the credentials step tests the typed key before writing it.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    probeConnectionMock.mockResolvedValue({
+      ok: false,
+      model: null,
+      error: { code: "provider_error", message: "La clave no es válida o el proveedor la rechazó." },
+    });
+    renderSetup();
+    next();
+    await enterKey("sk-basura");
+    next();
+
+    expect(await screen.findByText(COPY.STATUS.BLOCKED("La clave no es válida o el proveedor la rechazó."))).toBeTruthy();
+    expect(mutateMock).not.toHaveBeenCalled();
+    // Still on the credentials step: the placeholder input is there.
+    expect(screen.getByPlaceholderText("sk-...")).toBeTruthy();
+  });
+
+  it("a failed probe stops claiming success and lets the key be fixed", async () => {
+    // The key passes at step 2 and the provider rejects it at the final probe.
+    setupMocks({ provider_type: "openrouter", has_api_key: true });
+    let probes = 0;
+    probeConnectionMock.mockImplementation(async () => {
+      probes += 1;
+      return probes === 1
+        ? { ok: true, model: "gpt-4o", error: null }
+        : {
+            ok: false,
+            model: null,
+            error: {
+              code: "provider_error",
+              message: "La clave no es válida o el proveedor la rechazó.",
+            },
+          };
+    });
+    renderSetup();
+    next();
+    await screen.findByPlaceholderText("sk-...");
+    next();
+    fireEvent.click(await screen.findByRole("button", { name: /Claude Sonnet 5\.5/ }));
+    finish();
+
+    // The heading must not say "Todo listo" for a saved row the provider rejected.
+    expect(await screen.findByText(COPY.GUIDED.FAILED_TITLE)).toBeTruthy();
+    expect(screen.queryByText(COPY.GUIDED.TITLES[3])).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ir al chat" })).toBeNull();
+
+    // And there is a way back to the credential, not just a retry.
+    fireEvent.click(screen.getByRole("button", { name: COPY.BUTTONS.REVIEW_CREDENTIALS }));
+
+    expect(await screen.findByPlaceholderText("sk-...")).toBeTruthy();
+    expect(screen.getByText(COPY.GUIDED.TITLES[1])).toBeTruthy();
   });
 
   it("Anterior goes back one step and clears the step error", async () => {
@@ -489,11 +560,11 @@ describe("Ajustes — el flujo guiado (modo Guiado)", () => {
       target: { value: "gpt-4o" },
     });
     mutateMock.mockClear();
-    fetchModelsMock.mockClear();
+    probeConnectionMock.mockClear();
     fireEvent.click(finishButton);
 
     await waitFor(() => expect(mutateMock).toHaveBeenCalledTimes(1));
-    expect(fetchModelsMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
   });
 
   it("shows the list warning and the empty-field error together (no dedupe)", async () => {
