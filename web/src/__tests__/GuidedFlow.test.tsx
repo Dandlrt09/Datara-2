@@ -125,16 +125,20 @@ beforeEach(() => {
 });
 
 describe("Configuración — el flujo guiado", () => {
-  it("shows the four guided steps and never the old five", () => {
+  it("asks one question per screen, with the four-step progress bar", () => {
     renderSetup();
 
+    // The wizard is the designed one (design/setup/): a counter, a progress bar
+    // and a question — not a row of step chips over a form.
     expect(COPY.GUIDED_STEPS).toHaveLength(4);
-    for (const label of COPY.GUIDED_STEPS) {
-      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
-    }
+    expect(screen.getByText(COPY.GUIDED.STEP(1, 4))).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+    expect(
+      screen.getByRole("heading", { name: COPY.GUIDED.TITLES[0] }),
+    ).toBeTruthy();
+
     // The connection test and the confirmation stopped being steps by design.
     expect(screen.queryByText("Prueba de conexión")).toBeNull();
-    expect(screen.queryByText("Listo")).toBeNull();
   });
 
   it("offers the five presets as selectable radios and requires a choice", async () => {

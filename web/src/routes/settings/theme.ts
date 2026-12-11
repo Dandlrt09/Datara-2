@@ -270,3 +270,56 @@ export const FOCUSABLE_NOTE = {
   outline: `2px solid ${palette.accentFocusRing}`,
   outlineOffset: 2,
 } as const;
+
+/** A wizard step chip in the progress bar. */
+export function segmentStyle(on: boolean): CSSProperties {
+  return {
+    height: 3,
+    flex: 1,
+    borderRadius: radius.pill,
+    background: on ? palette.accent : palette.gridline,
+  };
+}
+
+export const STEP_COUNTER: CSSProperties = {
+  ...text.eyebrow,
+  color: palette.inkDim,
+  margin: "20px 0 8px",
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+};
+
+export const QUESTION: CSSProperties = {
+  ...text.h1,
+  margin: "0 0 8px",
+};
+
+/** A provider or model option drawn as a card with a native radio inside. */
+export function choiceCardStyle(selected: boolean): CSSProperties {
+  return {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: space.md,
+    padding: `${space.md}px ${space.md + 2}px`,
+    marginBottom: 8,
+    borderRadius: radius.md,
+    border: selected ? `1px solid ${palette.accent}` : `1px solid ${palette.borderSubtle}`,
+    background: selected ? palette.accentSubtle : palette.surfaceRaised,
+    color: palette.ink,
+    cursor: "pointer",
+  };
+}
+
+export const CHOICE_NAME: CSSProperties = {
+  ...text.body,
+  display: "flex",
+  alignItems: "center",
+  gap: space.sm,
+  fontWeight: 500,
+};
+
+export const CHOICE_NOTE: CSSProperties = {
+  ...text.bodySm,
+  display: "block",
+  color: palette.inkDim,
+};

@@ -24,6 +24,8 @@ import type { ProviderSetup } from "./useProviderSetup";
 import {
   BADGE_ACCENT,
   CARD,
+  CHOICE_NAME,
+  CHOICE_NOTE,
   FIELD,
   FIELD_LABEL,
   HINT,
@@ -42,8 +44,12 @@ import {
   STEP_NUMBER_DONE,
   STEP_SUMMARY,
   STEP_TITLE,
+  choiceCardStyle,
   modelCardStyle,
 } from "./theme";
+import { palette } from "../../design/tokens";
+
+const ACCENT = palette.accent;
 
 interface PartProps {
   setup: ProviderSetup;
@@ -112,35 +118,56 @@ export function ProviderSelect({ setup, id = "provider-type" }: PartProps & { id
 }
 
 /**
- * Radio form of the same choice: the guided flow makes the first decision
- * visible instead of hiding it behind a dropdown, and names which providers
- * ask for a key before the user is asked for one.
+ * The provider choice as the wizard asks it: one card per provider with the
+ * reason to pick it. A five-item dropdown says nothing to someone who has never
+ * configured an API, and the name alone ("Groq") is not an argument.
+ *
+ * The native radio stays real (focus, keyboard, `aria-checked`); the note and
+ * the tags are `aria-hidden` so the accessible name of each option is still
+ * exactly its label plus the key requirement — the strings the tests pin.
  */
 export function ProviderChoices({ setup }: PartProps) {
   const { form, providerOptions, preset, chooseProvider } = setup;
   return (
-    <div style={FIELD}>
-      {providerOptions.map((option) => (
-        <div key={option.id} style={{ marginBottom: 8 }}>
-          <label>
+    <div style={FIELD} role="radiogroup" aria-label="Proveedor">
+      {providerOptions.map((option) => {
+        const selected = preset?.id === option.id;
+        const suffix =
+          option.apiKeyMode === "required"
+            ? " (clave de API requerida)"
+            : option.apiKeyMode === "optional"
+              ? " (clave de API opcional)"
+              : "";
+        const note = COPY.PROVIDER_NOTES[option.id];
+        return (
+          <label key={option.id} style={choiceCardStyle(selected)}>
             <input
               type="radio"
               value={option.id}
               {...form.register("provider_type", {
                 onChange: (event) => chooseProvider(event.target.value),
               })}
-            />{" "}
-            {option.label}
-            {option.apiKeyMode === "required" && " (clave de API requerida)"}
-            {option.apiKeyMode === "optional" && " (clave de API opcional)"}
+              style={{ marginTop: 3, accentColor: ACCENT }}
+            />
+            <span style={{ minWidth: 0 }}>
+              <span style={CHOICE_NAME}>
+                {option.label}
+                {suffix}
+              </span>
+              {note && (
+                <span style={CHOICE_NOTE} aria-hidden="true">
+                  {note}
+                </span>
+              )}
+              {preset?.id === option.id && option.defaultBaseUrl && (
+                <span style={CHOICE_NOTE} aria-hidden="true">
+                  URL predeterminada: {option.defaultBaseUrl}
+                </span>
+              )}
+            </span>
           </label>
-          {preset?.id === option.id && option.defaultBaseUrl && (
-            <div style={{ ...HINT, marginLeft: 24 }}>
-              URL predeterminada: {option.defaultBaseUrl}
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
       {preset?.legacy && <p style={HINT}>{COPY.LEGACY_PROVIDER_HINT}</p>}
     </div>
   );

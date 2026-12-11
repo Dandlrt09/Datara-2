@@ -18,7 +18,6 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { palette } from "../../design/tokens";
 import { COPY } from "../setup/copy";
 import ProviderGuide from "./ProviderGuide";
 import {
@@ -33,10 +32,13 @@ import {
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  CARD,
+  HINT,
   PAGE_LEDE,
-  PAGE_TITLE,
+  QUESTION,
   STATUS_ERROR,
-  STEP_TITLE,
+  STEP_COUNTER,
+  segmentStyle,
 } from "./theme";
 import type { ProviderSetup } from "./useProviderSetup";
 
@@ -124,50 +126,28 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
   const busy = setup.status === "saving" || setup.status === "checking";
   const probeFailed = setup.status === "saved-unverified" || setup.status === "save-error";
   const page = layout === "page";
+  const total = COPY.GUIDED_STEPS.length;
 
-  return (
-    <div style={page ? { width: "100%", maxWidth: 640, margin: "0 auto" } : undefined}>
-      {page && (
-        <>
-          <h1 style={PAGE_TITLE}>Configuración del proveedor</h1>
-          <p style={PAGE_LEDE}>
-            Cuatro pasos y una sola vez: elegís el proveedor, guardás la clave y elegís el
-            modelo con el que Datara va a leer tus archivos. Después puedes cambiarlo en
-            Ajustes.
-          </p>
-        </>
-      )}
-
+  const flow = (
+    <>
+      {/* Four segments, no step names: the counter says where you are and the
+          question says what you are deciding. */}
       <div
-        style={{ display: "flex", gap: 6, marginBottom: 24 }}
-        role="list"
-        aria-label="Pasos de la configuración"
+        style={{ display: "flex", gap: 6 }}
+        role="progressbar"
+        aria-valuemin={1}
+        aria-valuemax={total}
+        aria-valuenow={step + 1}
+        aria-label={COPY.GUIDED.STEP(step + 1, total)}
       >
-        {COPY.GUIDED_STEPS.map((label, index) => {
-          const current = index === step;
-          return (
-            <div
-              key={label}
-              role="listitem"
-              aria-current={current ? "step" : undefined}
-              style={{
-                flex: 1,
-                textAlign: "center",
-                padding: 8,
-                borderRadius: 8,
-                fontSize: 13,
-                fontWeight: current ? 500 : 400,
-                ...(current
-                  ? { background: BUTTON_PRIMARY.background, color: BUTTON_PRIMARY.color }
-                  : { background: BUTTON_SECONDARY.background, color: palette.inkDim }),
-                border: BUTTON_SECONDARY.border,
-              }}
-            >
-              {label}
-            </div>
-          );
-        })}
+        {COPY.GUIDED_STEPS.map((label, index) => (
+          <span key={label} style={segmentStyle(index <= step)} />
+        ))}
       </div>
+
+      <p style={STEP_COUNTER}>{COPY.GUIDED.STEP(step + 1, total)}</p>
+      <h1 style={QUESTION}>{COPY.GUIDED.TITLES[step]}</h1>
+      <p style={PAGE_LEDE}>{COPY.GUIDED.LEDES[step]}</p>
 
       <form
         onSubmit={(event) => {
@@ -176,16 +156,10 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
         }}
         noValidate
       >
-        {step === STEP_PROVIDER && (
-          <div>
-            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_PROVIDER]}</h2>
-            <ProviderChoices setup={setup} />
-          </div>
-        )}
+        {step === STEP_PROVIDER && <ProviderChoices setup={setup} />}
 
         {step === STEP_CREDENTIALS && (
           <div>
-            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_CREDENTIALS]}</h2>
             {setup.values.provider_type && (
               <ProviderGuide guideId={setup.values.provider_type} />
             )}
@@ -197,7 +171,6 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
 
         {step === STEP_MODEL && (
           <div>
-            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_MODEL]}</h2>
             <RecommendedModels setup={setup} />
             <ModelField setup={setup} />
           </div>
@@ -205,13 +178,16 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
 
         {step === STEP_RESULT && (
           <div>
-            <h2 style={STEP_TITLE}>{COPY.GUIDED_STEPS[STEP_RESULT]}</h2>
+            <p style={HINT}>
+              {setup.preset?.label}
+              {setup.values.default_model ? ` · ${setup.values.default_model}` : ""}
+            </p>
             {probeFailed && (
               <button
                 type="button"
                 onClick={() => void retryProbe()}
                 disabled={busy}
-                style={{ ...BUTTON_SECONDARY, marginRight: 8 }}
+                style={BUTTON_SECONDARY}
               >
                 {COPY.BUTTONS.RETRY}
               </button>
@@ -226,20 +202,18 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
         )}
         <SaveStatusLine setup={setup} />
 
-        <div style={{ marginTop: 24, display: "flex", justifyContent: "space-between" }}>
+        <div style={{ marginTop: 24, display: "flex", justifyContent: "space-between", gap: 12 }}>
           <div>
             {step > STEP_PROVIDER && step < STEP_RESULT && (
-              <button
-                type="button"
-                onClick={goBack}
-                style={{ ...BUTTON_SECONDARY, marginRight: 8 }}
-              >
+              <button type="button" onClick={goBack} style={{ ...BUTTON_SECONDARY, marginRight: 8 }}>
                 {COPY.BUTTONS.PREVIOUS}
               </button>
             )}
-            <button type="button" onClick={exit} style={BUTTON_SECONDARY}>
-              {page ? COPY.BUTTONS.EXIT : "Volver a la vista completa"}
-            </button>
+            {step < STEP_RESULT && (
+              <button type="button" onClick={exit} style={BUTTON_SECONDARY}>
+                {page ? COPY.BUTTONS.EXIT : "Volver a la vista completa"}
+              </button>
+            )}
           </div>
 
           <div>
@@ -265,6 +239,14 @@ export default function GuidedFlow({ setup, layout = "page", onExit }: GuidedFlo
           </div>
         </div>
       </form>
-    </div>
+    </>
   );
+
+  // The page is the designed one: one card, centred, one question per screen.
+  if (page) {
+    return (
+      <div style={{ ...CARD, width: "100%", maxWidth: 640, margin: "0 auto" }}>{flow}</div>
+    );
+  }
+  return flow;
 }
