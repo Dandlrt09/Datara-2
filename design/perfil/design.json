@@ -1,0 +1,27 @@
+{
+  "title": "Perfil — identidad de la cuenta",
+  "brief": "Darle identidad visual propia a la sección de perfil de Datara, no sólo color. El maintainer: «Sería como lo hemos venido trabajando con los demas, que no sea solo color sino darle esa identidad visual, la idea es que me muestres varias opciones en el canva y se van evaluando.» Diez superficies reales: nombre y correo, contraseña, candado del perfil local, preferencias de formato, sesiones activas, aviso de sesión nueva, actividad, consumo, exportar datos y borrar cuenta. Todas se dibujan con los tokens de design/system.md (Dark Cockpit); las direcciones difieren en estructura, no en paleta.",
+  "artboards": [
+    {
+      "file": "01-carnet-y-registro.html",
+      "title": "A · Carnet y registro",
+      "tradeoff": "La persona primero: carnet con monograma, firma y datos de membresía, después tres grupos de tarjetas. Cálido y legible; todavía muestra toda la superficie de una vez en una pantalla larga.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "02-consola-de-cuenta.html",
+      "title": "B · Consola de la cuenta",
+      "tradeoff": "Franja de instrumentos con el estado (candado, sesiones, consumo, borrado) e índice lateral con una sección a la vez. Cada tema respira y el estado se lee de un golpe; cuesta un click por sección y pierde la vista de conjunto.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-carnet-con-pliegues.html",
+      "title": "C · Carnet con pliegues",
+      "tradeoff": "Carnet compacto y el resto como filas plegables con resumen en una línea. Todo el perfil en una sola pasada y el peligro separado abajo; el contenido abierto queda apretado y no sirve para listas largas.",
+      "width": 1440,
+      "height": 1000
+    }
+  ]
+}
