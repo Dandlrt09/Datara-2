@@ -9,12 +9,14 @@ import { QuestionStep } from './QuestionStep';
 import { FinishStep } from './FinishStep';
 
 /**
- * The old first-run wizard (hidden since F4/S5, T5).
+ * The analysis onboarding (S4).
  *
- * Kept whole on purpose: the maintainer evaluates the guided first-boot tour
- * (`components/GuidedTour.tsx`) before deciding whether the wizard comes back or
- * goes for good. Nothing opens it automatically any more; `useWizardStore`'s
- * `openWizard(true)` still does, which is the one line that brings it back.
+ * The shell auto-opens it once a provider and a model are configured, the start
+ * is empty and the first-entry guided tour is gone: the tour owns the first
+ * entry, so the two overlays never fight. `useWizardStore`'s
+ * `openWizard(true)` also opens it by hand and bypasses the dismissed latch.
+ * The steps are the analysis path itself: create a chat, upload a file and
+ * start chatting.
  */
 export function WizardOverlay() {
   const navigate = useNavigate();

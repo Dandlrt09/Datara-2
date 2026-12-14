@@ -896,19 +896,8 @@ export default function ChatView() {
                 title="Elige un chat o crea uno nuevo"
                 message="Cada chat guarda sus archivos y su historial."
               >
-              {/* This slot used to hold the old first-run wizard's button.
-                  The wizard is HIDDEN, not deleted (F4/S5, T5): the guided tour
-                  took the slot, because reopening it is how the maintainer
-                  evaluates it (D5). To bring the wizard button back, replace
-                  this control with the old one and re-import the store:
-
-                    const wizardStore = useWizardStore();
-                    ...
-                    <button onClick={() => wizardStore.openWizard(true)}>
-                      Start first-run wizard
-                    </button>
-
-                  Nothing else in ChatView knows about the wizard. */}
+              {/* This slot holds the guided tour's button; the onboarding
+                  wizard opens from the shell now (S4), not from here. */}
               <button
                 type="button"
                 onClick={() => tourStore.openTour()}

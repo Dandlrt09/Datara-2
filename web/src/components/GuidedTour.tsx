@@ -8,8 +8,9 @@
  * hands in, so the real section shows behind the card, while the tooltip --
  * positioned from that anchor's `getBoundingClientRect()` -- points at the
  * sidebar entry that leads there. A step whose anchor is not on screen degrades
- * to a centred card instead of pointing at nothing. The closing step sends the
- * analyst back to Ajustes to configure the API key and closes the tour there.
+ * to a centred card instead of pointing at nothing. The closing step hands the
+ * analyst to the provider wizard (`/app/setup`) to configure the API key and
+ * closes the tour there.
  *
  * Navigation is a prop, never an import: the component stays renderable without
  * a Router (the specs render it bare) and every DOM/imperative navigation still
@@ -98,9 +99,9 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     anchor: "nav-settings",
-    route: "/app/settings",
-    title: "Empieza por Ajustes",
-    body: "Para empezar, entra en Ajustes y configura tu API key. Te dejo ahí mismo para que continúes.",
+    route: "/app/setup",
+    title: "Configura tu proveedor",
+    body: "Para empezar, elige tu proveedor, pega tu API key y prueba la conexión. Te dejo en el asistente de configuración para que continúes.",
   },
 ];
 
@@ -194,9 +195,9 @@ export function GuidedTour({
     onGoTo(step.route);
   }, [onGoTo, step.route]);
 
-  // The closing step leaves the analyst where its copy points: Ajustes, to
-  // configure the API key. This is the one close that navigates; skip and
-  // Escape just close.
+  // The closing step leaves the analyst where its copy points: the provider
+  // wizard, to configure the API key. This is the one close that navigates;
+  // skip and Escape just close.
   const finish = useCallback(() => {
     onGoTo(step.route);
     close();

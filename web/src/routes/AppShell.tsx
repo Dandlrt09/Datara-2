@@ -365,6 +365,15 @@ function AppShellContent({ user }: { user: User }) {
   // Query hooks for trigger conditions - use same query keys as views (shared cache)
   const sessionsQuery = useSessions();
   const filesQuery = useFilesGlobal();
+  // Same cached `["settings"]` query `AppLanding` reads: the shell needs the
+  // configured flag to decide whether closing the first-entry tour hands the
+  // analyst to the provider wizard. It is a cache read, not a new request, and
+  // nothing here blocks rendering on it.
+  const settingsQuery = useSettings();
+  // Provider + model stored (S4): the onboarding only comes back once the app
+  // can actually answer, and the same helper the landing and the tour's exit
+  // read keeps the rule in one place.
+  const providerConfigured = isProviderConfigured(settingsQuery?.data);
   const isStreaming = useChatStore((state) => state.isStreaming);
 
   // Wizard state
@@ -387,20 +396,9 @@ function AppShellContent({ user }: { user: User }) {
     && !isStreaming && !wizard.dismissed
     && !sessionCreating;
 
-  // Auto-open effect REMOVED (F4/S5, T5): the wizard no longer opens by itself.
-  // Its entry point on /app now belongs to the guided tour below, and the chat
-  // empty state offers "Ver el recorrido guiado" where the wizard's button used
-  // to be. The component, its store and its manual open path are untouched, so
-  // bringing this back is literally the one effect that used to live here:
-  //
-  //     useEffect(() => {
-  //       if (triggerHolds && !wizard.open) wizard.openWizard();
-  //     }, [triggerHolds, wizard.open, wizard]);
-  //
-  // `triggerHolds` is still derived above because the un-engaged auto-close
-  // effect below reads it, and the store still exposes openWizard(true) for a
-  // manual open. Do NOT delete WizardOverlay: the maintainer evaluates the tour
-  // first and decides afterwards whether the wizard returns or goes for good.
+  // The auto-open effect lives at the end of the guided-tour section below: the
+  // S4 rule also needs `tourVisible`, which is derived there, so the ordering
+  // between the tour and the wizard is stated in one place.
 
   // Un-engaged auto-close effect: when wizard is open but not engaged/manual, and trigger flips false
   useEffect(() => {
@@ -425,6 +423,36 @@ function AppShellContent({ user }: { user: User }) {
   // sidebar entries, which exist on every route.
   const tourVisible =
     tour.open || (!tour.firstEntryClosed && user.tutorial_seen === false);
+
+  // Auto-open effect (S4): the analysis onboarding comes back on its own, but
+  // only after a provider and a model are configured and only once the
+  // first-entry tour is gone. The ordering is the point: the tour owns the
+  // first entry, so while it is on screen (`tourVisible`) the wizard must stay
+  // down -- the two overlays never fight. `triggerHolds` supplies the
+  // empty-start preconditions (0 sessions, 0 files, both queries resolved,
+  // nothing streaming, no session creation in flight, not dismissed);
+  // `providerConfigured` makes this a configuration hand-off rather than a
+  // replacement for `/app/setup`; `!wizard.open` keeps it idempotent. Manual
+  // opens do not come through here: `openWizard(true)` bypasses the dismissed
+  // latch on its own.
+  useEffect(() => {
+    if (triggerHolds && providerConfigured && !tourVisible && !wizard.open) {
+      wizard.openWizard();
+    }
+  }, [triggerHolds, providerConfigured, tourVisible, wizard.open, wizard]);
+
+  // The shell owns the tour's exit destination (S1/L11). Closing the
+  // FIRST-entry offer on an app with no provider hands the analyst to the
+  // provider wizard, so the tutorial flows into configuration. A manual reopen
+  // (the offer was already closed once) only closes and never moves the
+  // analyst. `firstEntryClosed` is read before `closeTour()` flips it.
+  const closeTourFromShell = useCallback(() => {
+    const wasFirstEntry = !useGuidedTourStore.getState().firstEntryClosed;
+    tour.closeTour();
+    if (wasFirstEntry && !isProviderConfigured(settingsQuery?.data)) {
+      navigate("/app/setup", { replace: true });
+    }
+  }, [tour, settingsQuery?.data, navigate]);
 
   // SSE event handling
   const onEvent = useCallback(
@@ -541,6 +569,12 @@ function AppShellContent({ user }: { user: User }) {
   const isChatRoute =
     location.pathname === "/app/chat" ||
     location.pathname.startsWith("/app/chat/");
+  // Bare layout (L10/S3): the provider wizard drops the shell's chrome, but
+  // only once the tour is closed -- the tour anchors its steps on sidebar
+  // entries, so hiding the sidebar while it is open would point at nothing.
+  const isSetupRoute = location.pathname === "/app/setup";
+  const bareLayout = isSetupRoute && !tourVisible;
+
   const isMobileNav = useMediaQuery("(max-width: 767px)");
   const [openDrawer, setOpenDrawer] = useState<ShellDrawer>(null);
   const navDrawerOpen = openDrawer === "nav";
@@ -598,7 +632,7 @@ function AppShellContent({ user }: { user: User }) {
             drawer and this 56px bar owns the hamburger and the wordmark. It is
             mounted only when the viewport is actually mobile, so the desktop
             DOM keeps exactly one "Datara" (the sidebar wordmark). */}
-        {isMobileNav && (
+        {isMobileNav && !bareLayout && (
           <header className="d-topbar">
             <button
               ref={navTriggerRef}
@@ -637,6 +671,7 @@ function AppShellContent({ user }: { user: User }) {
             Responsive (S4/S5): 768-1023px is the 64px icon rail (labels out,
             `aria-label` + `title` in), and below 768px this same element is
             the off-canvas drawer the top bar opens. */}
+        {!bareLayout && (
         <nav
           id="d-nav"
           ref={navRef}
@@ -708,10 +743,11 @@ function AppShellContent({ user }: { user: User }) {
             </Link>
           </div>
         </nav>
+        )}
 
         {/* Scrim for the mobile nav drawer: a real button so a click closes
             the drawer; `tabIndex={-1}` keeps it out of the tab order. */}
-        {isMobileNav && (
+        {isMobileNav && !bareLayout && (
           <button
             type="button"
             className="d-nav-scrim"
@@ -796,15 +832,15 @@ function AppShellContent({ user }: { user: User }) {
           </main>
         </ShellDrawerContext.Provider>
 
-        {/* Wizard overlay - mounted inside root flex div after main.
-            Hidden, not deleted (F4/S5): the guided tour below owns the first
-            entry to /app now. `wizard.openWizard(true)` still opens this one on
-            demand, which is the one line that brings it back. */}
+        {/* Wizard overlay - mounted inside root flex div after main. Opens on
+            its own under the S4 rule above (configured provider, empty start,
+            no tour on screen); `wizard.openWizard(true)` still opens it on
+            demand and bypasses the dismissed latch. */}
         {wizardOpen && <WizardOverlay />}
 
         {/* Guided first-boot tour - spotlight layer over the real UI. */}
         {tourVisible && (
-          <GuidedTour onClose={tour.closeTour} onGoTo={navigate} />
+          <GuidedTour onClose={closeTourFromShell} onGoTo={navigate} />
         )}
       </div>
     </>

@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { landingDestination } from "../lib/landing";
 
 describe("landingDestination (open_behavior)", () => {
-  it("sends an unconfigured app to settings", () => {
+  it("sends an unconfigured app to the provider wizard", () => {
+    // L11: Ajustes used to be the first door, with a notice and a button to the
+    // wizard behind it. A first run now lands on the wizard itself.
     expect(
       landingDestination({
         configured: false,
@@ -10,7 +12,7 @@ describe("landingDestination (open_behavior)", () => {
         sessionsLoading: false,
         newestSessionId: "s1",
       }),
-    ).toBe("/app/settings");
+    ).toBe("/app/setup");
   });
 
   it("waits for the sessions query before honoring last_session", () => {
