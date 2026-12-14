@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import AppShell from "../routes/AppShell";
 import { useWizardStore } from "../stores/useWizardStore";
 import { useChatStore } from "../stores/useChatStore";
+import { useGuidedTourStore } from "../components/GuidedTour";
 import { clearWizardFlags } from "../lib/wizardStorage";
 
 // Mocks
@@ -13,23 +14,58 @@ vi.mock("../routes/FilesView", () => ({ default: () => <div>Files</div> }));
 vi.mock("../routes/SettingsView", () => ({ default: () => <div>Settings</div> }));
 vi.mock("../routes/ArchiveList", () => ({ default: () => <div>Archives</div> }));
 
-// `tutorial_seen: true` keeps the guided tour (F4/T4) out of this file: both
-// overlays share the first entry to /app, and this one pins the wizard.
+// `tutorial_seen` is mutable per spec because it is what turns the guided tour
+// (F4/T4) on or off. `true` keeps the tour out so the specs below pin the
+// wizard itself; `false` is the first-entry case, where the tour owns the
+// screen and must keep the wizard down (S4).
+const { useMeMock } = vi.hoisted(() => ({ useMeMock: vi.fn() }));
 vi.mock("../queries/useAuth", () => ({
-  useMe: () => ({ data: { id: 1, email: "test@test.com", tutorial_seen: true }, isLoading: false, error: null }),
+  useMe: () => useMeMock(),
   useLogout: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  // Present so the module mock keeps AppShell importable; never called here.
+  // Present so the module mock keeps GuidedTour importable; never asserted here.
   useMarkTutorialSeen: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-const { useSessionsMock, useFilesGlobalMock } = vi.hoisted(() => ({
+const { useSessionsMock, useFilesGlobalMock, useSettingsMock } = vi.hoisted(() => ({
   useSessionsMock: vi.fn(),
   useFilesGlobalMock: vi.fn(),
+  useSettingsMock: vi.fn(),
 }));
 
 vi.mock("../queries/useSessions", () => ({ useSessions: () => useSessionsMock() }));
 vi.mock("../queries/useFiles", () => ({ useFilesGlobal: () => useFilesGlobalMock() }));
+// The shell reads the same cached `["settings"]` query to decide whether a
+// provider and a model are configured (S4). An unmocked query would always be
+// unconfigured, which would make the "no provider" spec pass for the wrong
+// reason and every suppression spec trivially true.
+vi.mock("../queries/useSettings", () => ({
+  useSettings: () => useSettingsMock(),
+  useUpdateSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
 vi.mock("../lib/useSessionEvents", () => ({ useSessionEvents: () => {} }));
+
+// Provider + model stored: the auto-open precondition the fresh-user specs
+// start from.
+const CONFIGURED_SETTINGS = {
+  data: {
+    user_id: 1,
+    has_api_key: true,
+    provider_type: "openrouter" as const,
+    default_model: "openai/gpt-4o-mini",
+  },
+  isLoading: false,
+  error: null,
+};
+
+const EMPTY_FILES = {
+  data: [],
+  isLoading: false,
+  isSuccess: true,
+  isError: false,
+  hasMore: false,
+  loadMore: vi.fn(),
+  isLoadingMore: false,
+};
 
 // Helper — accepts an optional pre-built QueryClient so a test can register
 // mutations (e.g. an in-flight ["createSession"]) BEFORE AppShell mounts, which
@@ -76,22 +112,23 @@ function startPendingCreateSession(queryClient: QueryClient) {
   return { settle };
 }
 
-describe("AppShell first-run wizard (hidden since F4/T5)", () => {
+describe("AppShell first-run wizard auto-open (S4)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearWizardFlags();
     useWizardStore.setState({ open: false, engaged: false, manual: false, dismissed: false });
     useChatStore.setState({ isStreaming: false });
-    useSessionsMock.mockReturnValue({ data: [], isLoading: false, isSuccess: true, isError: false });
-    useFilesGlobalMock.mockReturnValue({
-      data: [],
+    // The tour store is a singleton too: a spec that closed the first-entry
+    // offer must not silence the next one (and vice versa).
+    useGuidedTourStore.setState({ open: false, firstEntryClosed: false });
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", tutorial_seen: true },
       isLoading: false,
-      isSuccess: true,
-      isError: false,
-      hasMore: false,
-      loadMore: vi.fn(),
-      isLoadingMore: false,
+      error: null,
     });
+    useSettingsMock.mockReturnValue(CONFIGURED_SETTINGS);
+    useSessionsMock.mockReturnValue({ data: [], isLoading: false, isSuccess: true, isError: false });
+    useFilesGlobalMock.mockReturnValue(EMPTY_FILES);
   });
 
   afterEach(() => cleanup());
@@ -102,8 +139,34 @@ describe("AppShell first-run wizard (hidden since F4/T5)", () => {
     await waitFor(() => expect(screen[query]("dialog", { name: /first-run wizard/i }))[expectation]());
   };
 
-  it("does not auto-open for a fresh user", async () => {
+  it("auto-opens for a fresh configured user with no sessions and no files", async () => {
     renderAppShell();
+    await expectWizardVisible(true);
+  });
+
+  it("does not auto-open when NO provider is configured", async () => {
+    useSettingsMock.mockReturnValue({
+      data: { user_id: 1, has_api_key: false, provider_type: null, default_model: null },
+      isLoading: false,
+      error: null,
+    });
+    renderAppShell();
+    await expectWizardVisible(false);
+  });
+
+  it("does not auto-open while the first-entry tour owns the screen", async () => {
+    // Provider and model ARE configured, so the only thing suppressing the
+    // wizard here is the tour's first-entry ownership (S4 ordering). If the
+    // ordering clause were missing, this spec would open both overlays at once.
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", tutorial_seen: false },
+      isLoading: false,
+      error: null,
+    });
+    renderAppShell();
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: /recorrido guiado/i })).toBeTruthy(),
+    );
     await expectWizardVisible(false);
   });
 
@@ -173,11 +236,13 @@ describe("AppShell first-run wizard (hidden since F4/T5)", () => {
     await expectWizardVisible(false);
   });
 
-  it("opens only through the manual path: the store call, never by itself", async () => {
+  it("opens through the manual path even when the auto-open conditions do not hold", async () => {
+    // Sessions are present, so nothing opens on its own; the manual store entry
+    // is still a valid way in.
+    useSessionsMock.mockReturnValue({ data: [{ id: "ses-1", title: "Existing" }], isLoading: false, isSuccess: true });
     renderAppShell();
     await expectWizardVisible(false);
 
-    // The same manual entry the chat empty state used to offer.
     act(() => {
       useWizardStore.getState().openWizard(true);
     });
@@ -185,8 +250,6 @@ describe("AppShell first-run wizard (hidden since F4/T5)", () => {
   });
 
   it("does not auto-close an engaged wizard when sessions appear", async () => {
-    // `engaged` is set by the wizard's own steps; with no auto-open left, the
-    // only way in is the store, exactly as a restored entry point would do it.
     useWizardStore.setState({ open: true, engaged: true });
     useSessionsMock.mockReturnValue({ data: [{ id: "ses-1", title: "New" }], isLoading: false, isSuccess: true });
 
@@ -197,7 +260,7 @@ describe("AppShell first-run wizard (hidden since F4/T5)", () => {
   it("stays open when manual despite sessions", async () => {
     useWizardStore.setState({ open: true, manual: true });
     useSessionsMock.mockReturnValue({ data: [{ id: "ses-1", title: "Existing" }], isLoading: false, isSuccess: true });
-    
+
     renderAppShell();
     await expectWizardVisible(true);
   });

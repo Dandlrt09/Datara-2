@@ -243,6 +243,68 @@ describe("Configuración — el flujo guiado", () => {
     c.unmount();
   });
 
+  it("switching to the compatible server does not carry the previous provider's URL", async () => {
+    // D19 (R3-removed-custom-coverage): the rewrite dropped the custom-preset
+    // coverage. A URL saved for another provider must not leak into the
+    // compatible server, whose endpoint the user has to type.
+    setupMocks({
+      provider_type: "openrouter",
+      base_url: "https://gateway.example.com/v1",
+      has_api_key: true,
+    });
+    renderSetup();
+    next();
+
+    // The stored override is the URL the previous provider was using...
+    const previousUrl = (await screen.findByLabelText("URL base")) as HTMLInputElement;
+    expect(previousUrl.value).toBe("https://gateway.example.com/v1");
+
+    previous();
+    choose(CUSTOM);
+    next();
+
+    // ...and the compatible server starts from an empty URL, never that one.
+    const baseUrl = (await screen.findByLabelText("URL base")) as HTMLInputElement;
+    expect(baseUrl.value).toBe("");
+    next();
+
+    expect(await screen.findByText(COPY.BASE_URL_REQUIRED)).toBeTruthy();
+  });
+
+  it("the compatible server saves an empty key and the free-text model id", async () => {
+    // D19 (R3-removed-custom-coverage): a compatible server may authenticate
+    // nobody, so its key is optional — and an empty field must never clear a
+    // stored key. Its model ids come from that server, so free text is the
+    // honest entry.
+    renderSetup();
+    choose(CUSTOM);
+    next();
+    expect(await screen.findByPlaceholderText("sk-...")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("URL base"), {
+      target: { value: "https://mio.example.com/v1" },
+    });
+    next();
+
+    // No api_key in the payload at all: an empty field keeps the stored one.
+    await waitFor(() =>
+      expect(mutateMock).toHaveBeenCalledWith({
+        provider_type: "custom",
+        base_url: "https://mio.example.com/v1",
+      })
+    );
+
+    const model = (await screen.findByLabelText(
+      "Modelo predeterminado"
+    )) as HTMLInputElement;
+    expect(model.tagName).toBe("INPUT");
+    fireEvent.change(model, { target: { value: "mi-modelo:latest" } });
+    finish();
+
+    await waitFor(() =>
+      expect(mutateMock).toHaveBeenCalledWith({ default_model: "mi-modelo:latest" })
+    );
+  });
+
   it("persists credentials in one PUT, keeps a rejected save on the step, and never renders the key", async () => {
     const a = renderSetup();
     choose(OPENROUTER);
@@ -283,6 +345,45 @@ describe("Configuración — el flujo guiado", () => {
     expect(screen.getByPlaceholderText("sk-...")).toBeTruthy();
     expect(document.body.textContent).not.toContain("sk-secret");
     b.unmount();
+  });
+
+  it("a rejected save writes once, claims nothing, and never puts the key in the DOM", async () => {
+    // D19 (R1-001 / R4-3): the old test only pinned that the flow stayed on
+    // the step. A rejected PUT means the server still holds the previous row,
+    // so the screen must not claim the credential was stored, and the key must
+    // reach exactly the two requests that are meant to carry it.
+    setupMocks();
+    mutateMock.mockRejectedValue(new Error("boom"));
+    renderSetup();
+    choose(OPENROUTER);
+    next();
+    await enterKey("sk-no-guardado");
+    next();
+
+    // The failure is reported as a failed save, and nothing claims the row.
+    expect(await screen.findByText(COPY.STATUS.SAVE_ERROR("boom"))).toBeTruthy();
+    expect(screen.queryByText(COPY.STATUS.SAVED)).toBeNull();
+    expect(screen.queryByText(COPY.STATUS.CONNECTED)).toBeNull();
+
+    // One write, carrying the credential, and it is the one that failed: no
+    // retry and no second scope, so nothing else can persist the key.
+    expect(mutateMock).toHaveBeenCalledTimes(1);
+    expect(mutateMock).toHaveBeenCalledWith({
+      provider_type: "openrouter",
+      base_url: "https://openrouter.ai/api/v1",
+      api_key: "sk-no-guardado",
+    });
+    // The credential test runs before the write and is the other intended
+    // receiver; it is a probe, not a save.
+    expect(probeConnectionMock).toHaveBeenCalledTimes(1);
+    expect(probeConnectionMock).toHaveBeenCalledWith(
+      expect.objectContaining({ api_key: "sk-no-guardado" }),
+    );
+
+    // Still on the credentials step, with the secret nowhere in the DOM.
+    expect(screen.getByPlaceholderText("sk-...")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("sk-no-guardado");
+    expect(document.body.innerHTML).not.toContain("sk-no-guardado");
   });
 
   it("restricted provider: whitelist dropdown without fetch, catalog labels, gate and empty whitelist", async () => {
@@ -584,6 +685,31 @@ describe("Configuración — el flujo guiado", () => {
 
     expect(await screen.findByText(COPY.MODEL_REQUIRED)).toBeTruthy();
     expect(screen.getByText(COPY.MODEL_LIST_FALLBACK)).toBeTruthy();
+  });
+
+  it("a failed live list leaves the curated cards as the plan B, and the clicked one is saved", async () => {
+    // D19 (R3-recommended-select-visibility): nothing pinned the curated
+    // catalog as the path that still works when the live list does not arrive.
+    setupMocks({ provider_type: "groq", has_api_key: true }, [], {
+      code: "timeout",
+      message: "sin respuesta",
+    });
+    renderSetup();
+    next();
+    next();
+
+    expect(await screen.findByText(COPY.MODEL_LIST_FALLBACK)).toBeTruthy();
+    const free = (await screen.findByLabelText(
+      "Modelo predeterminado"
+    )) as HTMLInputElement;
+    expect(free.tagName).toBe("INPUT");
+
+    fireEvent.click(screen.getByRole("button", { name: /GPT-OSS 120B/ }));
+    finish();
+
+    await waitFor(() =>
+      expect(mutateMock).toHaveBeenCalledWith({ default_model: "openai/gpt-oss-120b" })
+    );
   });
 
   it("falls back to free text with the local-server hint for a keyless provider", async () => {

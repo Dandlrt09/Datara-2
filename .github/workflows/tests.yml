@@ -9,6 +9,14 @@ name: Tests
 # Deliberately no `paths-ignore`: a documentation-only commit is cheap to check
 # and a narrow filter is how this hole reopens quietly.
 #
+# Every job pins `ubuntu-24.04` instead of `ubuntu-latest`. The label moves on
+# GitHub's schedule, and the `visual` job's `playwright install --with-deps`
+# resolves system font packages by name: when the label lands on 24.04's
+# successor those names change and the install step fails for a reason that has
+# nothing to do with this repository. `Release` calls this workflow, so that red
+# gate stops a publication before the build starts. Revisit the pin when GitHub
+# retires the 24.04 image; do not silently drift back to `-latest`.
+#
 # Quoted so YAML 1.1 parsers (PyYAML) do not read the key as a boolean; GitHub
 # Actions accepts a quoted key.
 "on":
@@ -37,7 +45,7 @@ concurrency:
 jobs:
   backend:
     name: Backend suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # Same pin as the release workflow: `requires-python` is open (>=3.12), so
       # without this the checked interpreter drifts from the one that ships.
@@ -82,7 +90,7 @@ jobs:
 
   web:
     name: Web suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:
@@ -118,7 +126,7 @@ jobs:
   # release too.
   visual:
     name: Visual layout guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:

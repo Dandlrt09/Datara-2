@@ -28,10 +28,9 @@ export const useWizardStore = create<WizardUiState>((set) => {
         // reopen-after-skip regardless of persisted flags. Auto-opens stay
         // latched so the wizard never reappears after skip/finish.
         //
-        // Nothing opens this store on its own any more (F4/S5): the auto-open on
-        // /app and the button in the empty chat state are gone, and the guided
-        // tour took both entry points. This manual path is kept intact so the
-        // wizard can be restored with one line.
+        // The automatic path lives in AppShell (S4): it opens this store once a
+        // provider and a model are configured, the start is empty and the
+        // first-entry tour is gone. This manual path remains for a hand open.
         if (state.dismissed && !_manual) {
           return state;
         }

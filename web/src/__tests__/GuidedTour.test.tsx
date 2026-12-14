@@ -317,7 +317,7 @@ describe("guided tour navigation", () => {
     expect(onGoTo).toHaveBeenLastCalledWith("/app/settings");
   });
 
-  it("asks for each next tab in order and returns to Ajustes to close", () => {
+  it("asks for each next tab in order and ends in the provider wizard", () => {
     fetchMock.mockResolvedValue(answer204());
     const { onClose, onGoTo } = renderTour();
 
@@ -325,18 +325,18 @@ describe("guided tour navigation", () => {
     expect(screen.getByText("Paso 6 de 6")).toBeTruthy();
 
     // One navigation per step change: Ajustes, Chat, Files, Archives, Perfil
-    // and the closing step back in Ajustes.
+    // and the closing step into the provider wizard (L11).
     expect(onGoTo.mock.calls.map(([route]) => route)).toEqual([
       "/app/settings",
       "/app/chat",
       "/app/files",
       "/app/archives",
       "/app/profile",
-      "/app/settings",
+      "/app/setup",
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
-    expect(onGoTo).toHaveBeenLastCalledWith("/app/settings");
+    expect(onGoTo).toHaveBeenLastCalledWith("/app/setup");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

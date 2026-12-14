@@ -1,7 +1,7 @@
 import type { OpenBehavior } from "./preferences";
 
 export interface LandingInput {
-  /** Provider + model configured; without it the app opens settings. */
+  /** Provider + model configured; without it the app opens the provider wizard. */
   configured: boolean;
   openBehavior: OpenBehavior;
   /** The sessions query has not resolved yet. */
@@ -21,7 +21,7 @@ export interface LandingInput {
  * the stored preference (verifier finding, T7a).
  */
 export function landingDestination(input: LandingInput): string | null {
-  if (!input.configured) return "/app/settings";
+  if (!input.configured) return "/app/setup";
   if (input.openBehavior === "last_session") {
     if (input.sessionsLoading) return null;
     if (input.newestSessionId) return `/app/chat/${input.newestSessionId}`;

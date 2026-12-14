@@ -40,13 +40,21 @@ vi.mock("../queries/useAuth", () => ({
   useLogout: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useChangePassword: () => ({ mutate: vi.fn(), isPending: false, reset: vi.fn() }),
   useUpdateName: () => ({ mutate: vi.fn(), isPending: false }),
+  // The first-entry tour writes its flag through this hook; without it the
+  // specs that close the tour would crash on `markTutorialSeen.mutate`.
+  useMarkTutorialSeen: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 // Import AppShell AFTER mocks are hoisted
 import AppShell from "../routes/AppShell";
+import { useGuidedTourStore } from "../components/GuidedTour";
 
 describe("Navigation smoke (R-TestWall-3)", () => {
   beforeEach(() => {
+    // The tour store is a module singleton and survives between specs, which is
+    // correct in production (one page load, one offer) and wrong here: a spec
+    // that closes the tour would silence the next one. Reset it per spec.
+    useGuidedTourStore.setState({ open: false, firstEntryClosed: false });
     useMeMock.mockReturnValue({
       data: { id: 1, email: "test@test.com", name: null },
       isLoading: false,
@@ -137,6 +145,9 @@ describe("Navigation smoke (R-TestWall-3)", () => {
 
 describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
   beforeEach(() => {
+    // Same singleton as the first describe: a spec that closed the first-entry
+    // tour must not silence the next one.
+    useGuidedTourStore.setState({ open: false, firstEntryClosed: false });
     useSettingsMock.mockReset();
     useSettingsMock.mockReturnValue({
       data: { user_id: 1, has_api_key: false, provider_type: null, default_model: null },
@@ -155,11 +166,69 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
     expect(screen.queryByTestId("settings-view")).toBeNull();
   });
 
-  it("lands on Ajustes when nothing is configured", async () => {
+  it("lands on the provider wizard when nothing is configured", async () => {
+    // L11: a fresh install used to land on Ajustes with a notice and a button;
+    // it now lands on the wizard itself, so configuring takes two clicks fewer.
     renderWithProviders(<AppShell />, { route: "/app", path: "/app/*" });
 
-    // The guided flow is Ajustes' own default mode there (S5).
-    expect(await screen.findByTestId("settings-view")).toBeTruthy();
+    expect(await screen.findByTestId("setup-view")).toBeTruthy();
+    expect(screen.queryByTestId("settings-view")).toBeNull();
+  });
+
+  /* L11: the first-entry tour is the tutorial, and closing it -- by finishing or
+   * by skipping -- hands the analyst to the provider wizard. The old exits were
+   * asymmetric: finish navigated to Ajustes, skip navigated nowhere. */
+  it("a first-entry tour that is skipped lands on the provider wizard", async () => {
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", name: null, tutorial_seen: false },
+      isLoading: false,
+      error: null,
+    });
+
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+
+    const skip = await screen.findByRole("button", { name: "Saltar" });
+    skip.click();
+
+    expect(await screen.findByTestId("setup-view")).toBeTruthy();
+  });
+
+  /* L10: the wizard keeps the shell's guards but drops its chrome -- and only
+   * once the tour is gone, because the tour points at sidebar entries. */
+  it("keeps the sidebar while the first-entry tour is open, and drops it on skip", async () => {
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", name: null, tutorial_seen: false },
+      isLoading: false,
+      error: null,
+    });
+
+    renderWithProviders(<AppShell />, { route: "/app/setup", path: "/app/*" });
+
+    // The tour opens over the shell and walks its own sections behind the card,
+    // so the sidebar stays up for as long as it is on screen: hiding it first
+    // would leave the tour pointing at nothing.
+    const skip = await screen.findByRole("button", { name: "Saltar" });
+    expect(screen.getByRole("navigation", { name: "Navegación principal" })).toBeTruthy();
+
+    skip.click();
+
+    // Skipping the first-entry offer hands the analyst to the wizard (L11),
+    // which then renders without chrome (L10).
+    expect(await screen.findByTestId("setup-view")).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Navegación principal" })).toBeNull();
+  });
+
+  it("renders the provider wizard without shell chrome once the tour is done", async () => {
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", name: null, tutorial_seen: true },
+      isLoading: false,
+      error: null,
+    });
+
+    renderWithProviders(<AppShell />, { route: "/app/setup", path: "/app/*" });
+
+    expect(await screen.findByTestId("setup-view")).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Navegación principal" })).toBeNull();
   });
 
   it("lands on chat once a provider and a model are stored", async () => {
