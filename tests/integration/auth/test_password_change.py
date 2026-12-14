@@ -14,6 +14,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from server.api.deps import get_store
 from server.api.routers.auth import router as auth_router
 from server.services.sqlite_store import SqliteStore
 from server.services.terms import TERMS_VERSION
@@ -26,9 +27,7 @@ NEW_PASSWORD = "newpassword456"
 
 @pytest.fixture
 def store():
-    """Fresh in-memory store wired into ``server.api.store._store``."""
-    from server.api import store as api_store
-
+    """Fresh in-memory store, handed to the app through FastAPI's override."""
     s = SqliteStore(db_path=":memory:")
 
     async def _setup():
@@ -36,23 +35,26 @@ def store():
         await apply_all_migrations(s)
 
     asyncio.run(_setup())
-    previous = api_store._store
-    api_store._store = s
 
     yield s
 
     asyncio.run(s.close())
-    api_store._store = previous
 
 
 @pytest.fixture
 def client(store):
     application = FastAPI()
     application.include_router(auth_router)
+    # The router asks for its store through ``Depends(get_store)``, so overriding
+    # that dependency is the seam the application offers. Assigning
+    # ``server.api.store._store`` reached into a module-private global: it coupled
+    # the suite to where the store happens to be parked and would break the day it
+    # is injected instead (D15 / R2-private-store).
+    application.dependency_overrides[get_store] = lambda: store
     return TestClient(application)
 
 
-def _register(client, email= "user@example.com", password=OLD_PASSWORD):
+def _register(client, email="user@example.com", password=OLD_PASSWORD):
     """Register, verify, log in and return the cookie of the first session (A).
 
     Under the hard gate (T3/D4) there is no session until the address is
