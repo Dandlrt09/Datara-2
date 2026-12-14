@@ -57,8 +57,10 @@ export const useGuidedTourStore = create<GuidedTourUiState>((set) => ({
 }));
 
 interface TourStep {
-  /** Value of the `data-tour` attribute the step points at. */
-  anchor: string;
+  /** Value of the `data-tour` attribute the step points at, or `null` when the
+   * step has no on-screen anchor (the closing step navigates to the provider
+   * wizard, which is not a sidebar entry); the card is centred instead. */
+  anchor: string | null;
   /** Route the step opens so its own section shows behind the card. */
   route: string;
   title: string;
@@ -98,7 +100,7 @@ export const TOUR_STEPS: TourStep[] = [
     body: "Aquí administras tu cuenta: tu nombre, la contraseña y, en modo local, el bloqueo del perfil.",
   },
   {
-    anchor: "nav-settings",
+    anchor: null,
     route: "/app/setup",
     title: "Configura tu proveedor",
     body: "Para empezar, elige tu proveedor, pega tu API key y prueba la conexión. Te dejo en el asistente de configuración para que continúes.",
@@ -216,6 +218,11 @@ export function GuidedTour({
   // card (resize, scroll): a stale rect would point at where the anchor used
   // to be. Scroll is captured so it also fires from inner scroll containers.
   const measure = useCallback(() => {
+    // A null anchor has no DOM entry to find: skip the lookup and centre.
+    if (step.anchor === null) {
+      setRect(null);
+      return;
+    }
     const anchor = document.querySelector<HTMLElement>(
       `[data-tour="${step.anchor}"]`,
     );

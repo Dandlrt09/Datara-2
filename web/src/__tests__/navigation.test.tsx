@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 
 // Mock ALL route components at once — vitest hoists these so they
@@ -59,6 +59,16 @@ describe("Navigation smoke (R-TestWall-3)", () => {
       data: { id: 1, email: "test@test.com", name: null },
       isLoading: false,
       error: null,
+    });
+    // The shell reads the shared `["settings"]` query. The real hook always
+    // returns a query result object; give every spec one so the shell never
+    // reads a property off `undefined` (these routes never use its value).
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      error: null,
+      isSuccess: false,
+      refetch: vi.fn(),
     });
   });
 
@@ -153,6 +163,7 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
       data: { user_id: 1, has_api_key: false, provider_type: null, default_model: null },
       isLoading: false,
       error: null,
+      isSuccess: true,
       refetch: vi.fn(),
     });
   });
@@ -191,6 +202,72 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
     skip.click();
 
     expect(await screen.findByTestId("setup-view")).toBeTruthy();
+  });
+
+  /* R3-settings-race-skip: the hand-off to the wizard is only decided on a
+   * definite settings answer. While `["settings"]` is in flight, reading
+   * `data === undefined` as "unconfigured" would send a configured analyst to
+   * the wizard for skipping the tour. The shell must close the tour and stay. */
+  it("does not hand a configured analyst to the wizard while settings load", async () => {
+    useSettingsMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      error: null,
+      isSuccess: false,
+      refetch: vi.fn(),
+    });
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", name: null, tutorial_seen: false },
+      isLoading: false,
+      error: null,
+    });
+
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+
+    const skip = await screen.findByRole("button", { name: "Saltar" });
+    skip.click();
+
+    // The settings read never resolved, so the shell cannot know the analyst is
+    // unconfigured: it closes the tour without navigating. The tour's own step
+    // put the analyst on Ajustes; the hand-off to `/app/setup` must not happen.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /recorrido guiado/i })).toBeNull(),
+    );
+    expect(screen.getByTestId("settings-view")).toBeTruthy();
+    expect(screen.queryByTestId("setup-view")).toBeNull();
+  });
+
+  it("does not hand a configured analyst to the wizard once settings resolve", async () => {
+    useSettingsMock.mockReturnValue({
+      data: {
+        user_id: 1,
+        has_api_key: true,
+        provider_type: "openrouter",
+        default_model: "gpt-4o",
+      },
+      isLoading: false,
+      error: null,
+      isSuccess: true,
+      refetch: vi.fn(),
+    });
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: "test@test.com", name: null, tutorial_seen: false },
+      isLoading: false,
+      error: null,
+    });
+
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+
+    const skip = await screen.findByRole("button", { name: "Saltar" });
+    skip.click();
+
+    // A definite "configured" answer is not a hand-off either: the analyst
+    // stays where the tour's own step put them, not in the provider wizard.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: /recorrido guiado/i })).toBeNull(),
+    );
+    expect(screen.getByTestId("settings-view")).toBeTruthy();
+    expect(screen.queryByTestId("setup-view")).toBeNull();
   });
 
   /* L10: the wizard keeps the shell's guards but drops its chrome -- and only
@@ -241,6 +318,7 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
       },
       isLoading: false,
       error: null,
+      isSuccess: true,
       refetch: vi.fn(),
     });
     renderWithProviders(<AppShell />, { route: "/app", path: "/app/*" });

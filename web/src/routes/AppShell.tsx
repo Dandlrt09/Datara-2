@@ -365,10 +365,11 @@ function AppShellContent({ user }: { user: User }) {
   // Query hooks for trigger conditions - use same query keys as views (shared cache)
   const sessionsQuery = useSessions();
   const filesQuery = useFilesGlobal();
-  // Same cached `["settings"]` query `AppLanding` reads: the shell needs the
-  // configured flag to decide whether closing the first-entry tour hands the
-  // analyst to the provider wizard. It is a cache read, not a new request, and
-  // nothing here blocks rendering on it.
+  // The same cached `["settings"]` query `AppLanding` uses, so the shell and
+  // the landing read one answer: it tells the shell whether closing the
+  // first-entry tour hands the analyst to the provider wizard. An empty cache
+  // starts the request here, and the hand-off waits for the answer instead of
+  // reading "still loading" as "unconfigured" (see `closeTourFromShell`).
   const settingsQuery = useSettings();
   // Provider + model stored (S4): the onboarding only comes back once the app
   // can actually answer, and the same helper the landing and the tour's exit
@@ -378,7 +379,7 @@ function AppShellContent({ user }: { user: User }) {
 
   // Wizard state
   const wizard = useWizardStore();
-  const { open: wizardOpen } = wizard;
+  const { open: wizardOpen, openWizard } = wizard;
 
   // First-run wizard trigger derivation
   // Design contract: triggerHolds = !!user && queries resolved && 0 sessions && 0 files
@@ -395,10 +396,6 @@ function AppShellContent({ user }: { user: User }) {
     && (filesQuery.data ?? []).length === 0
     && !isStreaming && !wizard.dismissed
     && !sessionCreating;
-
-  // The auto-open effect lives at the end of the guided-tour section below: the
-  // S4 rule also needs `tourVisible`, which is derived there, so the ordering
-  // between the tour and the wizard is stated in one place.
 
   // Un-engaged auto-close effect: when wizard is open but not engaged/manual, and trigger flips false
   useEffect(() => {
@@ -436,10 +433,10 @@ function AppShellContent({ user }: { user: User }) {
   // opens do not come through here: `openWizard(true)` bypasses the dismissed
   // latch on its own.
   useEffect(() => {
-    if (triggerHolds && providerConfigured && !tourVisible && !wizard.open) {
-      wizard.openWizard();
+    if (triggerHolds && providerConfigured && !tourVisible && !wizardOpen) {
+      openWizard();
     }
-  }, [triggerHolds, providerConfigured, tourVisible, wizard.open, wizard]);
+  }, [triggerHolds, providerConfigured, tourVisible, wizardOpen, openWizard]);
 
   // The shell owns the tour's exit destination (S1/L11). Closing the
   // FIRST-entry offer on an app with no provider hands the analyst to the
@@ -449,10 +446,19 @@ function AppShellContent({ user }: { user: User }) {
   const closeTourFromShell = useCallback(() => {
     const wasFirstEntry = !useGuidedTourStore.getState().firstEntryClosed;
     tour.closeTour();
-    if (wasFirstEntry && !isProviderConfigured(settingsQuery?.data)) {
+    // Hand off only on a definite answer (S1/L11). While `["settings"]` is in
+    // flight `data` is undefined and `isProviderConfigured` would read
+    // "unconfigured", sending an already-configured analyst to the wizard. An
+    // unresolved settings read must never be read as "unconfigured": close the
+    // tour and stay put until the query resolves.
+    if (
+      wasFirstEntry &&
+      settingsQuery.isSuccess &&
+      !isProviderConfigured(settingsQuery.data)
+    ) {
       navigate("/app/setup", { replace: true });
     }
-  }, [tour, settingsQuery?.data, navigate]);
+  }, [tour, settingsQuery.isSuccess, settingsQuery.data, navigate]);
 
   // SSE event handling
   const onEvent = useCallback(

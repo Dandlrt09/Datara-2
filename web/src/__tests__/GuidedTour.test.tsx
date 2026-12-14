@@ -375,6 +375,38 @@ describe("guided tour tooltip placement", () => {
 
     anchor.remove();
   });
+
+  it("centres the closing step, whose anchor is null", async () => {
+    // The closing step navigates to the provider wizard, which has no sidebar
+    // entry: its anchor is null, so the card must centre instead of spotlighting
+    // Ajustes -- whose entry is still in the DOM behind the tour.
+    const settingsEntry = document.createElement("a");
+    settingsEntry.setAttribute("data-tour", "nav-settings");
+    document.body.appendChild(settingsEntry);
+    vi.spyOn(settingsEntry, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      bottom: 120,
+      left: 0,
+      right: 220,
+      width: 220,
+      height: 120,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    renderTour();
+
+    advance(5);
+    expect(screen.getByText("Paso 6 de 6")).toBeTruthy();
+
+    const card = await screen.findByRole("dialog", TOUR_DIALOG);
+    expect(card.style.top).toBe("50%");
+    expect(card.style.left).toBe("50%");
+    expect(card.style.transform).toBe("translate(-50%, -50%)");
+
+    settingsEntry.remove();
+  });
 });
 
 describe("guided tour completion", () => {
