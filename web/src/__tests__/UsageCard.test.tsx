@@ -1,14 +1,16 @@
-/* Tests for the monthly consumption card (T4). The `useUsage` query and the
- * settings query are stubbed at their seams; assertions check what the user
- * sees: a month selector, the stored tokens, the executed and saved analyses,
- * and the cost — with "Sin precio conocido" whenever the server could not price
- * the whole month (never a partial sum). */
+/* Tests for the monthly consumption card (T4, repainted in T7b.5). The
+ * `useUsage` query and the settings query are stubbed at their seams;
+ * assertions check what the user sees: the twelve-month cost series with its
+ * two ways of picking a month (the `<select>` and the clickable bars), the
+ * incoming and outgoing tokens kept apart, the deltas computed against the
+ * previous month, and the honest "costo no disponible" of a month the server
+ * could not price — never a partial sum, never a zero. */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, within, fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { PreferencesProvider } from "../lib/preferences";
 import UsageCard from "../components/UsageCard";
-import type { Usage } from "../queries/useUsage";
+import type { Usage, UsageMonth } from "../queries/useUsage";
 
 const { usageMock, settingsMock } = vi.hoisted(() => ({
   usageMock: vi.fn(),
@@ -44,6 +46,57 @@ const TWO_MONTHS: Usage = {
     },
   ],
 };
+
+/** Three months whose costs halve, plus an unpriced one: the shape the bar
+ * heights have to follow. */
+const SCALED: Usage = {
+  months: [
+    {
+      month: "2026-10",
+      tokens_in: 1000,
+      tokens_out: 500,
+      cost_usd: 0.1,
+      cost_known: true,
+      analyses: 3,
+      archives: 1,
+    },
+    {
+      month: "2026-09",
+      tokens_in: 800,
+      tokens_out: 400,
+      cost_usd: 0.05,
+      cost_known: true,
+      analyses: 2,
+      archives: 1,
+    },
+    {
+      month: "2026-08",
+      tokens_in: 600,
+      tokens_out: 300,
+      cost_usd: null,
+      cost_known: false,
+      analyses: 1,
+      archives: 0,
+    },
+  ],
+};
+
+/** Twelve months, the API's own ceiling, newest first. */
+function twelveMonths(): Usage {
+  const months: UsageMonth[] = [];
+  for (let index = 0; index < 12; index += 1) {
+    months.push({
+      month: new Date(Date.UTC(2026, 11 - index, 1)).toISOString().slice(0, 7),
+      tokens_in: 1000 + index,
+      tokens_out: 100 + index,
+      cost_usd: 0.1 + index * 0.01,
+      cost_known: true,
+      analyses: index + 1,
+      archives: index,
+    });
+  }
+  return { months };
+}
 
 function renderCard(
   data: Usage | undefined,
@@ -85,6 +138,30 @@ function selector() {
 /** Switch the visible month through the selector. */
 function pickMonth(month: string) {
   fireEvent.change(selector(), { target: { value: month } });
+}
+
+/** Every bar of the series, in DOM order (newest first). A bar is a real
+ * `<button>` carrying `aria-pressed`, which is what makes the keyboard work
+ * and what the two selection paths share. */
+function bars(): HTMLButtonElement[] {
+  return screen
+    .getAllByRole("button")
+    .filter((button) => button.hasAttribute("aria-pressed")) as HTMLButtonElement[];
+}
+
+function barFor(label: RegExp): HTMLButtonElement {
+  return screen.getByRole("button", { name: label }) as HTMLButtonElement;
+}
+
+/** The rendered height of a bar, as the inline style carries it. */
+function barHeight(bar: HTMLButtonElement): string {
+  const element = bar.querySelector(".d-usage-bar") as HTMLElement;
+  return element.style.height;
+}
+
+/** The `<dd>` value of one metric cell: the label's next sibling. */
+function cellValue(block: HTMLElement, label: string): string {
+  return within(block).getByText(label).nextSibling?.textContent ?? "";
 }
 
 beforeEach(() => {
@@ -132,12 +209,12 @@ describe("UsageCard", () => {
     expect(screen.queryByText("1.000")).toBeNull();
   });
 
-  it("says 'Sin precio conocido' instead of a number for an unpriced month", () => {
+  it("says 'costo no disponible' instead of a number for an unpriced month", () => {
     renderCard(TWO_MONTHS);
     pickMonth("2026-09");
 
     const september = within(screen.getByRole("group", { name: "2026-09" }));
-    expect(september.getByText("Sin precio conocido")).toBeTruthy();
+    expect(september.getByText("costo no disponible")).toBeTruthy();
     // Never a partial sum presented as a total.
     expect(september.queryByText(/US\$/)).toBeNull();
   });
@@ -169,7 +246,7 @@ describe("UsageCard", () => {
     });
     const block = within(screen.getByRole("group", { name: "2026-10" }));
     expect(block.getByText("US$ 0,0000")).toBeTruthy();
-    expect(screen.queryByText("Sin precio conocido")).toBeNull();
+    expect(screen.queryByText("costo no disponible")).toBeNull();
   });
 
   it("shows the stored analyses of each month", () => {
@@ -177,11 +254,158 @@ describe("UsageCard", () => {
     // (archives) are part of the panel, not only the executed ones.
     renderCard(TWO_MONTHS);
     const block = within(screen.getByRole("group", { name: "2026-10" }));
-    expect(block.getByText("Análisis guardados")).toBeTruthy();
-    expect(
-      block.getByText("Análisis guardados").nextSibling?.textContent,
-    ).toBe("1");
+    expect(block.getByText("Guardados")).toBeTruthy();
+    expect(block.getByText("Guardados").nextSibling?.textContent).toBe("1");
   });
+
+  // ------------------------------------------------------------------ //
+  // T7b.5 / S-B5: the twelve-month series                              //
+  // ------------------------------------------------------------------ //
+
+  it("draws one bar per returned month, never a month of its own", () => {
+    renderCard(twelveMonths());
+    expect(bars()).toHaveLength(12);
+    expect(bars().every((bar) => bar.type === "button")).toBe(true);
+  });
+
+  it("caps the series at the months the API returns", () => {
+    renderCard(TWO_MONTHS);
+    expect(bars()).toHaveLength(2);
+    // A month the payload does not carry has no bar and no placeholder.
+    expect(screen.queryByRole("button", { name: /Marzo 2026/ })).toBeNull();
+  });
+
+  it("scales each known bar to the biggest month and keeps an unknown one flat", () => {
+    renderCard(SCALED);
+    const [october, september, august] = bars();
+    expect(barHeight(october)).toBe("100px");
+    expect(barHeight(september)).toBe("50px");
+    // No invented height: the unpriced month is a fixed, marked sliver.
+    expect(barHeight(august)).toBe("24px");
+    expect(august.className).toContain("d-usage-col--unknown");
+    expect(october.className).not.toContain("d-usage-col--unknown");
+  });
+
+  it("keeps a known zero month visible and an unknown one honest", () => {
+    renderCard({
+      months: [
+        {
+          month: "2026-10",
+          tokens_in: 10,
+          tokens_out: 1,
+          cost_usd: 0,
+          cost_known: true,
+          analyses: 0,
+          archives: 0,
+        },
+        {
+          month: "2026-09",
+          tokens_in: 5,
+          tokens_out: 1,
+          cost_usd: null,
+          cost_known: false,
+          analyses: 0,
+          archives: 0,
+        },
+      ],
+    });
+    const [october, september] = bars();
+    expect(barHeight(october)).toBe("2px");
+    expect(barHeight(september)).toBe("24px");
+  });
+
+  it("picks the month from a bar and updates the selector and the detail", () => {
+    renderCard(TWO_MONTHS);
+    fireEvent.click(barFor(/^Septiembre 2026/));
+
+    expect(selector().value).toBe("2026-09");
+    expect(
+      within(screen.getByRole("group", { name: "2026-09" })).getByText("200"),
+    ).toBeTruthy();
+    expect(barFor(/^Septiembre 2026/).getAttribute("aria-pressed")).toBe("true");
+    expect(barFor(/^Octubre 2026/).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("picks the month from the selector and marks the matching bar", () => {
+    renderCard(TWO_MONTHS);
+    pickMonth("2026-09");
+
+    expect(barFor(/^Septiembre 2026/).getAttribute("aria-pressed")).toBe("true");
+    expect(barFor(/^Octubre 2026/).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("marks the newest month as chosen before any interaction", () => {
+    renderCard(TWO_MONTHS);
+    expect(barFor(/^Octubre 2026/).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("says the series is capped and explains the unknown bars in a legend", () => {
+    renderCard(TWO_MONTHS);
+    expect(
+      screen.getByText(/Doce meses hacia atrás: es toda la serie que existe/),
+    ).toBeTruthy();
+    expect(screen.getByText("Costo no disponible")).toBeTruthy();
+  });
+
+  // ------------------------------------------------------------------ //
+  // T7b.5 / S-B5: the chosen month's detail                            //
+  // ------------------------------------------------------------------ //
+
+  it("shows the incoming and outgoing tokens separately, never summed", () => {
+    renderCard(TWO_MONTHS);
+    const block = screen.getByRole("group", { name: "2026-10" });
+    expect(cellValue(block, "Tokens de entrada")).toBe("1.000");
+    expect(cellValue(block, "Tokens de salida")).toBe("500");
+    expect(screen.queryByText("1.500")).toBeNull();
+  });
+
+  it("computes every delta against the previous month at render", () => {
+    renderCard(TWO_MONTHS);
+    const block = within(screen.getByRole("group", { name: "2026-10" }));
+    // In and out both grew 400% over September.
+    expect(block.getAllByText("+400% contra Septiembre 2026")).toHaveLength(2);
+    expect(block.getByText("+200% contra Septiembre 2026")).toBeTruthy();
+    // September has no known cost, and its zero archives make no ratio: two
+    // deltas have nothing to compare against.
+    expect(block.getAllByText("sin comparación")).toHaveLength(2);
+  });
+
+  it("reads 'sin comparación' for every delta of the oldest month", () => {
+    renderCard(TWO_MONTHS);
+    pickMonth("2026-09");
+
+    const block = within(screen.getByRole("group", { name: "2026-09" }));
+    expect(block.getAllByText("sin comparación")).toHaveLength(5);
+  });
+
+  it("includes the average cost per analysis when the cost is known", () => {
+    renderCard(TWO_MONTHS);
+    const block = within(screen.getByRole("group", { name: "2026-10" }));
+    expect(block.getByText("promedio US$ 0,4167 cada uno")).toBeTruthy();
+  });
+
+  it("reads 'promedio no disponible' when the month has no known cost", () => {
+    renderCard(TWO_MONTHS);
+    pickMonth("2026-09");
+
+    const block = within(screen.getByRole("group", { name: "2026-09" }));
+    expect(block.getByText("promedio no disponible")).toBeTruthy();
+    expect(block.queryByText("US$ 0,0000")).toBeNull();
+  });
+
+  it("has no budget meter, no per-model table and no export action", () => {
+    // S-B5: the board's budget bar, its per-model table and the consumption
+    // export were never part of the product.
+    renderCard(TWO_MONTHS);
+    expect(screen.queryByText(/presupuesto/i)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: /exportar/i })).toBeNull();
+  });
+
+  // ------------------------------------------------------------------ //
+  // The four honest query states (F7)                                  //
+  // ------------------------------------------------------------------ //
 
   it("shows the shared loading state while the months load", () => {
     renderCard(undefined, { isLoading: true });

@@ -2402,3 +2402,329 @@ already say which conversation is open. */
 .d-btn-danger-solid:hover {
   border-color: var(--d-error-text);
 }
+
+/* ---------------------------------------------------------------------- *
+ * Consumo (T7b.5)                                                        *
+ * ---------------------------------------------------------------------- */
+
+/* Board `08-consumo.html`: the capped cost series, its bars, the legend that
+   explains the unpriced ones and the five totals of the chosen month. The
+   chart chrome lives here and not inline because the boards' responsive rules
+   are media queries, and an inline style cannot be one. */
+
+.d-usage-chart {
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 10px;
+  padding: 16px 18px 12px;
+  margin-bottom: 20px;
+}
+
+.d-usage-chart-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.d-usage-chart-head h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.d-usage-chart-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-chart-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.d-usage-chart-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-chart-pick .d-select {
+  width: auto;
+  min-width: 168px;
+  padding: 6px 32px 6px 10px;
+  font-size: 12px;
+}
+
+/* One column per bar the API returns, so a short series fills the row instead
+   of leaving empty tracks where months would have been. */
+.d-usage-bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 7px;
+  align-items: end;
+  height: 136px;
+}
+
+.d-usage-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--d-duration-fast) var(--d-ease-standard);
+}
+
+.d-usage-col:hover {
+  background: var(--d-border-subtle);
+}
+
+/* The chosen month is highlighted as a whole column, which also marks an
+   unpriced one whose bar has to keep its hatch. */
+.d-usage-col[aria-pressed="true"] {
+  background: var(--d-accent-subtle);
+}
+
+.d-usage-col:focus-visible {
+  outline: 2px solid var(--d-accent);
+  outline-offset: 3px;
+}
+
+.d-usage-bar {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  background: var(--d-accent-subtle);
+  border: 1px solid var(--d-accent-focus-ring);
+}
+
+.d-usage-col:hover .d-usage-bar {
+  border-color: var(--d-accent);
+}
+
+.d-usage-col[aria-pressed="true"]:not(.d-usage-col--unknown) .d-usage-bar {
+  background: var(--d-accent);
+  border-color: transparent;
+}
+
+/* An unpriced month: no fill to read as a value, a hatch and a mark instead. */
+.d-usage-col--unknown .d-usage-bar {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--d-surface-raised) 0 3px,
+    var(--d-surface) 3px 7px
+  );
+  border-color: var(--d-border-hover);
+}
+
+.d-usage-col--unknown .d-usage-bar::after {
+  content: "?";
+  display: block;
+  text-align: center;
+  font-family: var(--d-font-mono);
+  font-size: 10px;
+  line-height: 20px;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-mon {
+  font-family: var(--d-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-col[aria-pressed="true"] .d-usage-mon {
+  color: var(--d-accent);
+}
+
+.d-usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.d-usage-legend-note {
+  margin-left: auto;
+}
+
+.d-usage-swatch {
+  display: block;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.d-usage-swatch--sel {
+  background: var(--d-accent);
+}
+
+.d-usage-swatch--known {
+  background: var(--d-accent-subtle);
+  border: 1px solid var(--d-accent-focus-ring);
+}
+
+.d-usage-swatch--unknown {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--d-surface-raised) 0 3px,
+    var(--d-surface) 3px 7px
+  );
+  border: 1px solid var(--d-border-hover);
+}
+
+/* Board `.totals`: five cells over the gridline hairline. */
+.d-usage-totals {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  background: var(--d-gridline);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.d-usage-total {
+  background: var(--d-surface);
+  padding: 14px 16px;
+}
+
+.d-usage-total-k {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-total-v {
+  margin: 0;
+  font-family: var(--d-font-mono);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+  color: var(--d-ink);
+  overflow-wrap: anywhere;
+}
+
+.d-usage-total-d {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-usage-notice {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  background: var(--d-accent-subtle);
+  border: 1px solid var(--d-accent-subtle);
+  border-left: 2px solid var(--d-accent);
+  border-radius: 10px;
+}
+
+.d-usage-notice-title {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--d-ink);
+}
+
+.d-usage-notice-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-ink-dim);
+}
+
+/* The console and the instruments strip are mounted with inline styles by
+   `ProfileView` (T7b.1), and an inline style outranks a stylesheet: these two
+   rules are the boards' media queries, they need `!important` to land, and they
+   key off the stable accessible labels of those two containers because this
+   slice cannot add a class name to that file. Move them to classes the day it
+   is in scope. */
+@media (max-width: 1180px) {
+  [aria-label="Estado de la cuenta"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* The third instrument opens the second row: no left hairline, a top one. */
+  [aria-label="Estado de la cuenta"] > [role="group"]:nth-child(3) {
+    border-left: 0 !important;
+    border-top: 1px solid var(--d-gridline);
+  }
+}
+
+@media (max-width: 1023px) {
+  div:has(> nav[aria-label="Secciones del perfil"]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  nav[aria-label="Secciones del perfil"] {
+    position: static !important;
+  }
+
+  .d-usage-totals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .d-usage-chart-head {
+    flex-wrap: wrap;
+  }
+
+  .d-usage-chart-pick {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .d-usage-chart-pick .d-select-wrap {
+    flex: 1;
+  }
+
+  .d-usage-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .d-usage-bars {
+    gap: 3px;
+  }
+
+  .d-usage-mon {
+    font-size: 8px;
+  }
+
+  .d-usage-legend {
+    gap: 10px;
+  }
+
+  .d-usage-legend-note {
+    margin-left: 0;
+  }
+}
