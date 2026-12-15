@@ -26,6 +26,9 @@ vi.mock("../routes/ResetPasswordScreen", () => ({
   default: () => <div>reset-password-screen</div>,
 }));
 vi.mock("../routes/TermsScreen", () => ({ default: () => <div>terms-screen</div> }));
+vi.mock("../routes/FirstRunScreen", () => ({
+  default: () => <div>first-run-screen</div>,
+}));
 vi.mock("../routes/AppShell", () => ({ default: () => <div>app-shell</div> }));
 
 import App from "../App";
@@ -52,11 +55,16 @@ const EMAIL_ROUTES: [string, string][] = [
 describe("App deployment mode (F1 / T1)", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it.each(EMAIL_ROUTES)("hides %s in local mode (sends to login)", async (route, marker) => {
+  // The rule is unchanged: in local mode these screens are not reachable. Only
+  // the destination moved -- they used to bounce to the email login, and since
+  // the maintainer reversed D3 / S5 (15/12/2026) they bounce to the local
+  // profile screen, because the login is no longer a route in local mode.
+  it.each(EMAIL_ROUTES)("hides %s in local mode (sends to first run)", async (route, marker) => {
     useAppConfigMock.mockReturnValue({ data: { mode: "local" }, isError: false });
     renderApp(route);
 
-    expect(await screen.findByText("login-screen")).toBeTruthy();
+    expect(await screen.findByText("first-run-screen")).toBeTruthy();
+    expect(screen.queryByText("login-screen")).toBeNull();
     expect(screen.queryByText(marker)).toBeNull();
   });
 

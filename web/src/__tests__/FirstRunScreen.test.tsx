@@ -158,16 +158,20 @@ describe("FirstRunScreen (F1 / T2c)", () => {
     );
   });
 
-  it("sends the visitor to /login when there are hosted accounts and no profile", async () => {
+  it("offers the local profile form when there are hosted accounts and no local profile", async () => {
+    // D3 used to send this visitor to the email login, which in local mode is no
+    // longer a route: the redirect bounced back here and parked the screen on a
+    // spinner. The maintainer reversed the decision on 15/12/2026, so the form
+    // is what the visitor gets, with a notice that the email accounts exist but
+    // are not used in local mode.
     net.hosted = true;
 
     renderWithProviders(<FirstRunScreen />);
 
-    await waitFor(() =>
-      expect(navigateMock).toHaveBeenCalledWith("/login", { replace: true }),
-    );
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Crear perfil" })).toBeNull();
+    expect(await screen.findByRole("textbox")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Crear perfil" })).toBeTruthy();
+    expect(screen.getByText(/en modo local no se/i)).toBeTruthy();
+    expect(navigateMock).not.toHaveBeenCalled();
     expect(postMock).not.toHaveBeenCalled();
   });
 

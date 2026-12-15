@@ -1,17 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import ProfileView from "../routes/ProfileView";
 import { NAME_UPDATED_NOTICE } from "../components/NameDialog";
+import { COPY } from "../routes/setup/copy";
 
-const { useMeMock, logoutMock, navigateMock, updateNameState, meRefetch } =
-  vi.hoisted(() => ({
-    useMeMock: vi.fn(),
-    logoutMock: vi.fn(),
-    navigateMock: vi.fn(),
-    updateNameState: { mutate: vi.fn(), pending: false },
-    meRefetch: vi.fn(),
-  }));
+const {
+  useMeMock,
+  logoutMock,
+  navigateMock,
+  updateNameState,
+  meRefetch,
+  configMock,
+  statusMock,
+  usageMock,
+} = vi.hoisted(() => ({
+  useMeMock: vi.fn(),
+  logoutMock: vi.fn(),
+  navigateMock: vi.fn(),
+  updateNameState: { mutate: vi.fn(), pending: false },
+  meRefetch: vi.fn(),
+  configMock: vi.fn(),
+  statusMock: vi.fn(),
+  usageMock: vi.fn(),
+}));
 
 vi.mock("../queries/useAuth", () => ({
   useMe: () => useMeMock(),
@@ -36,6 +48,14 @@ vi.mock("../queries/useAuth", () => ({
   useCloseSession: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useCloseOtherSessions: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useAcknowledgeNewSession: () => ({ mutate: vi.fn(), isPending: false }),
+  useLocalProfileStatus: () => statusMock(),
+  useLocalProfileLock: () => ({ mutate: vi.fn(), isPending: false }),
+  LOCAL_PASSWORD_MIN_LENGTH: 8,
+}));
+
+vi.mock("../queries/useAppConfig", () => ({
+  useAppConfig: () => configMock(),
+  emailFlowsEnabled: () => true,
 }));
 
 vi.mock("../queries/useActivity", () => ({
@@ -57,16 +77,7 @@ vi.mock("../queries/useActivity", () => ({
 // The cards below ProfileView talk to their own queries; keep them resolved so
 // this suite isolates the profile states (F7 / T6).
 vi.mock("../queries/useUsage", () => ({
-  useUsage: () => ({
-    data: { months: [] },
-    isLoading: false,
-    isPending: false,
-    isFetching: false,
-    fetchStatus: "idle",
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useUsage: () => usageMock(),
 }));
 
 vi.mock("../queries/useSettings", () => ({
@@ -104,14 +115,37 @@ describe("ProfileView", () => {
       error: null,
       refetch: meRefetch,
     });
+    configMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: false,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    usageMock.mockReturnValue({
+      data: { months: [] },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
   });
 
   it("renders the heading and the read-only email", () => {
     renderWithProviders(<ProfileView />);
 
-    expect(screen.getByRole("heading", { name: "Perfil" })).toBeTruthy();
-    // The email is shown in the avatar block and in the read-only row, never
-    // as an editable field.
+    // T7b.2: the page title is the account name, under the `Tu cuenta`
+    // eyebrow, exactly as board 04 draws it.
+    expect(screen.getByRole("heading", { level: 1, name: "dan" })).toBeTruthy();
+    // The email is shown in the index identity line and in the read-only row,
+    // never as an editable field.
     expect(screen.getAllByText("dan@datara.ai").length).toBeGreaterThan(0);
     expect(screen.getByText("Correo electrónico")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -120,9 +154,10 @@ describe("ProfileView", () => {
   it("derives the display name and avatar letter from the email", () => {
     renderWithProviders(<ProfileView />);
 
-    // The derived name shows twice now: the avatar block heading and the
-    // Nombre row value built from the same resolved name (T1/D6/D7).
-    expect(screen.getAllByText("dan")).toHaveLength(2);
+    // The derived name now shows three times: the page title, the index
+    // identity block and the Nombre row value, all fed by the same resolved
+    // name (T1/D6/D7). T7b.2 moved the old avatar block into the index.
+    expect(screen.getAllByText("dan")).toHaveLength(3);
     expect(screen.getByText("D")).toBeTruthy();
     expect(screen.getByText("Nombre")).toBeTruthy();
   });
@@ -135,8 +170,8 @@ describe("ProfileView", () => {
     });
     renderWithProviders(<ProfileView />);
 
-    expect(screen.getAllByText("Daniel Del Rio")).toHaveLength(2);
-    // The avatar letter follows the chosen name too.
+    expect(screen.getAllByText("Daniel Del Rio")).toHaveLength(3);
+    // The index monogram follows the chosen name too.
     expect(screen.getByText("D")).toBeTruthy();
     expect(screen.queryByText("dan")).toBeNull();
   });
@@ -152,10 +187,10 @@ describe("ProfileView", () => {
     });
     renderWithProviders(<ProfileView />);
 
-    // The card also renders other level-2 headings ("Sesiones activas", …),
-    // so the name heading is picked by its text to stay unambiguous.
+    // T7b.2: the page title is the account name now, so the wrap rule is
+    // pinned on it; the index name is not a heading, so this stays unambiguous.
     const heading = screen.getByRole("heading", {
-      level: 2,
+      level: 1,
       name: "N".repeat(50),
     });
 
@@ -206,6 +241,8 @@ describe("ProfileView", () => {
   it("opens the delete-account dialog from the danger zone", () => {
     renderWithProviders(<ProfileView />);
 
+    // The danger zone lives in its own section: reach it from the index first.
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar cuenta" }));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar mi cuenta" }));
 
     expect(screen.getByRole("dialog", { name: "Eliminar cuenta" })).toBeTruthy();
@@ -282,5 +319,284 @@ describe("ProfileView", () => {
 
     expect(screen.queryByRole("heading", { name: "Perfil" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+  });
+});
+
+/* T7b.1 (direction B, the account console): the screen is a shell of three
+ * instruments, an index of sections and one section mounted at a time. These
+ * are the new behaviors; the tests above keep every original assertion and
+ * only navigate the index first. */
+describe("ProfileView console shell (T7b.1)", () => {
+  beforeEach(() => {
+    // This suite is a sibling of the one above, so it sets its own profile.
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: null, name: "Ana", pending_deletion_at: null },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+    configMock.mockReturnValue({ data: { mode: "local" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: false,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    window.location.hash = "";
+  });
+
+  it("shows the account name as the page title under the Tu cuenta eyebrow", () => {
+    renderWithProviders(<ProfileView />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Ana" })).toBeTruthy();
+    // The eyebrow and the stage heading share the label, so at least one shows.
+    expect(screen.getAllByText("Tu cuenta").length).toBeGreaterThan(0);
+  });
+
+  it("renders the index identity block with its monogram, name and address", () => {
+    renderWithProviders(<ProfileView />);
+
+    const index = screen.getByRole("navigation", {
+      name: "Secciones del perfil",
+    });
+    expect(within(index).getByText("Ana")).toBeTruthy();
+    expect(within(index).getByText("Perfil local")).toBeTruthy();
+    expect(within(index).getByText("A")).toBeTruthy();
+  });
+
+  it("renders one section at a time, starting with Tu cuenta", () => {
+    renderWithProviders(<ProfileView />);
+
+    // Tu cuenta is mounted (its logout row is here); the other sections are not.
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Consumo" })).toBeNull();
+  });
+
+  it("switches to the lock section from its index entry", () => {
+    renderWithProviders(<ProfileView />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeTruthy();
+    // The section that was mounted is gone again.
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+  });
+
+  it("opens the lock section when the URL carries the #local-lock hash", () => {
+    renderWithProviders(<ProfileView />, { route: "/app/profile#local-lock" });
+
+    expect(
+      screen.getByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeTruthy();
+  });
+
+  it("reaches the lock section from the logout notice link", () => {
+    renderWithProviders(<ProfileView />);
+
+    fireEvent.click(
+      screen.getByRole("link", { name: COPY.PROFILE.NO_LOCK_LOGOUT_NOTICE }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeTruthy();
+  });
+
+  it("shows an em dash for the lock gauge on a hosted account", () => {
+    configMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
+    renderWithProviders(<ProfileView />);
+
+    const gauge = within(screen.getByRole("group", { name: "Bloqueo" }));
+    expect(gauge.getByText("—")).toBeTruthy();
+  });
+
+  it("reads the current UTC month in the consumption gauge, not the first entry", () => {
+    configMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    usageMock.mockReturnValue({
+      data: {
+        months: [
+          {
+            month: "2020-01",
+            tokens_in: 1,
+            tokens_out: 1,
+            cost_usd: 9,
+            cost_known: true,
+            analyses: 0,
+            archives: 0,
+          },
+          {
+            month: currentMonth,
+            tokens_in: 1000,
+            tokens_out: 234,
+            cost_usd: 0.5,
+            cost_known: true,
+            analyses: 1,
+            archives: 0,
+          },
+        ],
+      },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ProfileView />);
+
+    const gauge = within(screen.getByRole("group", { name: "Consumo" }));
+    expect(gauge.getByText("US$ 0,5000")).toBeTruthy();
+    expect(gauge.getByText(/1\.234 tokens/)).toBeTruthy();
+  });
+});
+
+/* T7b.6: board 10 (`Eliminar cuenta`) presented inside its console section.
+ * The deletion semantics are today's (the schedule endpoint, the grace and the
+ * redirects never move); these tests pin the board's presentation and the
+ * truthful note, and the class names that let the stylesheet drop the
+ * `!important` / `:has()` overrides. */
+describe("ProfileView deletion section (T7b.6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: null, name: "Ana", pending_deletion_at: null },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+    configMock.mockReturnValue({ data: { mode: "local" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: false,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    window.location.hash = "";
+  });
+
+  function openDanger() {
+    renderWithProviders(<ProfileView />);
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar cuenta" }));
+  }
+
+  it("shows the state row, the doomed list and the real waiting copy", () => {
+    openDanger();
+
+    expect(screen.getByText("Estado")).toBeTruthy();
+    expect(screen.getByText("Sin pedido")).toBeTruthy();
+    expect(
+      screen.getByText("Nada programado: la cuenta sigue activa."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Se borra en 7 días. Puedes cancelarlo antes de esa fecha.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Espera de 7 días")).toBeTruthy();
+    expect(screen.getByText("Tus chats y todos sus mensajes")).toBeTruthy();
+    expect(
+      screen.getByText("Los archivos que subiste, del disco incluido"),
+    ).toBeTruthy();
+    expect(screen.getByText("Los análisis guardados y sus tablas")).toBeTruthy();
+    expect(
+      screen.getByText("Preferencias y los totales de la bitácora"),
+    ).toBeTruthy();
+  });
+
+  it("does not claim the deletion is cancelled from the profile", () => {
+    openDanger();
+
+    expect(
+      screen.getByText("Una vez programado, este perfil deja de abrirse"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/No se cancela desde este perfil/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/iniciando sesión/i)).toBeNull();
+  });
+
+  it("shows the scheduled state row when a deletion is pending", () => {
+    useMeMock.mockReturnValue({
+      data: {
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: "2099-01-01 00:00:00",
+      },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+
+    openDanger();
+
+    expect(screen.getByText("Eliminación programada")).toBeTruthy();
+    expect(screen.queryByText("Sin pedido")).toBeNull();
+  });
+
+  // Independent verifier's probe (T7b.7): the profile's danger section never
+  // offers cancellation -- that lives on the pending-deletion wall only.
+  it("never offers cancellation from the profile danger section", () => {
+    openDanger();
+
+    expect(screen.getByText("Sin pedido")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Eliminar mi cuenta" }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Eliminar cuenta" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Cancelar el borrado" }),
+    ).toBeNull();
+  });
+
+  it("opens the ELIMINAR and password safeguard from the section", () => {
+    openDanger();
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar mi cuenta" }));
+    const dialog = screen.getByRole("dialog", { name: "Eliminar cuenta" });
+    expect(within(dialog).getByLabelText(/ELIMINAR.*confirmar/)).toBeTruthy();
+    expect(within(dialog).getByLabelText("Contraseña actual")).toBeTruthy();
+  });
+
+  it("carries the console class names so the stylesheet can drop the overrides", () => {
+    renderWithProviders(<ProfileView />);
+
+    expect(
+      screen.getByLabelText("Estado de la cuenta").className,
+    ).toContain("d-profile-strip");
+    const index = screen.getByRole("navigation", {
+      name: "Secciones del perfil",
+    });
+    expect(index.parentElement?.className).toContain("d-profile-console");
   });
 });

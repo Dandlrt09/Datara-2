@@ -1,6 +1,7 @@
 {
   "title": "Perfil — identidad de la cuenta",
-  "brief": "Darle identidad visual propia a la sección de perfil de Datara, no sólo color. El maintainer: «Sería como lo hemos venido trabajando con los demas, que no sea solo color sino darle esa identidad visual, la idea es que me muestres varias opciones en el canva y se van evaluando.» Diez superficies reales: nombre y correo, contraseña, candado del perfil local, preferencias de formato, sesiones activas, aviso de sesión nueva, actividad, consumo, exportar datos y borrar cuenta. Todas se dibujan con los tokens de design/system.md (Dark Cockpit); las direcciones difieren en estructura, no en paleta.",
+  "feature": "odd/tasks/repintado-dark-cockpit.md",
+  "brief": "Darle identidad visual propia a la sección de perfil de Datara, no sólo color. El brief original está corregido contra el código el 15/12/2026: Datara es local, así que el perfil no tiene correo, ni verificación, ni tipo de cuenta. Ocho superficies reales: nombre, identidad «Perfil local», bloqueo con contraseña y clave de rescate, sesiones activas, aviso de sesión nueva, bitácora, consumo por mes, exportación de la cuenta en un .zip, preferencias de cuatro ajustes y eliminación con espera de 7 días. Todas se dibujan con los tokens de design/system.md (Dark Cockpit); las direcciones difieren en estructura, no en paleta.",
   "artboards": [
     {
       "file": "01-carnet-y-registro.html",
@@ -12,7 +13,63 @@
     {
       "file": "02-consola-de-cuenta.html",
       "title": "B · Consola de la cuenta",
-      "tradeoff": "Franja de instrumentos con el estado (candado, sesiones, consumo, borrado) e índice lateral con una sección a la vez. Cada tema respira y el estado se lee de un golpe; cuesta un click por sección y pierde la vista de conjunto.",
+      "tradeoff": "Franja de instrumentos con el estado (bloqueo, sesiones, consumo, borrado) e índice lateral con una sección a la vez. Cada tema respira y el estado se lee de un golpe; cuesta un click por sección y pierde la vista de conjunto.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-tu-cuenta.html",
+      "title": "B1 · Tu cuenta",
+      "tradeoff": "Nombre editable, identidad «Perfil local» y la contraseña como parte del bloqueo. Sin correo ni verificación: es una app local y el tablero no finge otra cosa.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "05-bloqueo-perfil.html",
+      "title": "B2 · Bloqueo del perfil",
+      "tradeoff": "El bloqueo se activa, no se alterna, y la clave de rescate se muestra una sola vez. Sección corta; el aviso de que no hay interruptor para apagarlo es la pieza que más pesa.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "06-preferencias.html",
+      "title": "B3 · Preferencias",
+      "tradeoff": "Los cuatro ajustes reales (número, fecha, moneda, al abrir) con vista previa. El de número es el único que viaja al prompt, y la pantalla lo dice en vez de dejarlo implícito.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "07-bitacora.html",
+      "title": "B4 · Bitácora",
+      "tradeoff": "Cinco totales del mes y los últimos movimientos, que es lo que el backend devuelve hoy. Es la sección que justifica el índice lateral: una lista que crece no entra en una fila plegable.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "08-consumo.html",
+      "title": "B5 · Consumo",
+      "tradeoff": "Serie de costo de 12 meses (el techo real de la API) con el mes elegido destacado, y el detalle del mes con entrada y salida separadas, deltas contra el mes anterior y una tabla de meses. Un mes con algún turno sin precio se dibuja rayado y dice «costo no disponible»: nunca una suma parcial.",
+      "width": 1440,
+      "height": 1100
+    },
+    {
+      "file": "09-exportar-mi-cuenta.html",
+      "title": "B6 · Exportar mi cuenta",
+      "tradeoff": "Un solo botón para un solo .zip. La ausencia de opciones es el diseño: no hay formatos que elegir, y el tablero lo explica en vez de ofrecer radios falsos.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "10-eliminar-cuenta.html",
+      "title": "B7 · Eliminar cuenta",
+      "tradeoff": "Lo que se borra, la espera de 7 días, la palabra escrita y la salida inmediata del reinicio local. El aviso ahora dice la verdad: una vez programado, el perfil no abre.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "11-bloqueo-por-borrado.html",
+      "title": "B8 · Bloqueo por borrado programado",
+      "tradeoff": "La pantalla que aparece con el borrado programado: no es una tarjeta del perfil, es una pared antes de que cargue la app. Dos salidas y ninguna tercera; el pie explica que no se abren sesiones ni archivos.",
       "width": 1440,
       "height": 900
     },

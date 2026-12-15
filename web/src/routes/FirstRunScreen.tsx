@@ -145,7 +145,6 @@ export default function FirstRunScreen() {
   // so the D3 redirect cannot snatch the analyst back to /login (S5).
   const [showReset, setShowReset] = useState(false);
   const [resetConfirm, setResetConfirm] = useState("");
-  const [startedOver, setStartedOver] = useState(false);
   // The auto-open must fire once per mount, even if the mutation re-renders
   // the screen or StrictMode double-invokes the effect.
   const autoOpened = useRef(false);
@@ -173,28 +172,11 @@ export default function FirstRunScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me.isLoading, me.data, status.isSuccess, status.data]);
 
-  // An install that already has email accounts keeps its login (D3): the local
-  // profile is only offered on an empty database, so this visitor goes to the
-  // email login instead of the creation form. It loses to the auto-open above,
-  // which already returned when a local profile exists.
-  useEffect(() => {
-    if (me.isLoading || me.data) return;
-    if (!status.isSuccess || !status.data) return;
-    if (status.data.exists || !status.data.hosted_accounts) return;
-    // A start-over in progress wins (S5): the analyst just deleted the local
-    // profile on purpose, so the creation form must stay reachable even though
-    // the database still holds email accounts.
-    if (startedOver) return;
-    navigate("/login", { replace: true });
-  }, [
-    me.isLoading,
-    me.data,
-    status.isSuccess,
-    status.data,
-    startedOver,
-    navigate,
-  ]);
-
+  // Local mode always offers the local profile (D3/S5 reversed by the maintainer
+  // on 15/12/2026): the email login is no longer a route here, so the old
+  // redirect to it bounced back and parked this screen on a spinner forever.
+  // When the database also carries email accounts, the form says so instead of
+  // pretending they are not there.
   // The one-time rescue key (T4/D4) outranks every other state: the rescue
   // already opened a session, but the key must be readable before we leave.
   if (newRescueKey !== null) {
@@ -417,8 +399,6 @@ export default function FirstRunScreen() {
                     onSuccess: () => {
                       setShowReset(false);
                       setResetConfirm("");
-                      // Keep the creation form reachable on the way back (S5).
-                      setStartedOver(true);
                     },
                   },
                 )
@@ -462,16 +442,16 @@ export default function FirstRunScreen() {
     );
   }
 
-  // While the redirect to /login is in flight, never flash the name form: this
-  // install offers the email login, not a new local profile (D3). A deliberate
-  // start-over is the exception (S5): the analyst asked for a new profile, so
-  // the creation form must stay reachable even when email accounts exist.
-  if (status.data?.hosted_accounts && !startedOver) return <Loading />;
-
   return (
     <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
       <h1>Crea tu perfil</h1>
       <p>Así es como Datara te va a llamar en este equipo.</p>
+      {status.data?.hosted_accounts && (
+        <p role="note" style={{ color: "#9AA0AA", fontSize: "0.9em" }}>
+          Este equipo también tiene cuentas con correo, pero en modo local no se
+          usan: el perfil local es la puerta de entrada.
+        </p>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();

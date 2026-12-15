@@ -34,6 +34,18 @@ const SURFACES = [
   "../components/ConfirmDialog.tsx",
   "../components/ErrorCard.tsx",
   "../components/ExposureMeter.tsx",
+  // The profile console (T7b.7): the shell, the cards each session repainted
+  // and the pending-deletion wall. `components/ActiveSessionsCard.tsx` joined
+  // in T7b.7b, the last surface of the front to reach zero hex.
+  "../routes/ProfileView.tsx",
+  "../components/PreferencesCard.tsx",
+  "../components/ExportAccountCard.tsx",
+  "../components/ActivityLogCard.tsx",
+  "../components/ActiveSessionsCard.tsx",
+  "../components/UsageCard.tsx",
+  "../components/DeleteAccountDialog.tsx",
+  "../components/PendingDeletionScreen.tsx",
+  "../components/profile/ProfileSectionIcon.tsx",
 ];
 
 /** The file the guard's own control case reads. It is the design system itself:
@@ -55,14 +67,18 @@ const SOURCES = import.meta.glob("../{components,routes,design}/*.{ts,tsx}", {
   eager: true,
 }) as Record<string, string>;
 
-/** One level deeper: `routes/settings/*` and `routes/setup/*` are out of reach
- * of the pattern above, and the Ajustes surface lives there. Kept separate from
- * {@link SOURCES} so the unitless line-height scan keeps its current scope. */
-const NESTED_SOURCES = import.meta.glob("../routes/{settings,setup}/*.{ts,tsx}", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+/** One level deeper: `routes/settings/*`, `routes/setup/*` and
+ * `components/profile/*` are out of reach of the pattern above. Kept separate
+ * from {@link SOURCES} so the unitless line-height scan keeps its current
+ * scope (the hex guard reads {@link ALL_SOURCES}). */
+const NESTED_SOURCES = import.meta.glob(
+  ["../routes/{settings,setup}/*.{ts,tsx}", "../components/profile/*.{ts,tsx}"],
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+) as Record<string, string>;
 
 const ALL_SOURCES = { ...SOURCES, ...NESTED_SOURCES };
 

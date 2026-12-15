@@ -13,6 +13,10 @@ const {
   logoutMock,
   navigateMock,
   deleteMutateMock,
+  cancelMutateMock,
+  sessionsSpy,
+  filesSpy,
+  eventsSpy,
 } = vi.hoisted(() => ({
   useMeMock: vi.fn(),
   configMock: vi.fn(),
@@ -20,6 +24,10 @@ const {
   logoutMock: vi.fn(),
   navigateMock: vi.fn(),
   deleteMutateMock: vi.fn(),
+  cancelMutateMock: vi.fn(),
+  sessionsSpy: vi.fn(),
+  filesSpy: vi.fn(),
+  eventsSpy: vi.fn(),
 }));
 
 vi.mock("../queries/useAuth", () => ({
@@ -32,7 +40,10 @@ vi.mock("../queries/useAuth", () => ({
     isPending: false,
     reset: vi.fn(),
   }),
-  useCancelAccountDeletion: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelAccountDeletion: () => ({
+    mutate: cancelMutateMock,
+    isPending: false,
+  }),
   useActiveSessions: () => ({
     data: { sessions: [], new_session_at: null },
     isLoading: false,
@@ -68,6 +79,53 @@ vi.mock("../queries/useAppConfig", async () => {
   return { ...actual, useAppConfig: () => configMock() };
 });
 
+// D6 (T7b.7): the pending-deletion wall mounts before the shell's data hooks,
+// so the spies below must stay untouched while it is up. Spread the real module
+// so every other export keeps working.
+vi.mock("../queries/useSessions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../queries/useSessions")>();
+  return {
+    ...actual,
+    useSessions: () => {
+      sessionsSpy();
+      return { data: [], isLoading: false, isSuccess: true, isError: false };
+    },
+  };
+});
+
+vi.mock("../queries/useFiles", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../queries/useFiles")>();
+  return {
+    ...actual,
+    useFilesGlobal: () => {
+      filesSpy();
+      return { data: [], isLoading: false, isSuccess: true, isError: false };
+    },
+  };
+});
+
+vi.mock("../lib/useSessionEvents", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../lib/useSessionEvents")>();
+  return {
+    ...actual,
+    useSessionEvents: (opts?: unknown) => {
+      eventsSpy(opts);
+    },
+  };
+});
+
+// `PreferencesProvider` reads `useSettings`; stub it so the wall mounts without
+// a live request. `useUpdateSettings` is kept so the module shape stays whole.
+vi.mock("../queries/useSettings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../queries/useSettings")>();
+  return {
+    ...actual,
+    useSettings: () => ({ data: { user_id: 1 }, isLoading: false }),
+    useUpdateSettings: () => ({ mutate: vi.fn(), isPending: false }),
+  };
+});
+
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
   return { ...actual, useNavigate: () => navigateMock };
@@ -75,7 +133,11 @@ vi.mock("react-router-dom", async (importOriginal) => {
 
 import ProfileView from "../routes/ProfileView";
 import AppShell from "../routes/AppShell";
-import { PendingDeletionScreen } from "../components/PendingDeletionScreen";
+import {
+  PendingDeletionScreen,
+  PENDING_DELETION_HEADING,
+} from "../components/PendingDeletionScreen";
+import { formatTimestamp } from "../lib/preferences";
 
 function localUser() {
   return {
@@ -176,6 +238,8 @@ describe("ProfileView one password story (F1 / T2)", () => {
     statusMock.mockReturnValue(unlockedStatus());
 
     renderWithProviders(<ProfileView />);
+    // T7b.1: one section is mounted at a time, so open the lock from the index.
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
 
     // The profile has no password, so the generic form cannot work: the lock
     // section owns it instead.
@@ -211,6 +275,8 @@ describe("ProfileView one password story (F1 / T2)", () => {
  * landing -- the pending-deletion screen repeats the deadline as soon as the
  * profile is unlocked. */
 function openAndConfirmDeletion() {
+  // T7b.1: the danger zone lives in its own section; reach it from the index.
+  fireEvent.click(screen.getByRole("button", { name: "Eliminar cuenta" }));
   fireEvent.click(screen.getByRole("button", { name: "Eliminar mi cuenta" }));
   const dialog = screen.getByRole("dialog", { name: "Eliminar cuenta" });
   fireEvent.change(
@@ -320,5 +386,79 @@ describe("AppShell lost-session landing (F1 / T1)", () => {
     await waitFor(() =>
       expect(navigateMock).toHaveBeenCalledWith("/login", { replace: true }),
     );
+  });
+});
+
+/* D6 (T7b.7): a scheduled deletion locks the app before the shell's data hooks
+ * run, so the wall's closing note ("no se abren sesiones, archivos ni conexión
+ * con el modelo") is a guarantee this probe pins: none of the session/file/SSE
+ * hooks may fire while the wall is up. */
+describe("AppShell pending-deletion data isolation (D6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useMeMock.mockReturnValue({
+      data: {
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: "2099-01-01 00:00:00",
+      },
+      isLoading: false,
+      error: null,
+    });
+    configMock.mockReturnValue(localConfig());
+    statusMock.mockReturnValue(unlockedStatus());
+  });
+
+  it("shows the wall and opens no session, file or SSE hook", () => {
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+
+    expect(
+      screen.getByRole("heading", { name: PENDING_DELETION_HEADING }),
+    ).toBeTruthy();
+    expect(sessionsSpy).not.toHaveBeenCalled();
+    expect(filesSpy).not.toHaveBeenCalled();
+    expect(eventsSpy).not.toHaveBeenCalled();
+  });
+});
+
+/* T7b.6: board 11 (`Bloqueo por borrado`) repainted on the Dark Cockpit wall.
+ * The screen's placement and endpoints do not move; these tests pin the wall's
+ * content and that the cancel call still goes to the existing mutation while
+ * the logout leaves the schedule untouched. */
+describe("PendingDeletionScreen wall (T7b.6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    logoutMock.mockResolvedValue(undefined);
+    configMock.mockReturnValue(localConfig());
+  });
+
+  it("renders the heading, the formatted deadline, the body and exactly two exits", () => {
+    renderWithProviders(<PendingDeletionScreen deadline="2099-01-01 00:00:00" />);
+
+    expect(
+      screen.getByRole("heading", { name: PENDING_DELETION_HEADING }),
+    ).toBeTruthy();
+    const deadline = screen.getByText(/Eliminación programada/).closest("p");
+    expect(deadline?.textContent).toContain(
+      formatTimestamp("2099-01-01 00:00:00"),
+    );
+    expect(
+      screen.getByText(/Mientras esté programado el borrado no puedes usar la app/),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Cancelar el borrado", "Cerrar sesión"]);
+  });
+
+  it("cancels through the existing endpoint and the logout leaves the schedule untouched", async () => {
+    renderWithProviders(<PendingDeletionScreen deadline="2099-01-01 00:00:00" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar el borrado" }));
+    expect(cancelMutateMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    await waitFor(() => expect(logoutMock).toHaveBeenCalledTimes(1));
+    expect(cancelMutateMock).toHaveBeenCalledTimes(1);
   });
 });
