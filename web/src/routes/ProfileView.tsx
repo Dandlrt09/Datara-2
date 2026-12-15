@@ -1038,7 +1038,7 @@ export default function ProfileView() {
     : "account";
 
   return (
-    <div style={{ maxWidth: 1120 }}>
+    <div style={{ maxWidth: 1120, margin: "0 auto", width: "100%" }}>
       <p style={eyebrowStyle}>Tu cuenta</p>
       <h1 style={pageTitleStyle}>{name}</h1>
 
