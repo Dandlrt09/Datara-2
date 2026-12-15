@@ -1,13 +1,21 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   LOCAL_PASSWORD_MIN_LENGTH,
+  useActiveSessions,
   useLocalProfileLock,
   useLocalProfileStatus,
   useMe,
   useLogout,
 } from "../queries/useAuth";
 import { useAppConfig } from "../queries/useAppConfig";
+import { useUsage } from "../queries/useUsage";
+import {
+  formatCost,
+  formatNumber,
+  formatTimestamp,
+  usePreferences,
+} from "../lib/preferences";
 import {
   ChangePasswordDialog,
   PASSWORD_CHANGED_NOTICE,
@@ -26,16 +34,25 @@ import {
   DELETION_SCHEDULED_NOTICE,
 } from "../components/DeleteAccountDialog";
 import { NameDialog, NAME_UPDATED_NOTICE } from "../components/NameDialog";
+import {
+  ProfileSectionIcon,
+  type ProfileSectionIconName,
+} from "../components/profile/ProfileSectionIcon";
 import { resolveDisplayName } from "../lib/displayName";
 import { LOCK_SECTION_ID } from "../lib/desktopBridge";
 import { COPY } from "./setup/copy";
-import { colors, typography } from "../design/tokens";
+import { font, palette, radius } from "../design/tokens";
 
-// The mockup (Pantallas/settings/perfil.txt) is the structural reference; the
-// colors stay on the app's current light inline style (S7).
+/* Dark Cockpit (T7b.1). The screen is a console: three instruments on top, an
+ * index of sections on the left and exactly one section mounted at a time.
+ * The cards keep their own internal markup for now (each one migrates in its
+ * own session, T7b.3-T7b.6); this file only owns the shell and migrates its
+ * own colours so nothing light is left inside it. */
+
 const cardStyle = {
-  border: `1px solid ${colors.borderLight}`,
-  borderRadius: 8,
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.md,
   padding: 24,
   marginBottom: 16,
 } as const;
@@ -48,12 +65,12 @@ const rowStyle = {
 } as const;
 
 const rowLabelStyle = {
-  color: colors.textPrimary,
+  color: palette.ink,
   display: "block",
 } as const;
 
 const rowSublabelStyle = {
-  color: colors.textMuted,
+  color: palette.inkDim,
   fontSize: "0.85em",
 } as const;
 
@@ -61,28 +78,28 @@ const secondaryButtonStyle = {
   padding: "6px 12px",
   fontSize: 13,
   borderRadius: 6,
-  border: `1px solid ${colors.borderLight}`,
-  background: "#fff",
-  color: colors.textPrimary,
+  border: `1px solid ${palette.borderSubtle}`,
+  background: palette.surfaceRaised,
+  color: palette.ink,
   cursor: "pointer",
   flexShrink: 0,
 } as const;
 
 const sectionTitleStyle = {
   margin: "0 0 8px",
-  color: colors.textPrimary,
+  color: palette.ink,
   fontSize: "1.1em",
 } as const;
 
 // The S1 notice: a line of copy that is itself the link into the lock section.
 const noLockNoticeStyle = {
   margin: "12px 0 0",
-  color: colors.textMuted,
+  color: palette.inkDim,
   fontSize: "0.9em",
 } as const;
 
 const noLockNoticeLinkStyle = {
-  color: colors.accent,
+  color: palette.accent,
   textDecoration: "underline",
 } as const;
 
@@ -90,7 +107,207 @@ const inputStyle = {
   width: "100%",
   padding: 8,
   boxSizing: "border-box",
+  background: palette.surfaceSunken,
+  color: palette.ink,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.md,
 } as const;
+
+/* ==================================================================== *
+ * The instruments strip                                                *
+ * ==================================================================== */
+
+const stripStyle = {
+  display: "grid",
+  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.lg,
+  margin: "16px 0 24px",
+  overflow: "hidden",
+} as const;
+
+const gaugeStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 2,
+  minWidth: 0,
+  padding: "14px 18px",
+  borderLeft: `1px solid ${palette.gridline}`,
+} as const;
+
+const gaugeLabelStyle = {
+  margin: 0,
+  fontSize: 11,
+  letterSpacing: "0.04em",
+  textTransform: "uppercase",
+  fontWeight: 500,
+  color: palette.inkDim,
+} as const;
+
+const gaugeReadingStyle = {
+  display: "flex",
+  alignItems: "baseline",
+  gap: 6,
+  margin: 0,
+  fontFamily: font.mono,
+  fontSize: 17,
+  fontWeight: 500,
+  lineHeight: "24px",
+  color: palette.ink,
+} as const;
+
+const gaugeUnitStyle = {
+  fontSize: 12,
+  fontWeight: 400,
+  color: palette.inkDim,
+} as const;
+
+const gaugeSubStyle = {
+  margin: 0,
+  fontSize: 12,
+  lineHeight: "18px",
+  color: palette.inkDim,
+} as const;
+
+const ledStyle = {
+  width: 7,
+  height: 7,
+  borderRadius: 9999,
+  flex: "none",
+  alignSelf: "center",
+} as const;
+
+/** One instrument of the strip. `first` drops the left hairline on the cell
+ * that opens the row (inline styles cannot reach `:first-child`). */
+function Gauge({
+  label,
+  reading,
+  unit,
+  sub,
+  led,
+  first = false,
+}: {
+  label: string;
+  reading: string;
+  unit?: string;
+  sub?: string;
+  led?: string;
+  first?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      style={first ? { ...gaugeStyle, borderLeft: "none" } : gaugeStyle}
+    >
+      <p style={gaugeLabelStyle}>{label}</p>
+      <p style={gaugeReadingStyle}>
+        {led !== undefined && (
+          <span aria-hidden="true" style={{ ...ledStyle, background: led }} />
+        )}
+        {reading}
+        {unit && <span style={gaugeUnitStyle}>{unit}</span>}
+      </p>
+      {sub && <p style={gaugeSubStyle}>{sub}</p>}
+    </div>
+  );
+}
+
+/** The lock instrument. Hosted accounts have no local lock at all, so the
+ * reading is an em dash and the local-profile query is never asked (same rule
+ * `AppShell`'s lock step follows). */
+function LockGauge({ first }: { first?: boolean }) {
+  const config = useAppConfig();
+  if (config.data?.mode !== "local") {
+    return <Gauge first={first} label="Bloqueo" reading="—" />;
+  }
+  return <LocalLockGauge first={first} />;
+}
+
+function LocalLockGauge({ first }: { first?: boolean }) {
+  const status = useLocalProfileStatus();
+  if (!status.data) {
+    return <Gauge first={first} label="Bloqueo" reading="—" />;
+  }
+  if (status.data.locked) {
+    return (
+      <Gauge
+        first={first}
+        label="Bloqueo"
+        reading="Bloqueado"
+        led={palette.success}
+        sub="Pide contraseña al abrir"
+      />
+    );
+  }
+  return (
+    <Gauge
+      first={first}
+      label="Bloqueo"
+      reading="Sin bloqueo"
+      led={palette.inkDim}
+      sub="Actívalo para que pida contraseña"
+    />
+  );
+}
+
+/** Open sessions right now: how many, and when the newest one was last seen. */
+function SessionsGauge({ first }: { first?: boolean }) {
+  const { data, isPending, isError } = useActiveSessions();
+  const { dateFormat } = usePreferences();
+  if (isPending || isError || !data) {
+    return <Gauge first={first} label="Sesiones" reading="—" />;
+  }
+  const sessions = data.sessions ?? [];
+  const latest = sessions.reduce<string | null>((acc, session) => {
+    if (!session.last_seen_at) return acc;
+    if (!acc || session.last_seen_at > acc) return session.last_seen_at;
+    return acc;
+  }, null);
+  return (
+    <Gauge
+      first={first}
+      label="Sesiones"
+      reading={String(sessions.length)}
+      unit={sessions.length === 1 ? "dispositivo" : "dispositivos"}
+      sub={
+        latest
+          ? `La última, ${formatTimestamp(latest, dateFormat)}`
+          : "Sin sesiones abiertas"
+      }
+    />
+  );
+}
+
+/** The current UTC month's consumption. `GET /api/usage` does not promise the
+ * newest month is first, so the entry is matched by `YYYY-MM`, never `months[0]`;
+ * no match, loading or error reads as an em dash. */
+function UsageGauge({ first }: { first?: boolean }) {
+  const { data, isPending, isError } = useUsage();
+  const { numberFormat, currencySymbol } = usePreferences();
+  if (isPending || isError || !data) {
+    return <Gauge first={first} label="Consumo" reading="—" />;
+  }
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const month = data.months.find((entry) => entry.month === currentMonth);
+  if (!month) {
+    return <Gauge first={first} label="Consumo" reading="—" />;
+  }
+  const tokens = month.tokens_in + month.tokens_out;
+  const cost =
+    month.cost_known && month.cost_usd !== null
+      ? formatCost(month.cost_usd, currencySymbol)
+      : "—";
+  return (
+    <Gauge
+      first={first}
+      label="Consumo"
+      reading={cost}
+      sub={`${formatNumber(tokens, numberFormat)} tokens este mes`}
+    />
+  );
+}
 
 /**
  * The optional local lock (F1 / T4, D4), rendered only in local mode.
@@ -116,7 +333,7 @@ function LocalLockSection() {
   // analyst has copied it (nothing here persists it).
   if (rescueKey !== null) {
     return (
-      <section id={LOCK_SECTION_ID} style={cardStyle}>
+      <section style={cardStyle}>
         <h2 style={sectionTitleStyle}>Guarda tu clave de rescate</h2>
         <p style={{ ...rowSublabelStyle, marginTop: 0 }}>
           Esta clave se muestra una sola vez. Si olvidas la contraseña, es la
@@ -124,8 +341,8 @@ function LocalLockSection() {
         </p>
         <pre
           style={{
-            fontFamily: typography.fontMono,
-            background: "#f5f5f5",
+            fontFamily: font.mono,
+            background: palette.surfaceSunken,
             padding: 12,
             borderRadius: 6,
             overflowWrap: "anywhere",
@@ -147,7 +364,7 @@ function LocalLockSection() {
           >
             {copied ? "Copiada" : "Copiar"}
           </button>
-          <span role="alert" style={{ color: "#b26a00", fontSize: "0.9em" }}>
+          <span role="alert" style={{ color: palette.warning, fontSize: "0.9em" }}>
             Guárdala en un lugar seguro. No se vuelve a mostrar.
           </span>
         </div>
@@ -159,7 +376,7 @@ function LocalLockSection() {
 
   if (status.data?.locked) {
     return (
-      <section id={LOCK_SECTION_ID} style={cardStyle}>
+      <section style={cardStyle}>
         <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
         <p style={{ margin: 0 }}>Tu perfil está bloqueado con una contraseña.</p>
         <p style={{ ...rowSublabelStyle, marginBottom: 0 }}>
@@ -193,7 +410,7 @@ function LocalLockSection() {
   };
 
   return (
-    <section id={LOCK_SECTION_ID} style={cardStyle}>
+    <section style={cardStyle}>
       <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
       <p style={{ ...rowSublabelStyle, marginTop: 0 }}>
         Protege tu perfil con una contraseña. Cada vez que abras Datara en este
@@ -231,7 +448,7 @@ function LocalLockSection() {
           />
         </div>
         {error && (
-          <p role="alert" style={{ color: "#c62828", margin: "0 0 12px" }}>
+          <p role="alert" style={{ color: palette.errorText, margin: "0 0 12px" }}>
             {error}
           </p>
         )}
@@ -287,24 +504,32 @@ function ChangePasswordRow({ onChange }: { onChange: () => void }) {
 }
 
 /**
- * The Sesión card (S1).
+ * The Sesión row (S1), mounted inside `Tu cuenta` (T7b.1).
  *
  * A local profile without a lock has no logout semantics: signing out deletes
  * the session and `/first-run` opens the profile straight back, so the control
  * is refused and the notice points at the lock section. The status query is
- * local-only, so the card is split the way `AppShell`'s lock step is: a hosted
+ * local-only, so the row is split the way `AppShell`'s lock step is: a hosted
  * account never asks for the local profile.
  */
-function LogoutCard({
+function LogoutRowGroup({
   onLogout,
   isPending,
+  onOpenLock,
 }: {
   onLogout: () => void;
   isPending: boolean;
+  onOpenLock: () => void;
 }) {
   const config = useAppConfig();
   if (config.data?.mode === "local") {
-    return <LocalLogoutCard onLogout={onLogout} isPending={isPending} />;
+    return (
+      <LocalLogoutCard
+        onLogout={onLogout}
+        isPending={isPending}
+        onOpenLock={onOpenLock}
+      />
+    );
   }
   return <LogoutRow onLogout={onLogout} isPending={isPending} />;
 }
@@ -312,9 +537,11 @@ function LogoutCard({
 function LocalLogoutCard({
   onLogout,
   isPending,
+  onOpenLock,
 }: {
   onLogout: () => void;
   isPending: boolean;
+  onOpenLock: () => void;
 }) {
   const status = useLocalProfileStatus();
   // Only an EXPLICIT "no lock" refuses the logout: while the status is still
@@ -326,6 +553,7 @@ function LocalLogoutCard({
       isPending={isPending}
       disabled={noLock}
       notice={noLock ? COPY.PROFILE.NO_LOCK_LOGOUT_NOTICE : null}
+      onOpenLock={onOpenLock}
     />
   );
 }
@@ -335,11 +563,13 @@ function LogoutRow({
   isPending,
   disabled = false,
   notice = null,
+  onOpenLock,
 }: {
   onLogout: () => void;
   isPending: boolean;
   disabled?: boolean;
   notice?: string | null;
+  onOpenLock?: () => void;
 }) {
   const blocked = disabled || isPending;
   return (
@@ -363,7 +593,20 @@ function LogoutRow({
       </div>
       {notice && (
         <p role="status" style={noLockNoticeStyle}>
-          <a href={`#${LOCK_SECTION_ID}`} style={noLockNoticeLinkStyle}>
+          <a
+            href={`#${LOCK_SECTION_ID}`}
+            onClick={
+              onOpenLock
+                ? (event) => {
+                    // The same activation path the index uses, instead of
+                    // relying on the browser's scroll to the anchor.
+                    event.preventDefault();
+                    onOpenLock();
+                  }
+                : undefined
+            }
+            style={noLockNoticeLinkStyle}
+          >
             {notice}
           </a>
         </p>
@@ -372,16 +615,108 @@ function LogoutRow({
   );
 }
 
+/* ==================================================================== *
+ * The section index                                                    *
+ * ==================================================================== */
+
+type SectionId =
+  | "account"
+  | "lock"
+  | "sessions"
+  | "preferences"
+  | "activity"
+  | "usage"
+  | "export"
+  | "danger";
+
+interface NavSection {
+  id: SectionId;
+  label: string;
+  icon: ProfileSectionIconName;
+  danger?: boolean;
+}
+
+/** The eight sections of the console, in the board's order. `Bloqueo del
+ * perfil` exists only in local mode: hosted has no lock at all, so the entry
+ * (and its section) are not drawn there. */
+function navSections(isLocalMode: boolean): NavSection[] {
+  const sections: NavSection[] = [
+    { id: "account", label: "Tu cuenta", icon: "user" },
+  ];
+  if (isLocalMode) {
+    sections.push({ id: "lock", label: "Bloqueo del perfil", icon: "lock" });
+  }
+  sections.push(
+    { id: "sessions", label: "Sesiones activas", icon: "devices" },
+    { id: "preferences", label: "Preferencias", icon: "sliders" },
+    { id: "activity", label: "Bitácora", icon: "activity" },
+    { id: "usage", label: "Consumo", icon: "bars" },
+    { id: "export", label: "Exportar mi cuenta", icon: "export" },
+    { id: "danger", label: "Eliminar cuenta", icon: "trash", danger: true },
+  );
+  return sections;
+}
+
+/** `#local-lock` (the close-guard and logout links) opens the lock section. */
+const HASH_SECTIONS: Record<string, SectionId> = {
+  [LOCK_SECTION_ID]: "lock",
+};
+
+const consoleStyle = {
+  display: "grid",
+  gridTemplateColumns: "264px minmax(0, 1fr)",
+  gap: 20,
+  alignItems: "start",
+} as const;
+
+/** The one mounted section's column. It is a plain cell (the cards keep their
+ * own chrome until their own session repaints them), but it must be a single
+ * grid child so both cards of `Tu cuenta` stack instead of landing in two
+ * different cells. */
+const stageStyle = {
+  minWidth: 0,
+} as const;
+
+const indexStyle = {
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.lg,
+  padding: 8,
+  position: "sticky",
+  top: 0,
+} as const;
+
+function indexItemStyle(active: boolean, danger: boolean) {
+  return {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    width: "100%",
+    padding: "8px 10px",
+    border: 0,
+    borderRadius: radius.md,
+    background: active ? palette.accentSubtle : "none",
+    color: danger ? palette.errorText : active ? palette.accent : palette.inkDim,
+    fontFamily: "inherit",
+    fontSize: 13,
+    textAlign: "left",
+    cursor: "pointer",
+    transition: "var(--d-transition-control)",
+  } as const;
+}
+
 /**
- * The Perfil screen: account data (read-only), password change and the current
- * session's logout.
+ * The Perfil screen: the account console (F1 / T7b.1).
  *
  * Reached from the sidebar user block (S6). The name is editable here (T1) and
  * the email itself is read-only (S3); logout lives here rather than in the
- * sidebar (D1).
+ * sidebar (D1). Exactly one section is mounted at a time; the index marks the
+ * active one with `aria-current`, and the section stays reachable through the
+ * `#local-lock` hash the close-guard and the logout notice already use.
  */
 export default function ProfileView() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { data: user, isPending, isFetching, fetchStatus, isError, error, refetch } =
     useMe();
   // F7 (T10): resolve the profile observer's real state, so a paused (offline)
@@ -393,6 +728,22 @@ export default function ProfileView() {
   const [nameDialogOpen, setNameDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [active, setActive] = useState<SectionId>("account");
+
+  // The hash is a real navigable target (`DesktopCloseGuard` navigates to
+  // `/app/profile#local-lock` and the logout notice points at the same anchor),
+  // so it opens the matching section on mount, when the router's hash changes
+  // and when a plain anchor changes the browser hash.
+  useEffect(() => {
+    const applyHash = () => {
+      const raw = window.location.hash || location.hash;
+      const target = HASH_SECTIONS[raw.replace(/^#/, "")];
+      if (target) setActive(target);
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [location.hash]);
 
   const handleLogout = async () => {
     await logout.mutateAsync();
@@ -462,151 +813,213 @@ export default function ProfileView() {
   const email = user.email?.trim() ? user.email : null;
   const address = email ?? "Perfil local";
 
+  const sections = navSections(config.data?.mode === "local");
+  // A hash can name a section the current mode does not have (a hosted account
+  // asked for the lock); fall back to the account section rather than render a
+  // section the index does not list.
+  const activeSection = sections.some((section) => section.id === active)
+    ? active
+    : "account";
+
   return (
-    <div style={{ maxWidth: 560 }}>
-      <h1 style={{ margin: "0 0 16px", color: colors.textPrimary }}>Perfil</h1>
+    <div style={{ maxWidth: 1120 }}>
+      <h1 style={{ margin: "0 0 16px", color: palette.ink }}>Perfil</h1>
 
       {notice && (
         <p
           role="status"
-          style={{ marginTop: 0, marginBottom: 16, color: colors.textMuted }}
+          style={{ marginTop: 0, marginBottom: 16, color: palette.inkDim }}
         >
           {notice}
         </p>
       )}
 
-
       <NewSessionNotice />
 
-      <section style={cardStyle}>
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <div
-            aria-hidden="true"
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: "50%",
-              background: "#f0f0f0",
-              color: colors.textPrimary,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "1.25em",
-              fontWeight: 600,
-              flexShrink: 0,
-            }}
-          >
-            {initial}
-          </div>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 2,
-              minWidth: 0,
-            }}
-          >
-            <h2
-              style={{ margin: 0, color: colors.textPrimary, overflowWrap: "anywhere" }}
-            >
-              {name}
-            </h2>
-            <span
+      <section aria-label="Estado de la cuenta" style={stripStyle}>
+        <LockGauge first />
+        <SessionsGauge />
+        <UsageGauge />
+      </section>
+
+      <div style={consoleStyle}>
+        <nav aria-label="Secciones del perfil" style={indexStyle}>
+          {sections.map((section) => {
+            const isActive = section.id === activeSection;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                id={section.id === "lock" ? LOCK_SECTION_ID : undefined}
+                aria-current={isActive ? "true" : undefined}
+                onClick={() => setActive(section.id)}
+                style={indexItemStyle(isActive, section.danger === true)}
+              >
+                <ProfileSectionIcon name={section.icon} />
+                {section.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div style={stageStyle}>
+          {activeSection === "account" && (
+            <>
+              <section style={cardStyle}>
+                <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: "50%",
+                      background: palette.surfaceRaised,
+                      color: palette.ink,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "1.25em",
+                      fontWeight: 600,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {initial}
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 2,
+                      minWidth: 0,
+                    }}
+                  >
+                    <h2
+                      style={{
+                        margin: 0,
+                        color: palette.ink,
+                        overflowWrap: "anywhere",
+                      }}
+                    >
+                      {name}
+                    </h2>
+                    <span
+                      style={{
+                        fontFamily: font.mono,
+                        fontSize: "0.85em",
+                        color: palette.inkDim,
+                      }}
+                    >
+                      {address}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    borderTop: `1px solid ${palette.borderSubtle}`,
+                    margin: "20px 0",
+                  }}
+                />
+
+                <div style={rowStyle}>
+                  <div>
+                    <span style={rowLabelStyle}>Nombre</span>
+                    <span style={rowSublabelStyle}>
+                      Así te mostramos en la app.
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <span style={{ color: palette.ink, overflowWrap: "anywhere" }}>
+                      {name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setNameDialogOpen(true)}
+                      style={secondaryButtonStyle}
+                    >
+                      Editar
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ ...rowStyle, marginTop: 20 }}>
+                  <div>
+                    <span style={rowLabelStyle}>
+                      {email ? "Correo electrónico" : "Cuenta"}
+                    </span>
+                    <span style={rowSublabelStyle}>
+                      {email
+                        ? "Se usa para iniciar sesión."
+                        : "Sin correo. Este perfil vive en este equipo."}
+                    </span>
+                  </div>
+                  <span
+                    style={{
+                      fontFamily: font.mono,
+                      fontSize: "0.85em",
+                      color: email ? palette.ink : palette.inkDim,
+                    }}
+                  >
+                    {address}
+                  </span>
+                </div>
+
+                <PasswordRow onChange={() => setDialogOpen(true)} />
+              </section>
+
+              <LogoutRowGroup
+                onLogout={handleLogout}
+                isPending={logout.isPending}
+                onOpenLock={() => setActive("lock")}
+              />
+            </>
+          )}
+
+          {activeSection === "lock" && <LocalLockSection />}
+
+          {activeSection === "sessions" && <ActiveSessionsCard />}
+
+          {activeSection === "preferences" && <PreferencesCard />}
+
+          {activeSection === "activity" && <ActivityLogCard />}
+
+          {activeSection === "usage" && <UsageCard />}
+
+          {activeSection === "export" && <ExportAccountCard />}
+
+          {activeSection === "danger" && (
+            <section
               style={{
-                fontFamily: typography.fontMono,
-                fontSize: "0.85em",
-                color: colors.textMuted,
+                ...cardStyle,
+                borderColor: palette.error,
+                background: palette.errorSurface,
               }}
             >
-              {address}
-            </span>
-          </div>
+              <div style={rowStyle}>
+                <div>
+                  <span style={{ ...rowLabelStyle, color: palette.errorText }}>
+                    Eliminar cuenta
+                  </span>
+                  <span style={rowSublabelStyle}>
+                    Se borra en 7 días. Puedes cancelarlo antes de esa fecha.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDeleteDialogOpen(true)}
+                  style={{
+                    ...secondaryButtonStyle,
+                    color: palette.errorText,
+                    borderColor: palette.error,
+                  }}
+                >
+                  Eliminar mi cuenta
+                </button>
+              </div>
+            </section>
+          )}
         </div>
-
-        <div
-          style={{ borderTop: `1px solid ${colors.borderLight}`, margin: "20px 0" }}
-        />
-
-        <div style={rowStyle}>
-          <div>
-            <span style={rowLabelStyle}>Nombre</span>
-            <span style={rowSublabelStyle}>
-              Así te mostramos en la app.
-            </span>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ color: colors.textPrimary, overflowWrap: "anywhere" }}>
-              {name}
-            </span>
-            <button
-              type="button"
-              onClick={() => setNameDialogOpen(true)}
-              style={secondaryButtonStyle}
-            >
-              Editar
-            </button>
-          </div>
-        </div>
-
-        <div style={{ ...rowStyle, marginTop: 20 }}>
-          <div>
-            <span style={rowLabelStyle}>
-              {email ? "Correo electrónico" : "Cuenta"}
-            </span>
-            <span style={rowSublabelStyle}>
-              {email
-                ? "Se usa para iniciar sesión."
-                : "Sin correo. Este perfil vive en este equipo."}
-            </span>
-          </div>
-          <span
-            style={{
-              fontFamily: typography.fontMono,
-              fontSize: "0.85em",
-              color: email ? colors.textPrimary : colors.textMuted,
-            }}
-          >
-            {address}
-          </span>
-        </div>
-
-        <PasswordRow onChange={() => setDialogOpen(true)} />
-      </section>
-
-      {/* The local lock exists only where there is no email (F1 / T4, D4). */}
-      {config.data?.mode === "local" && <LocalLockSection />}
-
-      <LogoutCard onLogout={handleLogout} isPending={logout.isPending} />
-
-      <ActiveSessionsCard />
-      <ActivityLogCard />
-      <UsageCard />
-
-      <ExportAccountCard />
-
-      <PreferencesCard />
-
-      <section
-        style={{ ...cardStyle, borderColor: "#f2b8b5", background: "#fff8f7" }}
-      >
-        <div style={rowStyle}>
-          <div>
-            <span style={{ ...rowLabelStyle, color: "#c62828" }}>
-              Eliminar cuenta
-            </span>
-            <span style={rowSublabelStyle}>
-              Se borra en 7 días. Puedes cancelarlo antes de esa fecha.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setDeleteDialogOpen(true)}
-            style={{ ...secondaryButtonStyle, color: "#c62828", borderColor: "#f2b8b5" }}
-          >
-            Eliminar mi cuenta
-          </button>
-        </div>
-      </section>
+      </div>
 
       <NameDialog
         open={nameDialogOpen}

@@ -1,17 +1,29 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import ProfileView from "../routes/ProfileView";
 import { NAME_UPDATED_NOTICE } from "../components/NameDialog";
+import { COPY } from "../routes/setup/copy";
 
-const { useMeMock, logoutMock, navigateMock, updateNameState, meRefetch } =
-  vi.hoisted(() => ({
-    useMeMock: vi.fn(),
-    logoutMock: vi.fn(),
-    navigateMock: vi.fn(),
-    updateNameState: { mutate: vi.fn(), pending: false },
-    meRefetch: vi.fn(),
-  }));
+const {
+  useMeMock,
+  logoutMock,
+  navigateMock,
+  updateNameState,
+  meRefetch,
+  configMock,
+  statusMock,
+  usageMock,
+} = vi.hoisted(() => ({
+  useMeMock: vi.fn(),
+  logoutMock: vi.fn(),
+  navigateMock: vi.fn(),
+  updateNameState: { mutate: vi.fn(), pending: false },
+  meRefetch: vi.fn(),
+  configMock: vi.fn(),
+  statusMock: vi.fn(),
+  usageMock: vi.fn(),
+}));
 
 vi.mock("../queries/useAuth", () => ({
   useMe: () => useMeMock(),
@@ -36,6 +48,14 @@ vi.mock("../queries/useAuth", () => ({
   useCloseSession: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useCloseOtherSessions: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useAcknowledgeNewSession: () => ({ mutate: vi.fn(), isPending: false }),
+  useLocalProfileStatus: () => statusMock(),
+  useLocalProfileLock: () => ({ mutate: vi.fn(), isPending: false }),
+  LOCAL_PASSWORD_MIN_LENGTH: 8,
+}));
+
+vi.mock("../queries/useAppConfig", () => ({
+  useAppConfig: () => configMock(),
+  emailFlowsEnabled: () => true,
 }));
 
 vi.mock("../queries/useActivity", () => ({
@@ -57,16 +77,7 @@ vi.mock("../queries/useActivity", () => ({
 // The cards below ProfileView talk to their own queries; keep them resolved so
 // this suite isolates the profile states (F7 / T6).
 vi.mock("../queries/useUsage", () => ({
-  useUsage: () => ({
-    data: { months: [] },
-    isLoading: false,
-    isPending: false,
-    isFetching: false,
-    fetchStatus: "idle",
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useUsage: () => usageMock(),
 }));
 
 vi.mock("../queries/useSettings", () => ({
@@ -103,6 +114,27 @@ describe("ProfileView", () => {
       isError: false,
       error: null,
       refetch: meRefetch,
+    });
+    configMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: false,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    usageMock.mockReturnValue({
+      data: { months: [] },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
     });
   });
 
@@ -206,6 +238,8 @@ describe("ProfileView", () => {
   it("opens the delete-account dialog from the danger zone", () => {
     renderWithProviders(<ProfileView />);
 
+    // The danger zone lives in its own section: reach it from the index first.
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar cuenta" }));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar mi cuenta" }));
 
     expect(screen.getByRole("dialog", { name: "Eliminar cuenta" })).toBeTruthy();
@@ -282,5 +316,130 @@ describe("ProfileView", () => {
 
     expect(screen.queryByRole("heading", { name: "Perfil" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+  });
+});
+
+/* T7b.1 (direction B, the account console): the screen is a shell of three
+ * instruments, an index of sections and one section mounted at a time. These
+ * are the new behaviors; the tests above keep every original assertion and
+ * only navigate the index first. */
+describe("ProfileView console shell (T7b.1)", () => {
+  beforeEach(() => {
+    // This suite is a sibling of the one above, so it sets its own profile.
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: null, name: "Ana", pending_deletion_at: null },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+    configMock.mockReturnValue({ data: { mode: "local" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: false,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    window.location.hash = "";
+  });
+
+  it("renders one section at a time, starting with Tu cuenta", () => {
+    renderWithProviders(<ProfileView />);
+
+    // Tu cuenta is mounted (its logout row is here); the other sections are not.
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Consumo" })).toBeNull();
+  });
+
+  it("switches to the lock section from its index entry", () => {
+    renderWithProviders(<ProfileView />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeTruthy();
+    // The section that was mounted is gone again.
+    expect(screen.queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
+  });
+
+  it("opens the lock section when the URL carries the #local-lock hash", () => {
+    renderWithProviders(<ProfileView />, { route: "/app/profile#local-lock" });
+
+    expect(
+      screen.getByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeTruthy();
+  });
+
+  it("reaches the lock section from the logout notice link", () => {
+    renderWithProviders(<ProfileView />);
+
+    fireEvent.click(
+      screen.getByRole("link", { name: COPY.PROFILE.NO_LOCK_LOGOUT_NOTICE }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeTruthy();
+  });
+
+  it("shows an em dash for the lock gauge on a hosted account", () => {
+    configMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
+    renderWithProviders(<ProfileView />);
+
+    const gauge = within(screen.getByRole("group", { name: "Bloqueo" }));
+    expect(gauge.getByText("—")).toBeTruthy();
+  });
+
+  it("reads the current UTC month in the consumption gauge, not the first entry", () => {
+    configMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    usageMock.mockReturnValue({
+      data: {
+        months: [
+          {
+            month: "2020-01",
+            tokens_in: 1,
+            tokens_out: 1,
+            cost_usd: 9,
+            cost_known: true,
+            analyses: 0,
+            archives: 0,
+          },
+          {
+            month: currentMonth,
+            tokens_in: 1000,
+            tokens_out: 234,
+            cost_usd: 0.5,
+            cost_known: true,
+            analyses: 1,
+            archives: 0,
+          },
+        ],
+      },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<ProfileView />);
+
+    const gauge = within(screen.getByRole("group", { name: "Consumo" }));
+    expect(gauge.getByText("US$ 0,5000")).toBeTruthy();
+    expect(gauge.getByText(/1\.234 tokens/)).toBeTruthy();
   });
 });

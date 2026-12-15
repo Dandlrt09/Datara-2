@@ -176,6 +176,8 @@ describe("ProfileView one password story (F1 / T2)", () => {
     statusMock.mockReturnValue(unlockedStatus());
 
     renderWithProviders(<ProfileView />);
+    // T7b.1: one section is mounted at a time, so open the lock from the index.
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
 
     // The profile has no password, so the generic form cannot work: the lock
     // section owns it instead.
@@ -211,6 +213,8 @@ describe("ProfileView one password story (F1 / T2)", () => {
  * landing -- the pending-deletion screen repeats the deadline as soon as the
  * profile is unlocked. */
 function openAndConfirmDeletion() {
+  // T7b.1: the danger zone lives in its own section; reach it from the index.
+  fireEvent.click(screen.getByRole("button", { name: "Eliminar cuenta" }));
   fireEvent.click(screen.getByRole("button", { name: "Eliminar mi cuenta" }));
   const dialog = screen.getByRole("dialog", { name: "Eliminar cuenta" });
   fireEvent.change(

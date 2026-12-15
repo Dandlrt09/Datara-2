@@ -87,6 +87,8 @@ describe("ProfileView local lock (F1 / T4)", () => {
 
   it("shows the unlock section in local mode", () => {
     renderWithProviders(<ProfileView />);
+    // T7b.1: one section is mounted at a time, so open the lock from the index.
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
 
     expect(
       screen.getByRole("heading", { name: "Bloqueo del perfil" }),
@@ -112,6 +114,8 @@ describe("ProfileView local lock (F1 / T4)", () => {
     );
 
     renderWithProviders(<ProfileView />);
+    // T7b.1: one section is mounted at a time, so open the lock from the index.
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
     fireEvent.change(screen.getByLabelText("Contraseña"), {
       target: { value: "secreto123" },
     });
@@ -142,6 +146,8 @@ describe("ProfileView local lock (F1 / T4)", () => {
     });
 
     renderWithProviders(<ProfileView />);
+    // T7b.1: one section is mounted at a time, so open the lock from the index.
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
 
     expect(screen.getByText("Tu perfil está bloqueado con una contraseña.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Activar bloqueo" })).toBeNull();
