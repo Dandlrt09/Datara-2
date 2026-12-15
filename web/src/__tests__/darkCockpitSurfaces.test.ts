@@ -35,13 +35,13 @@ const SURFACES = [
   "../components/ErrorCard.tsx",
   "../components/ExposureMeter.tsx",
   // The profile console (T7b.7): the shell, the cards each session repainted
-  // and the pending-deletion wall. `components/ActiveSessionsCard.tsx` is NOT
-  // here: it still carries two raw hex literals (`#f0f0f0`, `#fff`) and the
-  // legacy `colors` tokens, and this front never repainted it.
+  // and the pending-deletion wall. `components/ActiveSessionsCard.tsx` joined
+  // in T7b.7b, the last surface of the front to reach zero hex.
   "../routes/ProfileView.tsx",
   "../components/PreferencesCard.tsx",
   "../components/ExportAccountCard.tsx",
   "../components/ActivityLogCard.tsx",
+  "../components/ActiveSessionsCard.tsx",
   "../components/UsageCard.tsx",
   "../components/DeleteAccountDialog.tsx",
   "../components/PendingDeletionScreen.tsx",

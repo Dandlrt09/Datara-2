@@ -10,15 +10,35 @@ import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
 import { StaleDataNotice } from "./StaleDataNotice";
-import { colors, typography } from "../design/tokens";
+import { palette, radius, text } from "../design/tokens";
 
-// Same current light inline style as the rest of ProfileView (the Dark Cockpit
-// repaint is a later work).
+/* Dark Cockpit (T7b.7b). The section is the sessions console: the card chrome
+ * and the stage head match the sibling cards (Bitácora, Consumo, Preferencias),
+ * the current row wears the board's accent pill and the two closing actions are
+ * the shared `.d-btn` lanes. Nothing here changes the query, the "esta sesión"
+ * rule or either closing flow. */
 const cardStyle = {
-  border: `1px solid ${colors.borderLight}`,
-  borderRadius: 8,
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.md,
   padding: 24,
   marginBottom: 16,
+} as const;
+
+const stageHeadStyle = {
+  marginBottom: 18,
+} as const;
+
+const titleStyle = {
+  margin: 0,
+  ...text.h2,
+  color: palette.ink,
+} as const;
+
+const hintStyle = {
+  margin: "4px 0 0",
+  ...text.bodySm,
+  color: palette.inkDim,
 } as const;
 
 const rowStyle = {
@@ -30,35 +50,44 @@ const rowStyle = {
 } as const;
 
 const labelStyle = {
-  color: colors.textPrimary,
+  ...text.bodySm,
+  color: palette.ink,
   display: "block",
 } as const;
 
 const sublabelStyle = {
-  color: colors.textMuted,
-  fontSize: "0.85em",
+  ...text.bodySm,
+  color: palette.inkDim,
   display: "block",
 } as const;
 
+/* Board `.tag`: the current-session pill, accent family, never a new colour. */
 const badgeStyle = {
-  padding: "4px 10px",
-  fontSize: 12,
-  borderRadius: 999,
-  border: `1px solid ${colors.borderLight}`,
-  background: "#f0f0f0",
-  color: colors.textPrimary,
+  padding: "1px 8px",
+  fontSize: 11,
+  lineHeight: "16px",
+  borderRadius: radius.pill,
+  border: `1px solid ${palette.accentSubtle}`,
+  background: palette.accentSubtle,
+  color: palette.accentSoft,
   flexShrink: 0,
 } as const;
 
-const secondaryButtonStyle = {
-  padding: "6px 12px",
-  fontSize: 13,
-  borderRadius: 6,
-  border: `1px solid ${colors.borderLight}`,
-  background: "#fff",
-  color: colors.textPrimary,
-  cursor: "pointer",
+const rowButtonStyle = {
   flexShrink: 0,
+} as const;
+
+const footStyle = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-end",
+  gap: 12,
+  marginTop: 20,
+} as const;
+
+const statusStyle = {
+  ...text.bodySm,
+  color: palette.inkDim,
 } as const;
 
 /**
@@ -92,10 +121,12 @@ export default function ActiveSessionsCard() {
 
   return (
     <section style={cardStyle} aria-busy={state === "loading"}>
-      <h2 style={{ margin: 0, color: colors.textPrimary }}>Sesiones activas</h2>
-      <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
-        Navegadores con la sesión abierta. Cierra los que no reconozcas.
-      </p>
+      <div style={stageHeadStyle}>
+        <h2 style={titleStyle}>Sesiones activas</h2>
+        <p style={hintStyle}>
+          Navegadores con la sesión abierta. Cierra los que no reconozcas.
+        </p>
+      </div>
 
       {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
           answers. Only a resolved query may render the empty copy; a paused one
@@ -149,10 +180,8 @@ export default function ActiveSessionsCard() {
                 aria-label={`Cerrar la sesión en ${label}`}
                 onClick={() => close.mutate(session.id)}
                 disabled={close.isPending}
-                style={{
-                  ...secondaryButtonStyle,
-                  cursor: close.isPending ? "not-allowed" : "pointer",
-                }}
+                className="d-btn d-btn-ghost"
+                style={rowButtonStyle}
               >
                 Cerrar
               </button>
@@ -162,20 +191,9 @@ export default function ActiveSessionsCard() {
       })}
 
       {showsData && (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          gap: 12,
-          marginTop: 20,
-        }}
-      >
+      <div style={footStyle}>
         {hasError && (
-          <span
-            role="status"
-            style={{ color: colors.textMuted, fontSize: typography.fontSize.sm }}
-          >
+          <span role="status" style={statusStyle}>
             No se pudo cerrar la sesión. Prueba de nuevo.
           </span>
         )}
@@ -183,13 +201,7 @@ export default function ActiveSessionsCard() {
           type="button"
           onClick={() => closeOthers.mutate()}
           disabled={otherSessions.length === 0 || closeOthers.isPending}
-          style={{
-            ...secondaryButtonStyle,
-            cursor:
-              otherSessions.length === 0 || closeOthers.isPending
-                ? "not-allowed"
-                : "pointer",
-          }}
+          className="d-btn d-btn-secondary"
         >
           Cerrar todas las demás
         </button>
