@@ -123,12 +123,28 @@ describe("Perfil without an address (F1 / T5)", () => {
     expect(document.body.textContent).not.toContain("null");
   });
 
+  it("shows the local identity row and no email controls (T7b.2)", () => {
+    useMeMock.mockReturnValue(localUser());
+
+    renderWithProviders(<ProfileView />);
+
+    // The identity row is labelled Cuenta and its value says the profile is
+    // local; nothing about email, verification or account type is offered.
+    expect(screen.getByText("Cuenta")).toBeTruthy();
+    expect(screen.getAllByText("Perfil local").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Correo electrónico")).toBeNull();
+    expect(screen.queryByText(/verificad/i)).toBeNull();
+    expect(screen.queryByText(/tipo de cuenta/i)).toBeNull();
+  });
+
   it("leaves a hosted account byte-for-byte unchanged", () => {
     useAppConfigMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
     useMeMock.mockReturnValue(hostedUser());
 
     renderWithProviders(<ProfileView />);
 
+    // Hosted keeps its address in the index identity line and in the read-only
+    // row: two occurrences, exactly as before T7b.2.
     expect(screen.getAllByText("dan@datara.ai")).toHaveLength(2);
     expect(screen.getByText("Correo electrónico")).toBeTruthy();
     expect(screen.queryByText("Perfil local")).toBeNull();

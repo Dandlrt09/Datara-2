@@ -141,9 +141,11 @@ describe("ProfileView", () => {
   it("renders the heading and the read-only email", () => {
     renderWithProviders(<ProfileView />);
 
-    expect(screen.getByRole("heading", { name: "Perfil" })).toBeTruthy();
-    // The email is shown in the avatar block and in the read-only row, never
-    // as an editable field.
+    // T7b.2: the page title is the account name, under the `Tu cuenta`
+    // eyebrow, exactly as board 04 draws it.
+    expect(screen.getByRole("heading", { level: 1, name: "dan" })).toBeTruthy();
+    // The email is shown in the index identity line and in the read-only row,
+    // never as an editable field.
     expect(screen.getAllByText("dan@datara.ai").length).toBeGreaterThan(0);
     expect(screen.getByText("Correo electrónico")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -152,9 +154,10 @@ describe("ProfileView", () => {
   it("derives the display name and avatar letter from the email", () => {
     renderWithProviders(<ProfileView />);
 
-    // The derived name shows twice now: the avatar block heading and the
-    // Nombre row value built from the same resolved name (T1/D6/D7).
-    expect(screen.getAllByText("dan")).toHaveLength(2);
+    // The derived name now shows three times: the page title, the index
+    // identity block and the Nombre row value, all fed by the same resolved
+    // name (T1/D6/D7). T7b.2 moved the old avatar block into the index.
+    expect(screen.getAllByText("dan")).toHaveLength(3);
     expect(screen.getByText("D")).toBeTruthy();
     expect(screen.getByText("Nombre")).toBeTruthy();
   });
@@ -167,8 +170,8 @@ describe("ProfileView", () => {
     });
     renderWithProviders(<ProfileView />);
 
-    expect(screen.getAllByText("Daniel Del Rio")).toHaveLength(2);
-    // The avatar letter follows the chosen name too.
+    expect(screen.getAllByText("Daniel Del Rio")).toHaveLength(3);
+    // The index monogram follows the chosen name too.
     expect(screen.getByText("D")).toBeTruthy();
     expect(screen.queryByText("dan")).toBeNull();
   });
@@ -184,10 +187,10 @@ describe("ProfileView", () => {
     });
     renderWithProviders(<ProfileView />);
 
-    // The card also renders other level-2 headings ("Sesiones activas", …),
-    // so the name heading is picked by its text to stay unambiguous.
+    // T7b.2: the page title is the account name now, so the wrap rule is
+    // pinned on it; the index name is not a heading, so this stays unambiguous.
     const heading = screen.getByRole("heading", {
-      level: 2,
+      level: 1,
       name: "N".repeat(50),
     });
 
@@ -348,6 +351,25 @@ describe("ProfileView console shell (T7b.1)", () => {
       error: null,
     });
     window.location.hash = "";
+  });
+
+  it("shows the account name as the page title under the Tu cuenta eyebrow", () => {
+    renderWithProviders(<ProfileView />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Ana" })).toBeTruthy();
+    // The eyebrow and the stage heading share the label, so at least one shows.
+    expect(screen.getAllByText("Tu cuenta").length).toBeGreaterThan(0);
+  });
+
+  it("renders the index identity block with its monogram, name and address", () => {
+    renderWithProviders(<ProfileView />);
+
+    const index = screen.getByRole("navigation", {
+      name: "Secciones del perfil",
+    });
+    expect(within(index).getByText("Ana")).toBeTruthy();
+    expect(within(index).getByText("Perfil local")).toBeTruthy();
+    expect(within(index).getByText("A")).toBeTruthy();
   });
 
   it("renders one section at a time, starting with Tu cuenta", () => {

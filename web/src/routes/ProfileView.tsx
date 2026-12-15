@@ -33,7 +33,11 @@ import {
   DeleteAccountDialog,
   DELETION_SCHEDULED_NOTICE,
 } from "../components/DeleteAccountDialog";
-import { NameDialog, NAME_UPDATED_NOTICE } from "../components/NameDialog";
+import {
+  NameDialog,
+  NAME_UPDATED_NOTICE,
+  MAX_NAME_LENGTH,
+} from "../components/NameDialog";
 import {
   ProfileSectionIcon,
   type ProfileSectionIconName,
@@ -41,7 +45,7 @@ import {
 import { resolveDisplayName } from "../lib/displayName";
 import { LOCK_SECTION_ID } from "../lib/desktopBridge";
 import { COPY } from "./setup/copy";
-import { font, palette, radius } from "../design/tokens";
+import { font, palette, radius, text } from "../design/tokens";
 
 /* Dark Cockpit (T7b.1). The screen is a console: three instruments on top, an
  * index of sections on the left and exactly one section mounted at a time.
@@ -87,20 +91,131 @@ const secondaryButtonStyle = {
 
 const sectionTitleStyle = {
   margin: "0 0 8px",
+  ...text.h2,
   color: palette.ink,
-  fontSize: "1.1em",
 } as const;
 
 // The S1 notice: a line of copy that is itself the link into the lock section.
-const noLockNoticeStyle = {
-  margin: "12px 0 0",
-  color: palette.inkDim,
-  fontSize: "0.9em",
-} as const;
-
 const noLockNoticeLinkStyle = {
   color: palette.accent,
   textDecoration: "underline",
+} as const;
+
+/* Dark Cockpit pieces the two B boards (04 and 05) add: the page eyebrow and
+ * title, the field help line, the status pill, the informational notice and
+ * the index identity block. All values are palette/text tokens, never raw
+ * hex (T7b.2). */
+const eyebrowStyle = {
+  margin: "0 0 4px",
+  ...text.eyebrow,
+  textTransform: "uppercase",
+  color: palette.inkDim,
+} as const;
+
+const pageTitleStyle = {
+  margin: "0 0 16px",
+  ...text.h1,
+  color: palette.ink,
+  overflowWrap: "anywhere",
+} as const;
+
+const hintStyle = {
+  margin: "4px 0 0",
+  ...text.bodySm,
+  color: palette.inkDim,
+} as const;
+
+const helpStyle = {
+  display: "block",
+  margin: "2px 0 0",
+  fontSize: 12,
+  lineHeight: "18px",
+  color: palette.inkDim,
+} as const;
+
+const tagStyle = {
+  flexShrink: 0,
+  fontSize: 11,
+  lineHeight: "16px",
+  padding: "1px 8px",
+  borderRadius: radius.pill,
+  color: palette.inkDim,
+  background: palette.surfaceRaised,
+  border: `1px solid ${palette.borderSubtle}`,
+} as const;
+
+const noticeStyle = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 8,
+  background: palette.infoSurface,
+  border: `1px solid ${palette.infoSurface}`,
+  borderLeft: `2px solid ${palette.info}`,
+  borderRadius: radius.card,
+  padding: "12px 14px",
+  margin: "16px 0 0",
+} as const;
+
+const noticeTitleStyle = {
+  margin: "0 0 2px",
+  ...text.bodySm,
+  fontWeight: 500,
+  color: palette.ink,
+} as const;
+
+const noticeDetailStyle = {
+  margin: 0,
+  ...text.bodySm,
+  color: palette.inkDim,
+} as const;
+
+const ghostButtonStyle = {
+  ...secondaryButtonStyle,
+  background: "none",
+  borderColor: "transparent",
+  color: palette.inkDim,
+} as const;
+
+const stageHeadStyle = {
+  marginBottom: 18,
+} as const;
+
+const indexWhoStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  padding: "10px 10px 14px",
+  borderBottom: `1px solid ${palette.gridline}`,
+  marginBottom: 6,
+} as const;
+
+const monogramStyle = {
+  width: 34,
+  height: 34,
+  flexShrink: 0,
+  borderRadius: radius.pill,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  fontFamily: font.mono,
+  fontSize: 12,
+  fontWeight: 500,
+  color: palette.accentSoft,
+  background: palette.surfaceRaised,
+  border: `1px solid ${palette.borderHover}`,
+} as const;
+
+const indexNameStyle = {
+  fontSize: 13,
+  fontWeight: 500,
+  color: palette.ink,
+} as const;
+
+const indexAddressStyle = {
+  fontFamily: font.mono,
+  fontSize: 11,
+  color: palette.inkDim,
+  overflowWrap: "anywhere",
 } as const;
 
 const inputStyle = {
@@ -320,7 +435,7 @@ function UsageGauge({ first }: { first?: boolean }) {
  * The rescue key lives only in this component's state, never in a store: the
  * backend keeps only its hash, so this is the single chance to copy it.
  */
-function LocalLockSection() {
+function LocalLockSection({ onCancel }: { onCancel: () => void }) {
   const status = useLocalProfileStatus();
   const lock = useLocalProfileLock();
   const [password, setPassword] = useState("");
@@ -380,7 +495,9 @@ function LocalLockSection() {
         <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
         <p style={{ margin: 0 }}>Tu perfil está bloqueado con una contraseña.</p>
         <p style={{ ...rowSublabelStyle, marginBottom: 0 }}>
-          Para cambiar la contraseña, usa la sección Contraseña de arriba.
+          Para cambiar la contraseña, usa la fila Contraseña en Tu cuenta. El
+          bloqueo no tiene un interruptor para apagarlo: mientras exista la
+          contraseña, Datara la pide al abrir.
         </p>
       </section>
     );
@@ -416,6 +533,17 @@ function LocalLockSection() {
         Protege tu perfil con una contraseña. Cada vez que abras Datara en este
         equipo, te la vamos a pedir.
       </p>
+
+      <div style={{ ...rowStyle, marginTop: 20 }}>
+        <div>
+          <span style={rowLabelStyle}>Estado</span>
+          <span style={rowSublabelStyle}>
+            Cualquiera que abra Datara en este equipo entra directo a tu perfil.
+          </span>
+        </div>
+        <span style={tagStyle}>Sin bloqueo</span>
+      </div>
+
       <form onSubmit={handleSubmit} style={{ marginTop: 16 }}>
         <div style={{ marginBottom: 12 }}>
           <label
@@ -431,6 +559,10 @@ function LocalLockSection() {
             onChange={(event) => setPassword(event.target.value)}
             style={inputStyle}
           />
+          <p style={helpStyle}>
+            Al menos {LOCAL_PASSWORD_MIN_LENGTH} caracteres. Mezclar mayúsculas,
+            números y algún símbolo la vuelve más difícil de adivinar.
+          </p>
         </div>
         <div style={{ marginBottom: 12 }}>
           <label
@@ -446,20 +578,37 @@ function LocalLockSection() {
             onChange={(event) => setConfirm(event.target.value)}
             style={inputStyle}
           />
+          <p style={helpStyle}>Si las dos no coinciden, no se guarda nada.</p>
         </div>
         {error && (
           <p role="alert" style={{ color: palette.errorText, margin: "0 0 12px" }}>
             {error}
           </p>
         )}
-        <button
-          type="submit"
-          disabled={lock.isPending}
-          style={{ ...secondaryButtonStyle, padding: "8px 14px" }}
-        >
-          {lock.isPending ? "Activando..." : "Activar bloqueo"}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button
+            type="submit"
+            disabled={lock.isPending}
+            style={{ ...secondaryButtonStyle, padding: "8px 14px" }}
+          >
+            {lock.isPending ? "Activando..." : "Activar bloqueo"}
+          </button>
+          <button type="button" onClick={onCancel} style={ghostButtonStyle}>
+            Ahora no
+          </button>
+        </div>
       </form>
+
+      <div role="note" style={noticeStyle}>
+        <p style={noticeTitleStyle}>
+          El bloqueo no tiene un interruptor para apagarlo
+        </p>
+        <p style={noticeDetailStyle}>
+          La contraseña y el bloqueo son el mismo dato: mientras exista la
+          contraseña, Datara la pide al abrir. No hay un camino para
+          desactivarlo sin más.
+        </p>
+      </div>
     </section>
   );
 }
@@ -482,11 +631,31 @@ function PasswordRow({ onChange }: { onChange: () => void }) {
 
 function LocalPasswordRow({ onChange }: { onChange: () => void }) {
   const status = useLocalProfileStatus();
-  // While the status is unknown, or while there is no lock, the local profile
-  // has no password to change: hide the row instead of offering a form that
-  // cannot work.
-  if (status.data?.locked !== true) return null;
-  return <ChangePasswordRow onChange={onChange} />;
+  // An unlocked local profile has no password at all: the row states that and
+  // points at the section that configures it, instead of hiding the fact or
+  // offering a change form that cannot work. While the status is still unknown
+  // the row stays out, so it never claims something it cannot know yet.
+  if (status.data?.locked === false) {
+    return (
+      <div style={{ ...rowStyle, marginTop: 20 }}>
+        <div>
+          <span style={rowLabelStyle}>Contraseña</span>
+          <span style={rowSublabelStyle}>
+            Sin contraseña: el perfil no está bloqueado.
+          </span>
+          <span style={helpStyle}>
+            La contraseña y el bloqueo del perfil son el mismo dato: se
+            configuran juntos en Bloqueo del perfil.
+          </span>
+        </div>
+        <span style={tagStyle}>No configurada</span>
+      </div>
+    );
+  }
+  if (status.data?.locked === true) {
+    return <ChangePasswordRow onChange={onChange} />;
+  }
+  return null;
 }
 
 function ChangePasswordRow({ onChange }: { onChange: () => void }) {
@@ -573,7 +742,7 @@ function LogoutRow({
 }) {
   const blocked = disabled || isPending;
   return (
-    <section style={cardStyle}>
+    <div style={{ marginTop: 20 }}>
       <div style={rowStyle}>
         <div>
           <span style={rowLabelStyle}>Sesión</span>
@@ -592,26 +761,28 @@ function LogoutRow({
         </button>
       </div>
       {notice && (
-        <p role="status" style={noLockNoticeStyle}>
-          <a
-            href={`#${LOCK_SECTION_ID}`}
-            onClick={
-              onOpenLock
-                ? (event) => {
-                    // The same activation path the index uses, instead of
-                    // relying on the browser's scroll to the anchor.
-                    event.preventDefault();
-                    onOpenLock();
-                  }
-                : undefined
-            }
-            style={noLockNoticeLinkStyle}
-          >
-            {notice}
-          </a>
-        </p>
+        <div role="note" style={noticeStyle}>
+          <p style={noticeDetailStyle}>
+            <a
+              href={`#${LOCK_SECTION_ID}`}
+              onClick={
+                onOpenLock
+                  ? (event) => {
+                      // The same activation path the index uses, instead of
+                      // relying on the browser's scroll to the anchor.
+                      event.preventDefault();
+                      onOpenLock();
+                    }
+                  : undefined
+              }
+              style={noLockNoticeLinkStyle}
+            >
+              {notice}
+            </a>
+          </p>
+        </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -823,7 +994,8 @@ export default function ProfileView() {
 
   return (
     <div style={{ maxWidth: 1120 }}>
-      <h1 style={{ margin: "0 0 16px", color: palette.ink }}>Perfil</h1>
+      <p style={eyebrowStyle}>Tu cuenta</p>
+      <h1 style={pageTitleStyle}>{name}</h1>
 
       {notice && (
         <p
@@ -844,6 +1016,19 @@ export default function ProfileView() {
 
       <div style={consoleStyle}>
         <nav aria-label="Secciones del perfil" style={indexStyle}>
+          {/* The board's `.index-who` identity block: the monogram, the name
+           * and the address line (the email on a hosted account, the neutral
+           * `Perfil local` label on a local one). T7b.2 moved the old avatar
+           * block from the card to here. */}
+          <div style={indexWhoStyle}>
+            <span aria-hidden="true" style={monogramStyle}>
+              {initial}
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={indexNameStyle}>{name}</div>
+              <div style={indexAddressStyle}>{address}</div>
+            </div>
+          </div>
           {sections.map((section) => {
             const isActive = section.id === activeSection;
             return (
@@ -864,118 +1049,81 @@ export default function ProfileView() {
 
         <div style={stageStyle}>
           {activeSection === "account" && (
-            <>
-              <section style={cardStyle}>
-                <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: "50%",
-                      background: palette.surfaceRaised,
-                      color: palette.ink,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontSize: "1.25em",
-                      fontWeight: 600,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {initial}
-                  </div>
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 2,
-                      minWidth: 0,
-                    }}
-                  >
-                    <h2
-                      style={{
-                        margin: 0,
-                        color: palette.ink,
-                        overflowWrap: "anywhere",
-                      }}
-                    >
-                      {name}
-                    </h2>
-                    <span
-                      style={{
-                        fontFamily: font.mono,
-                        fontSize: "0.85em",
-                        color: palette.inkDim,
-                      }}
-                    >
-                      {address}
-                    </span>
-                  </div>
+            <section style={cardStyle}>
+              {/* Board 04's `.stage-head`: the card does not carry this
+               * heading anywhere else, so the section draws it. */}
+              <div style={stageHeadStyle}>
+                <h2 style={{ ...sectionTitleStyle, margin: 0 }}>Tu cuenta</h2>
+                <p style={hintStyle}>
+                  {email
+                    ? "Tu nombre y la identidad de este perfil."
+                    : "Tu nombre y la identidad de este perfil. Datara corre en este equipo: la cuenta es local y no tiene correo asociado."}
+                </p>
+              </div>
+
+              <div style={rowStyle}>
+                <div>
+                  <span style={rowLabelStyle}>Nombre</span>
+                  <span style={rowSublabelStyle}>
+                    Es el nombre que aparece en el saludo del chat.
+                  </span>
+                  <span style={helpStyle}>
+                    Hasta {MAX_NAME_LENGTH} caracteres.
+                  </span>
                 </div>
-
-                <div
-                  style={{
-                    borderTop: `1px solid ${palette.borderSubtle}`,
-                    margin: "20px 0",
-                  }}
-                />
-
-                <div style={rowStyle}>
-                  <div>
-                    <span style={rowLabelStyle}>Nombre</span>
-                    <span style={rowSublabelStyle}>
-                      Así te mostramos en la app.
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <span style={{ color: palette.ink, overflowWrap: "anywhere" }}>
-                      {name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setNameDialogOpen(true)}
-                      style={secondaryButtonStyle}
-                    >
-                      Editar
-                    </button>
-                  </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ color: palette.ink, overflowWrap: "anywhere" }}>
+                    {name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setNameDialogOpen(true)}
+                    style={secondaryButtonStyle}
+                  >
+                    Editar
+                  </button>
                 </div>
+              </div>
 
-                <div style={{ ...rowStyle, marginTop: 20 }}>
-                  <div>
-                    <span style={rowLabelStyle}>
-                      {email ? "Correo electrónico" : "Cuenta"}
-                    </span>
-                    <span style={rowSublabelStyle}>
-                      {email
-                        ? "Se usa para iniciar sesión."
-                        : "Sin correo. Este perfil vive en este equipo."}
-                    </span>
-                  </div>
+              <div style={{ ...rowStyle, marginTop: 20 }}>
+                <div>
+                  <span style={rowLabelStyle}>
+                    {email ? "Correo electrónico" : "Cuenta"}
+                  </span>
+                  <span style={rowSublabelStyle}>
+                    {email
+                      ? "Se usa para iniciar sesión."
+                      : "Este equipo. No hay correo ni cuenta en la nube."}
+                  </span>
+                </div>
+                {email ? (
                   <span
                     style={{
                       fontFamily: font.mono,
                       fontSize: "0.85em",
-                      color: email ? palette.ink : palette.inkDim,
+                      color: palette.ink,
                     }}
                   >
-                    {address}
+                    {email}
                   </span>
-                </div>
+                ) : (
+                  <span style={tagStyle}>Perfil local</span>
+                )}
+              </div>
 
-                <PasswordRow onChange={() => setDialogOpen(true)} />
-              </section>
+              <PasswordRow onChange={() => setDialogOpen(true)} />
 
               <LogoutRowGroup
                 onLogout={handleLogout}
                 isPending={logout.isPending}
                 onOpenLock={() => setActive("lock")}
               />
-            </>
+            </section>
           )}
 
-          {activeSection === "lock" && <LocalLockSection />}
+          {activeSection === "lock" && (
+            <LocalLockSection onCancel={() => setActive("account")} />
+          )}
 
           {activeSection === "sessions" && <ActiveSessionsCard />}
 

@@ -96,6 +96,22 @@ describe("ProfileView local lock (F1 / T4)", () => {
     expect(screen.getByRole("button", { name: "Activar bloqueo" })).toBeTruthy();
   });
 
+  it("shows the unlocked state and the no-off-switch notice (T7b.2)", () => {
+    renderWithProviders(<ProfileView />);
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
+
+    // The state row is honest about what an unlocked profile means, and the
+    // activation copy offers both choices.
+    expect(screen.getAllByText("Sin bloqueo").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("El bloqueo no tiene un interruptor para apagarlo"),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Activar bloqueo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ahora no" })).toBeTruthy();
+    // S-B3: there is no control that turns the lock off.
+    expect(screen.queryByRole("button", { name: /desactivar/i })).toBeNull();
+  });
+
   it("hides the unlock section outside local mode", () => {
     useAppConfigMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
 
