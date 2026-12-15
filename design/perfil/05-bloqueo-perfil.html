@@ -188,10 +188,6 @@
   .switch .track.off::after { right: auto; left: 2px; background: var(--ink-dim); }
 
   /* Medidor de fuerza */
-  .strength { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
-  .strength i { display: block; height: 3px; width: 44px; border-radius: 9999px; background: var(--surface-raised); }
-  .strength i.on { background: var(--success); }
-  .strength .lbl { margin-left: 6px; font-size: 12px; color: var(--success); }
 
   /* ---------- Botones ---------- */
   .btn {
@@ -391,12 +387,8 @@
             <span class="flabel"><label for="p-nueva">Contraseña nueva</label></span>
             <div>
               <input class="input" id="p-nueva" type="password" value="················">
-              <div class="strength" role="img" aria-label="Fuerza de la contraseña: fuerte">
-                <i class="on"></i><i class="on"></i><i class="on"></i><i></i>
-                <span class="lbl">Fuerte</span>
-              </div>
             </div>
-            <p class="help">12 caracteres o más. Mezclar mayúsculas, números y algún símbolo la vuelve más difícil de adivinar.</p>
+            <p class="help">8 caracteres o más. Mezclar mayúsculas, números y algún símbolo la vuelve más difícil de adivinar.</p>
           </div>
           <div class="field">
             <span class="flabel"><label for="p-repetir">Repetir la contraseña</label></span>
@@ -418,7 +410,7 @@
           </div>
 
           <div class="field" style="margin-top:18px;border-bottom:0">
-            <span class="flabel">Clave de rescate</span>
+            <span class="flabel">Clave de rescate <span class="tag off">después de activar</span></span>
             <div>
               <p class="hint" style="margin:0 0 8px">Al activar el bloqueo te mostramos una clave una sola vez. Es la única forma de recuperar el perfil si olvidas la contraseña: no hay correo que te la mande.</p>
               <div class="input-wrap">
