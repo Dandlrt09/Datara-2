@@ -116,7 +116,23 @@ function HostedOnly({ children }: { children: ReactNode }) {
   const config = useAppConfig();
 
   if (!config.data && !config.isError) return <Loading />;
-  if (!emailFlowsEnabled(config)) return <Navigate to="/login" replace />;
+  if (!emailFlowsEnabled(config)) return <Navigate to="/first-run" replace />;
+  return <>{children}</>;
+}
+
+/**
+ * The email login belongs to the hosted deployment. It used to stay routable in
+ * local mode so an install carrying hosted accounts had a way in (D3 / S5), but
+ * that form is a dead end there: the mode gate refuses its POST with a 403 and
+ * the only exit was editing the URL. The maintainer reversed D3 / S5 on
+ * 15/12/2026, so local mode now sends the login route to the local profile
+ * screen. An unreadable mode still fails open to the login, as before.
+ */
+function HostedLogin({ children }: { children: ReactNode }) {
+  const config = useAppConfig();
+
+  if (!config.data && !config.isError) return <Loading />;
+  if (!emailFlowsEnabled(config)) return <Navigate to="/first-run" replace />;
   return <>{children}</>;
 }
 
@@ -158,7 +174,11 @@ export default function App() {
             />
             <Route
               path="/login"
-              element={<LazyRoute viewName="Login" load={loadLoginScreen} />}
+              element={
+                <HostedLogin>
+                  <LazyRoute viewName="Login" load={loadLoginScreen} />
+                </HostedLogin>
+              }
             />
             <Route
               path="/register"

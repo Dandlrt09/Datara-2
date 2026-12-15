@@ -49,14 +49,16 @@ describe("App first-run landing (F1 / T2c)", () => {
     expect(screen.queryByText("first-run-screen")).toBeNull();
   });
 
-  it("keeps the email login routable in local mode (D3 / S5)", async () => {
-    // The D3 rule sends an install with hosted accounts to the email login, so
-    // that route must exist in local mode too: without it the rescue/start-over
-    // path would have nowhere to point (S5).
+  it("bounces the email login to the first-run screen in local mode (reverses D3 / S5)", async () => {
+    // D3 / S5 used to keep the email login routable in local mode so an install
+    // carrying hosted accounts had a way in. The maintainer reversed it on
+    // 15/12/2026, verbatim: "Sí: en local, el login no existe como ruta". The
+    // form is a dead end there (its POST is refused by the mode gate with a
+    // 403), so the route now points at the local profile screen instead.
     useAppConfigMock.mockReturnValue({ data: { mode: "local" }, isError: false });
     renderApp("/login");
 
-    expect(await screen.findByText("login-screen")).toBeTruthy();
-    expect(screen.queryByText("first-run-screen")).toBeNull();
+    expect(await screen.findByText("first-run-screen")).toBeTruthy();
+    expect(screen.queryByText("login-screen")).toBeNull();
   });
 });
