@@ -7,6 +7,44 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-15
+
+### Added
+
+- La sección de perfil es una consola: una franja con el estado real (bloqueo,
+  sesiones activas y consumo del mes), un índice de ocho secciones y una sola
+  sección montada a la vez, todo con los tokens del sistema.
+- Consumo muestra la serie de doce meses que devuelve la API, con desplegable y
+  barras clicables para elegir el mes, tokens de entrada y salida separados, y
+  comparación contra el mes anterior calculada al dibujar.
+- En modo local el perfil se crea sin correo, y el login de correo dejó de ser una
+  ruta: las pantallas de correo rebotan a la pantalla de inicio.
+
+### Changed
+
+- Preferencias muestra los cuatro ajustes que existen, dice cuál llega al modelo y
+  calcula la vista previa en vez de mostrarla escrita.
+- Bitácora: los cinco totales del mes, uno por campo real, y los últimos
+  movimientos con los tres tipos que la API devuelve.
+- Exportar mi cuenta es una sola acción: un `.zip`, sin elegir formato ni esperar
+  una preparación.
+- Eliminar cuenta y la pantalla de bloqueo por borrado están repintadas, y el
+  aviso dice la verdad: una vez programado, el perfil no se abre y la cancelación
+  no se hace desde ahí.
+- La consola del perfil queda centrada en pantallas anchas.
+- El bloqueo del perfil dice que no tiene interruptor para apagarlo, y la
+  contraseña mínima que se pide es la que el producto valida.
+
+### Fixed
+
+- El alta del perfil local ya no queda esperando un redirect al login cuando la
+  base trae cuentas de correo: antes la pantalla giraba indefinidamente.
+- Con un solo mes de historial, Consumo no dibuja un gráfico de una sola barra ni
+  repite "sin comparación" en cada campo.
+- Un mes sin precio conocido dice "costo no disponible" en vez de una suma
+  parcial.
+
+
 ## [0.2.5] - 2026-12-11
 
 ### Added
