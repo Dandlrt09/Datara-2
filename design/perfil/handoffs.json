@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "02-consola-de-cuenta.html",
+  "handoffs": {
+    "02-consola-de-cuenta.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-15T17:35:38.125Z",
+      "startedAt": "2026-12-15T17:35:42.593Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/repintado-dark-cockpit.md",
+      "note": "Arrancando la implementación de la dirección B: cáscara (franja + índice + secciones) antes de tocar cada menú."
+    }
+  }
+}

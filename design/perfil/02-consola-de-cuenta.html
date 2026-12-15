@@ -77,7 +77,7 @@
 
   /* ---------- Franja de instrumentos: la firma de esta dirección ---------- */
   .panel-strip {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     background: var(--surface); border: 1px solid var(--border-subtle);
     border-radius: 12px; margin: 16px 0 24px; overflow: hidden;
   }
@@ -215,9 +215,9 @@
     <!-- Franja de instrumentos: el estado de la cuenta, sin entretelones -->
     <section class="panel-strip motion" aria-label="Estado de la cuenta">
       <div class="gauge">
-        <p class="eyebrow">Candado</p>
-        <p class="reading"><span class="led"></span> Bloqueado</p>
-        <p class="sub">Pide contraseña al abrir</p>
+        <p class="eyebrow">Bloqueo</p>
+        <p class="reading"><span class="led off"></span> Sin bloqueo</p>
+        <p class="sub">Actívalo para que pida contraseña</p>
       </div>
       <div class="gauge">
         <p class="eyebrow">Sesiones</p>
@@ -226,13 +226,8 @@
       </div>
       <div class="gauge">
         <p class="eyebrow">Consumo</p>
-        <p class="reading">1,40 <span class="unit">M tokens</span></p>
-        <div class="meter" role="img" aria-label="47% del presupuesto mensual usado"><span></span></div>
-      </div>
-      <div class="gauge">
-        <p class="eyebrow">Borrado</p>
-        <p class="reading"><span class="led off"></span> Sin pedido</p>
-        <p class="sub">La cuenta sigue activa</p>
+        <p class="reading">US$ 0,60</p>
+        <p class="sub">1.367.616 tokens en diciembre</p>
       </div>
     </section>
 
@@ -246,15 +241,15 @@
             <div class="em">daniel@datara.app</div>
           </div>
         </div>
-        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.2"/><path d="M4 16c0-3.1 2.7-5 6-5s6 1.9 6 5"/></svg> Nombre y correo</button>
-        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V7a4 4 0 0 1 8 0v2"/><rect x="4" y="9" width="12" height="8" rx="2"/></svg> Contraseña</button>
-        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9" rx="1.6"/><path d="M7 16h6M10 13v3"/></svg> Sesiones activas <span class="count">2</span></button>
-        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M4 10h12M4 14h8"/></svg> Preferencias de formato</button>
-        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11h4l2-5 3 9 2-4h5"/></svg> Actividad</button>
+        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.2"/><path d="M4 16c0-3.1 2.7-5 6-5s6 1.9 6 5"/></svg> Tu cuenta</button>
+        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V7a4 4 0 0 1 8 0v2"/><rect x="4" y="9" width="12" height="8" rx="2"/></svg> Bloqueo del perfil</button>
+        <button class="index-item active" aria-current="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="9" rx="1.6"/><path d="M7 16h6M10 13v3"/></svg> Sesiones activas <span class="count">2</span></button>
+        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M4 10h12M4 14h8"/></svg> Preferencias</button>
+        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11h4l2-5 3 9 2-4h5"/></svg> Bitácora</button>
         <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16V9M10 16V4M16 16v-4"/></svg> Consumo</button>
-        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M7 9.5 10 12.5l3-3"/><path d="M4 14v2.5h12V14"/></svg> Exportar mis datos</button>
+        <button class="index-item"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M7 9.5 10 12.5l3-3"/><path d="M4 14v2.5h12V14"/></svg> Exportar mi cuenta</button>
         <div class="index-sep" role="separator"></div>
-        <button class="index-item danger"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l.7 11h6.6L14 6"/></svg> Borrar la cuenta</button>
+        <button class="index-item danger"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l.7 11h6.6L14 6"/></svg> Eliminar cuenta</button>
       </nav>
 
       <!-- Panel: la sección elegida, con lugar para respirar -->

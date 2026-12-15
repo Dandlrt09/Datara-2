@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfil · B8 — Bloqueo por borrado programado</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --warning: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --error-text: #ffb4ab;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --slow: 280ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --decelerate: cubic-bezier(0, 0, 0.2, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+    display: grid; place-items: center; padding: 32px;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  .wall { width: 100%; max-width: 560px; }
+  .brand { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 26px; font-weight: 500; font-size: 15px; color: var(--ink-dim); }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    border-radius: 14px; padding: 28px 30px 26px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    animation: rise var(--slow) var(--decelerate) both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .panel { animation: none; } * { transition-duration: 0.01ms !important; } }
+
+  .seal {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--error-surface); border: 1px solid rgba(255, 180, 171, 0.24);
+    color: var(--error-text); margin-bottom: 18px;
+  }
+  .seal svg { width: 21px; height: 21px; }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 10px; }
+  .deadline {
+    display: inline-flex; align-items: baseline; gap: 8px;
+    font-family: var(--mono); font-size: 13px; color: var(--warning);
+    background: var(--warning-surface); border: 1px solid var(--warning-surface);
+    border-left: 2px solid var(--warning); border-radius: 8px;
+    padding: 7px 12px; margin-bottom: 16px;
+  }
+  .deadline .lbl { font-family: var(--sans); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim); }
+  p.body { margin: 0 0 22px; color: var(--ink-dim); font-size: 14px; line-height: 22px; max-width: 52ch; }
+  .btns { display: flex; flex-direction: column; gap: 9px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 16px; border-radius: 9px; font-family: inherit; font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  }
+  .btn.accent { background: var(--accent); color: var(--on-accent); border: 1px solid transparent; }
+  .btn.accent:hover { filter: brightness(1.1); }
+  .btn.ghost { background: var(--surface-sunken); color: var(--ink); border: 1px solid var(--border-hover); }
+  .btn.ghost:hover { background: var(--surface-raised); }
+  .btn svg { width: 15px; height: 15px; }
+  .foot { margin: 18px 0 0; font-size: 12px; line-height: 18px; color: var(--ink-faint); text-align: center; }
+  .err {
+    display: flex; gap: 8px; align-items: center; margin-top: 12px; padding: 9px 12px;
+    background: var(--error-surface); border-radius: 8px; font-size: 12px; color: var(--error-text);
+  }
+  .err svg { width: 14px; height: 14px; flex: none; }
+</style>
+</head>
+<body>
+<main class="wall">
+  <div class="brand"><span class="dot"></span> Datara</div>
+
+  <div class="panel">
+    <div class="seal" aria-hidden="true">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l.7 11h6.6L14 6"/></svg>
+    </div>
+
+    <h1>Tu cuenta se eliminará</h1>
+
+    <p class="deadline"><span class="lbl">Eliminación programada</span> 22/12/2026</p>
+
+    <p class="body">Mientras esté programado el borrado no puedes usar la app. Puedes cancelarlo para volver a usar tu cuenta, o cerrar sesión: el borrado seguirá programado.</p>
+
+    <div class="btns">
+      <button class="btn accent">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M11 6l4 4-4 4"/></svg>
+        Cancelar el borrado
+      </button>
+      <button class="btn ghost">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H5v12h7M14 10H8M10 7l-2.5 3L10 13"/></svg>
+        Cerrar sesión
+      </button>
+    </div>
+
+    <div class="err" role="alert">
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7"/><path d="M10 6.6v.3M10 9v4.5"/></svg>
+      No se pudo cancelar el borrado. Vuelve a intentarlo.
+    </div>
+
+    <p class="foot">El bloqueo aparece antes de cargar la app: no se abren sesiones, archivos ni conexión con el modelo. Así está hoy: se entra, pero no se pasa de esta pantalla.</p>
+  </div>
+</main>
+</body>
+</html>
