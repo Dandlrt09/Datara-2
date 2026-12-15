@@ -3,6 +3,8 @@ import { useSettings, useUpdateSettings } from "../queries/useSettings";
 import {
   DEFAULT_PREFERENCES,
   effectivePreferences,
+  formatNumber,
+  formatTimestamp,
   type CurrencySymbol,
   type DateFormat,
   type NumberFormat,
@@ -13,64 +15,123 @@ import { queryUiState } from "../lib/queryState";
 import { Loading } from "./Loading";
 import { ErrorCard } from "./ErrorCard";
 import { StaleDataNotice } from "./StaleDataNotice";
-import { colors, typography } from "../design/tokens";
+import { SelectFrame } from "./SelectFrame";
+import { font, palette, radius, text } from "../design/tokens";
 
-// Same current light inline style as the rest of ProfileView (S7 of
-// profile-section): the Dark Cockpit repaint is a later work.
+/* Dark Cockpit (T7b.3). The board `06-preferencias.html` draws the section
+ * inside the stage: this card owns the surface, the head and the field grid.
+ * Exactly four controls, one per real `user_settings` column. Neither a
+ * decimals nor a thousands-separator setting exists in the product, so the
+ * form does not grow one; the board's preview is derived from the chosen
+ * number format, never a hardcoded string. */
 const cardStyle = {
-  border: `1px solid ${colors.borderLight}`,
-  borderRadius: 8,
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.md,
   padding: 24,
   marginBottom: 16,
 } as const;
 
-const fieldRowStyle = {
+const stageHeadStyle = {
+  marginBottom: 18,
+} as const;
+
+const titleStyle = {
+  margin: 0,
+  ...text.h2,
+  color: palette.ink,
+} as const;
+
+const hintStyle = {
+  margin: "4px 0 0",
+  ...text.bodySm,
+  color: palette.inkDim,
+} as const;
+
+const fieldStyle = {
+  display: "grid",
+  gridTemplateColumns: "200px minmax(0, 1fr)",
+  gap: "4px 20px",
+  alignItems: "start",
+  padding: "14px 0",
+  borderBottom: `1px solid ${palette.gridline}`,
+} as const;
+
+const fieldLabelStyle = {
+  ...text.bodySm,
+  fontWeight: 500,
+  color: palette.ink,
+  paddingTop: 8,
+} as const;
+
+const fieldHelpStyle = {
+  gridColumn: 2,
+  margin: "2px 0 0",
+  fontSize: 12,
+  lineHeight: "18px",
+  color: palette.inkDim,
+} as const;
+
+const previewStyle = {
+  marginTop: 16,
+  background: palette.surfaceSunken,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.card,
+  padding: "14px 16px",
+} as const;
+
+const previewLabelStyle = {
+  margin: "0 0 8px",
+  fontSize: 11,
+  letterSpacing: "0.04em",
+  textTransform: "uppercase",
+  color: palette.inkDim,
+} as const;
+
+const previewLineStyle = {
+  margin: "0 0 4px",
+  ...text.bodySm,
+  color: palette.ink,
+} as const;
+
+const previewNumberStyle = {
+  fontFamily: font.mono,
+} as const;
+
+const footStyle = {
   display: "flex",
   alignItems: "center",
-  justifyContent: "space-between",
-  gap: 16,
-  marginTop: 16,
+  gap: 12,
+  marginTop: 18,
+  paddingTop: 16,
+  borderTop: `1px solid ${palette.gridline}`,
 } as const;
 
-const labelStyle = {
-  color: colors.textPrimary,
-  display: "block",
+const footHintStyle = {
+  margin: "0 auto 0 0",
+  ...text.bodySm,
+  color: palette.inkDim,
 } as const;
 
-const sublabelStyle = {
-  color: colors.textMuted,
-  fontSize: "0.85em",
-  display: "block",
+const statusStyle = {
+  ...text.bodySm,
+  color: palette.inkDim,
 } as const;
 
-const selectStyle = {
-  padding: "6px 8px",
-  fontSize: 13,
-  borderRadius: 6,
-  border: `1px solid ${colors.borderLight}`,
-  background: "#fff",
-  color: colors.textPrimary,
-  minWidth: 180,
-} as const;
-
-const secondaryButtonStyle = {
-  padding: "6px 12px",
-  fontSize: 13,
-  borderRadius: 6,
-  border: `1px solid ${colors.borderLight}`,
-  background: "#fff",
-  color: colors.textPrimary,
-  cursor: "pointer",
-  flexShrink: 0,
-} as const;
+/** A fixed sample for the on-screen preview, two days old so the relative and
+ * the absolute date formats both read naturally. */
+const PREVIEW_TOTAL = 1234.56;
+const PREVIEW_GROWTH = 12.4;
+const PREVIEW_UPDATED_ISO = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
 
 /**
  * Display-preferences card for the Perfil screen (D5 of profile-preferences).
  *
  * It edits the four per-user preferences and saves them with the shared
  * `useUpdateSettings` mutation (which invalidates `["settings"]`, so every
- * consumer re-renders). The saved notice is deliberately small: the change is
- * reversible and the controls already show the new value.
+ * consumer re-renders). Only `number_format` reaches the model (it is the one
+ * wired into the prompt), and the card says so; the saved notice is
+ * deliberately small because the change is reversible.
  */
 export default function PreferencesCard() {
   const { data: settings, isPending, isFetching, fetchStatus, isError, error, refetch } =
@@ -127,11 +188,13 @@ export default function PreferencesCard() {
 
   return (
     <section style={cardStyle} aria-busy={state === "loading"}>
-      <h2 style={{ margin: 0, color: colors.textPrimary }}>Preferencias</h2>
-      <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
-        Se aplican al formato de la app. En el chat, cada respuesta respeta estas
-        reglas.
-      </p>
+      <div style={stageHeadStyle}>
+        <h2 style={titleStyle}>Preferencias</h2>
+        <p style={hintStyle}>
+          Cuatro ajustes de cómo se muestran las cosas. Solo el formato de número
+          viaja al modelo en cada turno.
+        </p>
+      </div>
 
       {/* F7 (S3/D3/T10): while loading or offline the form is not shown; on a
           failure only a first read gets the error card. T7 (D2): a failed
@@ -162,106 +225,146 @@ export default function PreferencesCard() {
 
       {showsData && (
         <>
-          <div style={fieldRowStyle}>
-            <label htmlFor="pref-number-format">
-              <span style={labelStyle}>Formato de números</span>
-              <span style={sublabelStyle}>Cómo se muestran los separadores.</span>
+          <div style={fieldStyle}>
+            <label htmlFor="pref-number-format" style={fieldLabelStyle}>
+              Formato de números
             </label>
-            <select
-              id="pref-number-format"
-              aria-label="Formato de números"
-              value={draft.numberFormat}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, numberFormat: e.target.value as NumberFormat }))
-              }
-              style={selectStyle}
-            >
-              <option value="es">Español (1.234,56)</option>
-              <option value="intl">Internacional (1,234.56)</option>
-            </select>
-          </div>
-
-          <div style={fieldRowStyle}>
-            <label htmlFor="pref-date-format">
-              <span style={labelStyle}>Formato de fechas</span>
-              <span style={sublabelStyle}>Cómo se muestran las fechas de la app.</span>
-            </label>
-            <select
-              id="pref-date-format"
-              aria-label="Formato de fechas"
-              value={draft.dateFormat}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, dateFormat: e.target.value as DateFormat }))
-              }
-              style={selectStyle}
-            >
-              <option value="relative">Relativa (hace 2 días)</option>
-              <option value="absolute">Absoluta (05/01/2024)</option>
-            </select>
-          </div>
-
-          <div style={fieldRowStyle}>
-            <label htmlFor="pref-currency">
-              <span style={labelStyle}>Símbolo de moneda</span>
-              <span style={sublabelStyle}>
-                Solo el símbolo de los costos de Datara, sin conversión.
-              </span>
-            </label>
-            <select
-              id="pref-currency"
-              aria-label="Símbolo de moneda"
-              value={draft.currencySymbol}
-              onChange={(e) =>
-                setDraft((d) => ({
-                  ...d,
-                  currencySymbol: e.target.value as CurrencySymbol,
-                }))
-              }
-              style={selectStyle}
-            >
-              <option value="US$">US$</option>
-              <option value="$">$</option>
-              <option value="USD">USD</option>
-              <option value="none">Sin símbolo</option>
-            </select>
-          </div>
-
-          <div style={fieldRowStyle}>
-            <label htmlFor="pref-open-behavior">
-              <span style={labelStyle}>Comportamiento al abrir</span>
-              <span style={sublabelStyle}>Qué conversación se abre al entrar.</span>
-            </label>
-            <select
-              id="pref-open-behavior"
-              aria-label="Comportamiento al abrir"
-              value={draft.openBehavior}
-              onChange={(e) =>
-                setDraft((d) => ({
-                  ...d,
-                  openBehavior: e.target.value as OpenBehavior,
-                }))
-              }
-              style={selectStyle}
-            >
-              <option value="new_session">Nueva conversación</option>
-              <option value="last_session">Última conversación</option>
-            </select>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: 12,
-              marginTop: 20,
-            }}
-          >
-            {notice && (
-              <span
-                role="status"
-                style={{ color: colors.textMuted, fontSize: typography.fontSize.sm }}
+            <SelectFrame fullWidth>
+              <select
+                id="pref-number-format"
+                aria-label="Formato de números"
+                aria-describedby="pref-number-format-help"
+                className="d-select"
+                value={draft.numberFormat}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    numberFormat: e.target.value as NumberFormat,
+                  }))
+                }
               >
+                <option value="es">Español (1.234,56)</option>
+                <option value="intl">Internacional (1,234.56)</option>
+              </select>
+            </SelectFrame>
+            <p id="pref-number-format-help" style={fieldHelpStyle}>
+              Es el único de los cuatro que se le pasa al modelo: va en el prompt
+              de cada turno, así que el texto y las tablas de la respuesta usan
+              el mismo formato.
+            </p>
+          </div>
+
+          <div style={fieldStyle}>
+            <label htmlFor="pref-date-format" style={fieldLabelStyle}>
+              Formato de fechas
+            </label>
+            <SelectFrame fullWidth>
+              <select
+                id="pref-date-format"
+                aria-label="Formato de fechas"
+                aria-describedby="pref-date-format-help"
+                className="d-select"
+                value={draft.dateFormat}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    dateFormat: e.target.value as DateFormat,
+                  }))
+                }
+              >
+                <option value="relative">Relativa (hace 2 días)</option>
+                <option value="absolute">Absoluta (05/01/2024)</option>
+              </select>
+            </SelectFrame>
+            <p id="pref-date-format-help" style={fieldHelpStyle}>
+              Solo de pantalla. No cambia lo que el modelo escribe.
+            </p>
+          </div>
+
+          <div style={fieldStyle}>
+            <label htmlFor="pref-currency" style={fieldLabelStyle}>
+              Símbolo de moneda
+            </label>
+            <SelectFrame fullWidth>
+              <select
+                id="pref-currency"
+                aria-label="Símbolo de moneda"
+                aria-describedby="pref-currency-help"
+                className="d-select"
+                value={draft.currencySymbol}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    currencySymbol: e.target.value as CurrencySymbol,
+                  }))
+                }
+              >
+                <option value="US$">US$</option>
+                <option value="$">$</option>
+                <option value="USD">USD</option>
+                <option value="none">Sin símbolo</option>
+              </select>
+            </SelectFrame>
+            <p id="pref-currency-help" style={fieldHelpStyle}>
+              Solo el símbolo de los costos de Datara, sin conversión.
+            </p>
+          </div>
+
+          <div style={{ ...fieldStyle, borderBottom: "none" }}>
+            <label htmlFor="pref-open-behavior" style={fieldLabelStyle}>
+              Comportamiento al abrir
+            </label>
+            <SelectFrame fullWidth>
+              <select
+                id="pref-open-behavior"
+                aria-label="Comportamiento al abrir"
+                aria-describedby="pref-open-behavior-help"
+                className="d-select"
+                value={draft.openBehavior}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    openBehavior: e.target.value as OpenBehavior,
+                  }))
+                }
+              >
+                <option value="new_session">Nueva conversación</option>
+                <option value="last_session">Última conversación</option>
+              </select>
+            </SelectFrame>
+            <p id="pref-open-behavior-help" style={fieldHelpStyle}>
+              Qué conversación se abre al entrar.
+            </p>
+          </div>
+
+          <div style={previewStyle} aria-live="polite">
+            <p style={previewLabelStyle}>Cómo se ve en pantalla</p>
+            <p style={previewLineStyle}>
+              El total de facturación del período fue{" "}
+              <span style={previewNumberStyle}>
+                {formatNumber(PREVIEW_TOTAL, draft.numberFormat)}
+              </span>{" "}
+              y creció un{" "}
+              <span style={previewNumberStyle}>
+                {formatNumber(PREVIEW_GROWTH, draft.numberFormat)}
+              </span>
+              %.
+            </p>
+            <p style={{ ...previewLineStyle, marginBottom: 0 }}>
+              La última actualización del archivo es de{" "}
+              <span style={previewNumberStyle}>
+                {formatTimestamp(PREVIEW_UPDATED_ISO, draft.dateFormat)}
+              </span>
+              .
+            </p>
+          </div>
+
+          <div style={footStyle}>
+            <span style={footHintStyle}>
+              Se aplican al próximo turno, no a los que ya respondiste.
+            </span>
+            {notice && (
+              <span role="status" style={statusStyle}>
                 {notice === "reset"
                   ? "Preferencias restablecidas"
                   : "Preferencias guardadas"}
@@ -271,7 +374,7 @@ export default function PreferencesCard() {
               type="button"
               onClick={handleReset}
               disabled={update.isPending}
-              style={secondaryButtonStyle}
+              className="d-btn d-btn-secondary"
             >
               Restablecer valores por defecto
             </button>
@@ -279,7 +382,7 @@ export default function PreferencesCard() {
               type="button"
               onClick={handleSave}
               disabled={update.isPending}
-              style={secondaryButtonStyle}
+              className="d-btn d-btn-primary"
             >
               Guardar preferencias
             </button>

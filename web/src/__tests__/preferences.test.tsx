@@ -150,6 +150,49 @@ describe("PreferencesCard", () => {
     ).toBe("last_session");
   });
 
+  it("renders exactly the four settings and no decimals or separator control", () => {
+    const { container } = renderWithProviders(<PreferencesCard />);
+
+    // One control per real preference. Neither a decimals nor a thousands
+    // separator setting exists in `user_settings`, so the form must not grow
+    // one (the board's preview is derived, not configured).
+    expect(container.querySelectorAll("select, input, textarea")).toHaveLength(4);
+    const labels = Array.from(container.querySelectorAll("select")).map((el) =>
+      el.getAttribute("aria-label"),
+    );
+    expect(labels).toEqual([
+      "Formato de números",
+      "Formato de fechas",
+      "Símbolo de moneda",
+      "Comportamiento al abrir",
+    ]);
+    expect(labels.some((label) => /decimal|separador/i.test(label ?? ""))).toBe(
+      false,
+    );
+  });
+
+  it("states that only the number format reaches the model", () => {
+    renderWithProviders(<PreferencesCard />);
+
+    const number = screen.getByLabelText("Formato de números");
+    const helpId = number.getAttribute("aria-describedby");
+    expect(helpId).toBe("pref-number-format-help");
+    const help = document.getElementById(helpId as string);
+    expect(help?.textContent ?? "").toMatch(/modelo/i);
+  });
+
+  it("derives the on-screen preview from the chosen number format", () => {
+    renderWithProviders(<PreferencesCard />);
+
+    // beforeEach stores `intl`, so the preview shows international separators.
+    expect(screen.getByText("1,234.56")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Formato de números"), {
+      target: { value: "es" },
+    });
+    expect(screen.getByText("1.234,56")).toBeTruthy();
+  });
+
   it("saves a change and shows the confirmation", () => {
     renderWithProviders(<PreferencesCard />);
 
