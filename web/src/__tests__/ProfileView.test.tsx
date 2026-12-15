@@ -562,6 +562,23 @@ describe("ProfileView deletion section (T7b.6)", () => {
     expect(screen.queryByText("Sin pedido")).toBeNull();
   });
 
+  // Independent verifier's probe (T7b.7): the profile's danger section never
+  // offers cancellation -- that lives on the pending-deletion wall only.
+  it("never offers cancellation from the profile danger section", () => {
+    openDanger();
+
+    expect(screen.getByText("Sin pedido")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Eliminar mi cuenta" }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "Eliminar cuenta" }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Cancelar el borrado" }),
+    ).toBeNull();
+  });
+
   it("opens the ELIMINAR and password safeguard from the section", () => {
     openDanger();
 

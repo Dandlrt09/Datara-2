@@ -31,6 +31,7 @@ import ExportAccountCard from "../components/ExportAccountCard";
 import NewSessionNotice from "../components/NewSessionNotice";
 import {
   DeleteAccountDialog,
+  DELETE_CONFIRMATION_WORD,
   DELETION_SCHEDULED_NOTICE,
 } from "../components/DeleteAccountDialog";
 import {
@@ -1247,7 +1248,10 @@ export default function ProfileView() {
 
               <div className="d-profile-field" style={{ borderBottom: 0 }}>
                 <span className="d-profile-field-label" style={fieldLabelStyle}>
-                  Escribe <span style={{ fontFamily: font.mono }}>ELIMINAR</span>
+                  Escribe{" "}
+                  <span style={{ fontFamily: font.mono }}>
+                    {DELETE_CONFIRMATION_WORD}
+                  </span>
                 </span>
                 <div>
                   <button

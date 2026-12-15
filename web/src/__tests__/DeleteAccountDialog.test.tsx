@@ -92,6 +92,18 @@ describe("DeleteAccountDialog", () => {
     expect(screen.queryByText(/iniciando sesión/i)).toBeNull();
   });
 
+  // Independent verifier's probe (T7b.7): the truthful sentence must stay and
+  // the old promise -- cancellation from this profile -- must never come back.
+  it("says cancellation is done on the start screen, never from the profile", () => {
+    renderWithProviders(<Harness />);
+
+    const message = screen.getByText(/Se borra en 7 días/).textContent ?? "";
+    expect(message).toContain(
+      "la cancelación se hace desde la pantalla que aparece al iniciar",
+    );
+    expect(message).not.toMatch(/cancelar.*desde (este|el) perfil/i);
+  });
+
   it("sends the word and the password to the mutation", () => {
     authState.mutate.mockImplementation(() => {});
     renderWithProviders(<Harness />);

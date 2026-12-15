@@ -2378,6 +2378,27 @@ already say which conversation is open. */
   color: var(--d-ink-dim);
 }
 
+/* Stacked field label inside a `.d-dialog` (T7b.7): the DeleteAccountDialog
+   form owns its labels inline, so the chrome lives with the rest of the dialog
+   tokens instead of a second palette copy in the component. */
+.d-dialog-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-ink-dim);
+}
+
+/* The warning line that states what a destructive confirm takes. Same error
+   family as `.d-dialog-error`, kept separate: one warns about the action, the
+   other reports that it failed. */
+.d-dialog-warning {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-error-text);
+}
+
 .d-dialog-error {
   margin: 0 0 var(--d-shift-lg);
   color: var(--d-error-text);

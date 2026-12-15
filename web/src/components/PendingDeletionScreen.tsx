@@ -17,9 +17,15 @@ export const PENDING_DELETION_CANCEL_ERROR =
   "No se pudo cancelar el borrado. Vuelve a intentarlo.";
 
 /** The wall's closing note (D6): the block runs before the shell's data hooks,
- * so no session, file or model call is opened while it is up. */
+ * so no session, file or model call is opened while it is up. That guarantee is
+ * pinned by `LogoutLanding.test.tsx` ("shows the wall and opens no session,
+ * file or SSE hook"), not just asserted here.
+ *
+ * The board's dwell on the build-time mechanics -- "Así está hoy: se entra,
+ * pero no se pasa de esta pantalla." -- is an internal note, not user copy, so
+ * it lives here instead of on screen. */
 export const PENDING_DELETION_FOOT =
-  "El bloqueo aparece antes de cargar la app: no se abren sesiones, archivos ni conexión con el modelo. Así está hoy: se entra, pero no se pasa de esta pantalla.";
+  "El bloqueo aparece antes de cargar la app: no se abren sesiones, archivos ni conexión con el modelo.";
 
 export interface PendingDeletionScreenProps {
   /** Scheduled purge deadline, exactly as `GET /api/auth/me` returns it. */

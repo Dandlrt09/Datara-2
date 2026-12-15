@@ -2,7 +2,6 @@ import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { useFocusTrap } from "./WizardOverlay/useFocusTrap";
 import { useRequestAccountDeletion } from "../queries/useAuth";
 import { ApiError } from "../lib/api";
-import { palette, text } from "../design/tokens";
 
 /** Word the user has to type to confirm (S2). Exported so the dialog and its
  * tests share one copy. */
@@ -32,19 +31,6 @@ export interface DeleteAccountDialogProps {
   /** Called when the user cancels or presses Escape. */
   onCancel: () => void;
 }
-
-const labelStyle = {
-  display: "block",
-  marginBottom: 6,
-  ...text.bodySm,
-  color: palette.inkDim,
-} as const;
-
-const warningStyle = {
-  margin: "0 0 16px",
-  ...text.bodySm,
-  color: palette.errorText,
-} as const;
 
 /**
  * Accessible modal that schedules the account deletion after the grace period.
@@ -117,12 +103,12 @@ function DeleteAccountDialogContent({
           programado, el perfil deja de abrirse: la cancelación se hace desde la
           pantalla que aparece al iniciar.
         </p>
-        <p style={warningStyle}>
+        <p className="d-dialog-warning">
           Se borrarán tus conversaciones, archivos y la configuración del modelo,
           incluida la API key guardada.
         </p>
         <form onSubmit={handleSubmit}>
-          <label htmlFor={confirmId} style={labelStyle}>
+          <label htmlFor={confirmId} className="d-dialog-label">
             Escribe {DELETE_CONFIRMATION_WORD} para confirmar
           </label>
           <input
@@ -135,7 +121,8 @@ function DeleteAccountDialogContent({
           />
           <label
             htmlFor={passwordId}
-            style={{ ...labelStyle, marginTop: 12 }}
+            className="d-dialog-label"
+            style={{ marginTop: 12 }}
           >
             Contraseña actual
           </label>

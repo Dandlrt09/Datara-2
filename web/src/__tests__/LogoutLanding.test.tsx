@@ -14,6 +14,9 @@ const {
   navigateMock,
   deleteMutateMock,
   cancelMutateMock,
+  sessionsSpy,
+  filesSpy,
+  eventsSpy,
 } = vi.hoisted(() => ({
   useMeMock: vi.fn(),
   configMock: vi.fn(),
@@ -22,6 +25,9 @@ const {
   navigateMock: vi.fn(),
   deleteMutateMock: vi.fn(),
   cancelMutateMock: vi.fn(),
+  sessionsSpy: vi.fn(),
+  filesSpy: vi.fn(),
+  eventsSpy: vi.fn(),
 }));
 
 vi.mock("../queries/useAuth", () => ({
@@ -71,6 +77,53 @@ vi.mock("../queries/useAppConfig", async () => {
     "../queries/useAppConfig",
   );
   return { ...actual, useAppConfig: () => configMock() };
+});
+
+// D6 (T7b.7): the pending-deletion wall mounts before the shell's data hooks,
+// so the spies below must stay untouched while it is up. Spread the real module
+// so every other export keeps working.
+vi.mock("../queries/useSessions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../queries/useSessions")>();
+  return {
+    ...actual,
+    useSessions: () => {
+      sessionsSpy();
+      return { data: [], isLoading: false, isSuccess: true, isError: false };
+    },
+  };
+});
+
+vi.mock("../queries/useFiles", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../queries/useFiles")>();
+  return {
+    ...actual,
+    useFilesGlobal: () => {
+      filesSpy();
+      return { data: [], isLoading: false, isSuccess: true, isError: false };
+    },
+  };
+});
+
+vi.mock("../lib/useSessionEvents", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../lib/useSessionEvents")>();
+  return {
+    ...actual,
+    useSessionEvents: (opts?: unknown) => {
+      eventsSpy(opts);
+    },
+  };
+});
+
+// `PreferencesProvider` reads `useSettings`; stub it so the wall mounts without
+// a live request. `useUpdateSettings` is kept so the module shape stays whole.
+vi.mock("../queries/useSettings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../queries/useSettings")>();
+  return {
+    ...actual,
+    useSettings: () => ({ data: { user_id: 1 }, isLoading: false }),
+    useUpdateSettings: () => ({ mutate: vi.fn(), isPending: false }),
+  };
 });
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -333,6 +386,39 @@ describe("AppShell lost-session landing (F1 / T1)", () => {
     await waitFor(() =>
       expect(navigateMock).toHaveBeenCalledWith("/login", { replace: true }),
     );
+  });
+});
+
+/* D6 (T7b.7): a scheduled deletion locks the app before the shell's data hooks
+ * run, so the wall's closing note ("no se abren sesiones, archivos ni conexión
+ * con el modelo") is a guarantee this probe pins: none of the session/file/SSE
+ * hooks may fire while the wall is up. */
+describe("AppShell pending-deletion data isolation (D6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useMeMock.mockReturnValue({
+      data: {
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: "2099-01-01 00:00:00",
+      },
+      isLoading: false,
+      error: null,
+    });
+    configMock.mockReturnValue(localConfig());
+    statusMock.mockReturnValue(unlockedStatus());
+  });
+
+  it("shows the wall and opens no session, file or SSE hook", () => {
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+
+    expect(
+      screen.getByRole("heading", { name: PENDING_DELETION_HEADING }),
+    ).toBeTruthy();
+    expect(sessionsSpy).not.toHaveBeenCalled();
+    expect(filesSpy).not.toHaveBeenCalled();
+    expect(eventsSpy).not.toHaveBeenCalled();
   });
 });
 
