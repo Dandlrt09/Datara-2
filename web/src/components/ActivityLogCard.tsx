@@ -9,21 +9,120 @@ import { Loading } from "./Loading";
 import { EmptyState } from "./EmptyState";
 import { ErrorCard } from "./ErrorCard";
 import { StaleDataNotice } from "./StaleDataNotice";
-import { colors } from "../design/tokens";
+import { font, palette, radius, text } from "../design/tokens";
 
-// Same current light inline style as the rest of ProfileView (the Dark Cockpit
-// repaint is a later work).
+/* Dark Cockpit (T7b.4). The board `07-bitacora.html` draws board B4 inside the
+ * stage: a head with the product's own subtitle, one `.totals` grid of five
+ * cells and the `.moves` feed. Every number and every row comes from
+ * `GET /api/activity`; nothing here widens the data shape. The API returns a
+ * fixed feed of ten events, so there is no filter, no pagination and no
+ * "ver más", and the three real kinds are the only labels that exist. */
 const cardStyle = {
-  border: `1px solid ${colors.borderLight}`,
-  borderRadius: 8,
+  background: palette.surface,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.md,
   padding: 24,
   marginBottom: 16,
 } as const;
 
-const sublabelStyle = {
-  color: colors.textMuted,
-  fontSize: "0.85em",
-  display: "block",
+const stageHeadStyle = {
+  marginBottom: 18,
+} as const;
+
+const titleStyle = {
+  margin: 0,
+  ...text.h2,
+  color: palette.ink,
+} as const;
+
+const hintStyle = {
+  margin: "4px 0 0",
+  ...text.bodySm,
+  color: palette.inkDim,
+} as const;
+
+/* Board `.totals`: one grid of five cells, separated by the hairline gridline
+ * that the grid gap exposes over the gridline-coloured background. */
+const totalsStyle = {
+  display: "grid",
+  gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+  gap: 1,
+  background: palette.gridline,
+  border: `1px solid ${palette.borderSubtle}`,
+  borderRadius: radius.card,
+  overflow: "hidden",
+  margin: "0 0 20px",
+} as const;
+
+const totalCellStyle = {
+  background: palette.surface,
+  padding: "12px 14px",
+} as const;
+
+const totalKeyStyle = {
+  margin: "0 0 4px",
+  fontSize: 11,
+  lineHeight: "16px",
+  letterSpacing: "0.04em",
+  textTransform: "uppercase",
+  color: palette.inkDim,
+} as const;
+
+const totalValueStyle = {
+  margin: 0,
+  fontFamily: font.mono,
+  fontSize: 16,
+  lineHeight: "24px",
+  fontWeight: 500,
+  color: palette.ink,
+} as const;
+
+const movesHeadId = "activity-moves-title";
+
+const movesHeadStyle = {
+  margin: "0 0 10px",
+  ...text.h3,
+  color: palette.ink,
+} as const;
+
+const movesStyle = {
+  listStyle: "none",
+  margin: 0,
+  padding: 0,
+} as const;
+
+const moveRowStyle = {
+  display: "flex",
+  alignItems: "baseline",
+  gap: 10,
+  padding: "10px 0",
+  borderBottom: `1px solid ${palette.gridline}`,
+  ...text.bodySm,
+  color: palette.ink,
+} as const;
+
+const moveTagStyle = {
+  flexShrink: 0,
+  fontSize: 11,
+  lineHeight: "16px",
+  padding: "1px 8px",
+  borderRadius: radius.pill,
+  color: palette.inkDim,
+  background: palette.surfaceRaised,
+  border: `1px solid ${palette.borderSubtle}`,
+} as const;
+
+const moveTitleStyle = {
+  minWidth: 0,
+  overflowWrap: "anywhere",
+} as const;
+
+const moveWhenStyle = {
+  marginLeft: "auto",
+  flexShrink: 0,
+  fontFamily: font.mono,
+  fontSize: 12,
+  color: palette.inkDim,
 } as const;
 
 const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
@@ -33,7 +132,8 @@ const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
 };
 
 /**
- * Personal activity log (T6): this month's totals and the latest events.
+ * Personal activity log (T6, board B4 in T7b.4): this month's totals and the
+ * latest events.
  *
  * Everything comes from `GET /api/activity`, computed live from what exists
  * today, so a deleted chat takes its history with it (S6) — the card says so.
@@ -67,11 +167,14 @@ export default function ActivityLogCard() {
 
   return (
     <section style={cardStyle} aria-busy={state === "loading"}>
-      <h2 style={{ margin: 0, color: colors.textPrimary }}>Bitácora</h2>
-      <p style={{ margin: "4px 0 0", ...sublabelStyle }}>
-        Tu actividad de este mes. Refleja lo que existe hoy: si borras un chat,
-        también desaparece de aquí.
-      </p>
+      {/* Board `.stage-head`: the title and the product's own subtitle. */}
+      <div style={stageHeadStyle}>
+        <h2 style={titleStyle}>Bitácora</h2>
+        <p style={hintStyle}>
+          Tu actividad de este mes. Refleja lo que existe hoy: si borras un
+          chat, también desaparece de aquí.
+        </p>
+      </div>
 
       {/* F7 (S3/D3/T10): loading, error, offline and empty are four different
           answers. Only a resolved query may render the empty copy; a paused one
@@ -101,59 +204,41 @@ export default function ActivityLogCard() {
 
       {showsData && (
         <>
-          <dl
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-              gap: 12,
-              margin: "16px 0 0",
-            }}
-          >
+          {/* Board `.totals`: one cell per real month field, never a sixth. */}
+          <dl style={totalsStyle}>
             {totals.map(([label, value]) => (
-              <div key={label}>
-                <dt style={sublabelStyle}>{label}</dt>
-                <dd
-                  style={{
-                    margin: 0,
-                    color: colors.textPrimary,
-                    fontSize: "1.25em",
-                  }}
-                >
+              <div key={label} style={totalCellStyle}>
+                <dt style={totalKeyStyle}>{label}</dt>
+                <dd style={totalValueStyle}>
                   {formatNumber(value, numberFormat)}
                 </dd>
               </div>
             ))}
           </dl>
 
-          <h3 style={{ margin: "20px 0 0", color: colors.textPrimary }}>
+          <h3 id={movesHeadId} style={movesHeadStyle}>
             Últimos movimientos
           </h3>
-          {events.length === 0 && (
+          {events.length === 0 ? (
             <EmptyState title="Todavía no hay actividad." />
-          )}
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {events.map((event, index) => (
-              <li
-                key={`${event.kind}-${event.at}-${index}`}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 16,
-                  marginTop: 12,
-                }}
-              >
-                <div>
-                  <span style={{ color: colors.textPrimary, display: "block" }}>
-                    {event.title}
+          ) : (
+            // The h3 names the fixed feed; the endpoint caps it at ten events,
+            // so it carries no filter, no pagination and no "ver más".
+            <ul style={movesStyle} aria-labelledby={movesHeadId}>
+              {events.map((event, index) => (
+                <li
+                  key={`${event.kind}-${event.at}-${index}`}
+                  style={moveRowStyle}
+                >
+                  <span style={moveTagStyle}>{KIND_LABEL[event.kind]}</span>
+                  <span style={moveTitleStyle}>{event.title}</span>
+                  <span style={moveWhenStyle}>
+                    {formatTimestamp(event.at, dateFormat)}
                   </span>
-                  <span style={sublabelStyle}>{KIND_LABEL[event.kind]}</span>
-                </div>
-                <span style={{ ...sublabelStyle, flexShrink: 0 }}>
-                  {formatTimestamp(event.at, dateFormat)}
-                </span>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </section>

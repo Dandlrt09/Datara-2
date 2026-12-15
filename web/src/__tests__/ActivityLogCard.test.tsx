@@ -1,9 +1,11 @@
-/* Tests for the personal activity log card (T6). The `useActivity` query and
- * the settings query are stubbed at their seams; assertions check what the
- * user sees: the month totals, the mixed feed, the empty state and the
- * "computed from what exists today" notice (S6). */
+/* Tests for the personal activity log card (T6, repainted as board B4 in
+ * T7b.4). The `useActivity` query and the settings query are stubbed at their
+ * seams; assertions check what the user sees: the five real month totals, the
+ * fixed feed of the three real kinds, the four honest states, and the absences
+ * the board promises (no filter, no pagination, no extra metric). The card is
+ * fed by `GET /api/activity` and nothing else. */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent } from "@testing-library/react";
+import { screen, fireEvent, within } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { PreferencesProvider } from "../lib/preferences";
 import ActivityLogCard from "../components/ActivityLogCard";
@@ -85,6 +87,30 @@ describe("ActivityLogCard", () => {
     expect(screen.getByText("Análisis guardados").nextSibling?.textContent).toBe("1");
   });
 
+  it("draws exactly the five real month fields in the board's five-cell grid", () => {
+    const { container } = renderCard(FULL);
+
+    // Board B4 is ONE `.totals` grid of five cells; nothing else carries a
+    // metric. A sixth cell would be a metric the endpoint does not return.
+    const grid = container.querySelector("dl");
+    expect(grid).not.toBeNull();
+    expect(grid!.getAttribute("style") ?? "").toMatch(/repeat\(5/);
+
+    const terms = screen.getAllByRole("term");
+    expect(terms).toHaveLength(5);
+    expect(terms.map((term) => term.textContent)).toEqual([
+      "Chats iniciados",
+      "Análisis ejecutados",
+      "Archivos subidos",
+      "Filas procesadas",
+      "Análisis guardados",
+    ]);
+    // An invented metric (tokens, spend, messages) must never appear.
+    expect(
+      screen.queryByText(/Mensajes|Tokens|Gasto|Coste|Créditos/i),
+    ).toBeNull();
+  });
+
   it("lists the feed events with a label per kind", () => {
     renderCard(FULL);
     expect(screen.getByText("Informe Q1")).toBeTruthy();
@@ -93,6 +119,39 @@ describe("ActivityLogCard", () => {
     expect(screen.getByText("Análisis guardado")).toBeTruthy();
     expect(screen.getByText("Archivo subido")).toBeTruthy();
     expect(screen.getByText("Chat creado")).toBeTruthy();
+  });
+
+  it("renders each movement as a board row: kind tag first, then title and time", () => {
+    renderCard(FULL);
+
+    // The named feed is the board's `.moves` list; its h3 names it.
+    const feed = screen.getByRole("list", { name: "Últimos movimientos" });
+    const rows = within(feed).getAllByRole("listitem");
+    expect(rows).toHaveLength(FULL.events.length);
+
+    // Board order per row: `<tag> label`, the title, right-aligned time.
+    for (const row of rows) {
+      expect(row.children).toHaveLength(3);
+      expect(row.children[0].textContent).toMatch(
+        /^(Chat creado|Archivo subido|Análisis guardado)$/,
+      );
+      expect((row.children[1].textContent ?? "").trim()).not.toBe("");
+      expect((row.children[2].textContent ?? "").trim()).not.toBe("");
+    }
+  });
+
+  it("adds no filter, no pagination and no link to the fixed ten-event feed", () => {
+    const { container } = renderCard(FULL);
+
+    // The endpoint returns a fixed feed; the board promises no affordance to
+    // narrow or page it, and no "ver más".
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(container.querySelector("select")).toBeNull();
+    expect(container.querySelector("input")).toBeNull();
+    expect(container.querySelector("progress")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(screen.queryByText(/ver más|filtrar|paginación/i)).toBeNull();
   });
 
   it("keeps the log with the 'sin actualizar' marker when a revalidation fails (T7)", () => {
@@ -109,12 +168,15 @@ describe("ActivityLogCard", () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
-  it("shows an empty state when there is no activity", () => {
+  it("shows an empty state when there is no activity, never an error", () => {
     renderCard({
       events: [],
       month: { chats: 0, analyses: 0, files: 0, rows: 0, archives: 0 },
     });
     expect(screen.getByText("Todavía no hay actividad.")).toBeTruthy();
+    // A resolved-but-empty result is not a failure: no error card, no copy.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/No se pudo/i)).toBeNull();
   });
 
   it("warns that it reflects only what exists today", () => {
