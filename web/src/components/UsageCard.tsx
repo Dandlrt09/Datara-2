@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { useUsage, type UsageMonth } from "../queries/useUsage";
 import {
   formatCost,
@@ -26,7 +26,14 @@ import { palette, radius, text } from "../design/tokens";
  * months that carry data) and returns them newest first, so the card says the
  * series is capped instead of pretending there is more to fetch. A month whose
  * cost the server could not price (`cost_known` false) keeps a fixed, hatched
- * bar and reads "costo no disponible": never a partial sum, never a zero. */
+ * bar and reads "costo no disponible": never a partial sum, never a zero.
+ *
+ * T7b.5 follow-up (found in the live test, on a fresh install with one month of
+ * data): the chart only exists when it has a shape to draw. One month is not a
+ * series, so the card shows the month detail alone — no bar stretched over the
+ * whole width, no selector with a single option, no legend explaining nothing.
+ * Columns size to the number of returned months (`--d-usage-cols` feeds
+ * `repeat(N, …)` in `global.css`), so a short series never stretches. */
 
 const cardStyle = {
   background: palette.surface,
@@ -67,6 +74,8 @@ const UNKNOWN_BAR_HEIGHT = 24;
 const MIN_BAR_HEIGHT = 2;
 
 const NO_COMPARISON = "sin comparación";
+/** Said once, when the series carries no earlier month to compare against. */
+const NO_PREVIOUS_MONTH = "No hay un mes anterior para comparar.";
 const COST_UNAVAILABLE = "costo no disponible";
 const AVERAGE_UNAVAILABLE = "promedio no disponible";
 
@@ -192,7 +201,9 @@ interface Metric {
   value: string;
   /** The unpriced cost reads dim instead of pretending to be a number. */
   muted?: boolean;
-  delta: Delta;
+  /** Null when the series carries no earlier month: the card states that once
+   * instead of printing the same sentence on every cell. */
+  delta: Delta | null;
   /** The extra line under the delta (the average cost per analysis). */
   extra?: string;
 }
@@ -220,10 +231,14 @@ function MonthDetail({
   const costKnown = hasKnownCost(month);
   const previousCost =
     previous && hasKnownCost(previous) ? previous.cost_usd : null;
+  // Without an earlier month there is no comparison to draw at all: the card
+  // says it once instead of stamping "sin comparación" on all five fields.
+  const canCompare = previous !== null;
   // One unpriced side makes the comparison meaningless: the delta says so
   // rather than comparing against a partial sum.
-  const costDelta: Delta =
-    costKnown && month.cost_usd !== null && previousCost !== null
+  const costDelta: Delta | null = !canCompare
+    ? null
+    : costKnown && month.cost_usd !== null && previousCost !== null
       ? deltaOf(month.cost_usd, previousCost, previousLabel, numberFormat)
       : { text: NO_COMPARISON, pct: null };
   // The average only exists when both sides of the division do.
@@ -237,23 +252,27 @@ function MonthDetail({
       key: "tokens-in",
       label: "Tokens de entrada",
       value: formatNumber(month.tokens_in, numberFormat),
-      delta: deltaOf(
-        month.tokens_in,
-        previous?.tokens_in ?? null,
-        previousLabel,
-        numberFormat,
-      ),
+      delta: canCompare
+        ? deltaOf(
+            month.tokens_in,
+            previous.tokens_in,
+            previousLabel,
+            numberFormat,
+          )
+        : null,
     },
     {
       key: "tokens-out",
       label: "Tokens de salida",
       value: formatNumber(month.tokens_out, numberFormat),
-      delta: deltaOf(
-        month.tokens_out,
-        previous?.tokens_out ?? null,
-        previousLabel,
-        numberFormat,
-      ),
+      delta: canCompare
+        ? deltaOf(
+            month.tokens_out,
+            previous.tokens_out,
+            previousLabel,
+            numberFormat,
+          )
+        : null,
     },
     {
       key: "cost",
@@ -269,30 +288,35 @@ function MonthDetail({
       key: "analyses",
       label: "Análisis",
       value: formatNumber(month.analyses, numberFormat),
-      delta: deltaOf(
-        month.analyses,
-        previous?.analyses ?? null,
-        previousLabel,
-        numberFormat,
-      ),
+      delta: canCompare
+        ? deltaOf(
+            month.analyses,
+            previous.analyses,
+            previousLabel,
+            numberFormat,
+          )
+        : null,
       extra: average,
     },
     {
       key: "archives",
       label: "Guardados",
       value: formatNumber(month.archives, numberFormat),
-      delta: deltaOf(
-        month.archives,
-        previous?.archives ?? null,
-        previousLabel,
-        numberFormat,
-      ),
+      delta: canCompare
+        ? deltaOf(
+            month.archives,
+            previous.archives,
+            previousLabel,
+            numberFormat,
+          )
+        : null,
     },
   ];
 
   return (
     <div role="group" aria-label={month.month} style={{ marginTop: 20 }}>
       <h3 style={detailTitleStyle}>{formatMonthLabel(month.month)}</h3>
+      {!canCompare && <p className="d-usage-compare-note">{NO_PREVIOUS_MONTH}</p>}
       <dl className="d-usage-totals">
         {metrics.map((metric) => (
           <div key={metric.key} className="d-usage-total">
@@ -303,12 +327,14 @@ function MonthDetail({
             >
               {metric.value}
             </dd>
-            <p
-              className="d-usage-total-d"
-              style={{ color: deltaColor(metric.delta.pct) }}
-            >
-              {metric.delta.text}
-            </p>
+            {metric.delta && (
+              <p
+                className="d-usage-total-d"
+                style={{ color: deltaColor(metric.delta.pct) }}
+              >
+                {metric.delta.text}
+              </p>
+            )}
             {metric.extra && (
               <p className="d-usage-total-d">{metric.extra}</p>
             )}
@@ -323,9 +349,12 @@ function MonthDetail({
  * Monthly consumption (T4, board B5 in T7b.5): the capped cost series and the
  * chosen month's detail.
  *
- * The month has one state and two ways in: the `<select>` lists every returned
- * month and each bar is a real `<button>` with `aria-pressed`, so picking a bar
- * updates the selector and the reverse. The cost never invents a number: when
+ * The chart only renders when the series has more than one month: with one
+ * month there is no shape to read, and the detail below already says everything
+ * that month holds. When it does render, the month has one state and two ways
+ * in: the `<select>` lists every returned month and each bar is a real
+ * `<button>` with `aria-pressed`, so picking a bar updates the selector and the
+ * reverse. The cost never invents a number: when
  * the server could not price every message of a month (`cost_known` false) the
  * card says "costo no disponible" instead of showing a partial sum as if it
  * were the total (S-B5).
@@ -357,6 +386,13 @@ export default function UsageCard() {
   // Newest first: the entry after the chosen one is the previous month of the
   // series.
   const previous = chosenIndex >= 0 ? (months[chosenIndex + 1] ?? null) : null;
+  // A series of one month is not a chart: the detail below already says
+  // everything that month holds, and a lone bar stretched across the width
+  // carried no information while squeezing its own label.
+  const showsChart = months.length > 1;
+  // The legend exists to explain the hatched, unpriced bar. With nothing
+  // unpriced it explains nothing, so it does not render.
+  const hasUnpricedMonth = months.some((month) => !hasKnownCost(month));
   const maxKnownCost = months.reduce(
     (max, month) =>
       hasKnownCost(month) && month.cost_usd !== null && month.cost_usd > max
@@ -412,88 +448,109 @@ export default function UsageCard() {
       {showsData && shown && (
         <>
           {/* Board `.chart-card`: the capped series, its two ways of picking a
-              month and the legend that explains the unpriced bars. */}
-          <div className="d-usage-chart">
-            <div className="d-usage-chart-head">
-              <h3>Costo por mes</h3>
+              month and — only when there is one to explain — the legend of the
+              hatched bar. With a single month the chart has nothing to say and
+              does not render at all. */}
+          {showsChart && (
+            <div className="d-usage-chart">
+              {/* The title and the month unit share one row: the title never
+                  wraps and the cap sentence sits on its own line below them. */}
+              <div className="d-usage-chart-head">
+                <h3>Costo por mes</h3>
+                <div className="d-usage-chart-pick">
+                  <label htmlFor="usage-month" className="d-usage-chart-label">
+                    Mes
+                  </label>
+                  <SelectFrame>
+                    <select
+                      id="usage-month"
+                      className="d-select"
+                      value={shown.month}
+                      onChange={(event) => setSelected(event.target.value)}
+                    >
+                      {months.map((month) => (
+                        <option key={month.month} value={month.month}>
+                          {formatMonthLabel(month.month)}
+                        </option>
+                      ))}
+                    </select>
+                  </SelectFrame>
+                </div>
+              </div>
+
               <p className="d-usage-chart-hint">
                 Doce meses hacia atrás: es toda la serie que existe. Elige un mes
                 con el desplegable o tocando su barra.
               </p>
-              <div className="d-usage-chart-pick">
-                <label htmlFor="usage-month" className="d-usage-chart-label">
-                  Mes
-                </label>
-                <SelectFrame>
-                  <select
-                    id="usage-month"
-                    className="d-select"
-                    value={shown.month}
-                    onChange={(event) => setSelected(event.target.value)}
-                  >
-                    {months.map((month) => (
-                      <option key={month.month} value={month.month}>
-                        {formatMonthLabel(month.month)}
-                      </option>
-                    ))}
-                  </select>
-                </SelectFrame>
+
+              <div
+                className="d-usage-bars"
+                role="group"
+                aria-label="Costo por mes. Elige un mes tocando su barra o con el desplegable."
+                style={{ "--d-usage-cols": months.length } as CSSProperties}
+              >
+                {months.map((month) => {
+                  const known = hasKnownCost(month);
+                  const costText =
+                    known && month.cost_usd !== null
+                      ? formatCost(month.cost_usd, currencySymbol)
+                      : "Costo no disponible";
+                  return (
+                    <button
+                      key={month.month}
+                      type="button"
+                      className={
+                        known
+                          ? "d-usage-col"
+                          : "d-usage-col d-usage-col--unknown"
+                      }
+                      aria-pressed={month.month === shown.month}
+                      aria-label={`${formatMonthLabel(month.month)}: ${costText}`}
+                      onClick={() => setSelected(month.month)}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="d-usage-bar"
+                        style={{ height: barHeight(month, maxKnownCost) }}
+                      />
+                      <span aria-hidden="true" className="d-usage-mon">
+                        {formatMonthShort(month.month)}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
 
-            <div
-              className="d-usage-bars"
-              role="group"
-              aria-label="Costo por mes. Elige un mes tocando su barra o con el desplegable."
-            >
-              {months.map((month) => {
-                const known = hasKnownCost(month);
-                const costText =
-                  known && month.cost_usd !== null
-                    ? formatCost(month.cost_usd, currencySymbol)
-                    : "Costo no disponible";
-                return (
-                  <button
-                    key={month.month}
-                    type="button"
-                    className={
-                      known ? "d-usage-col" : "d-usage-col d-usage-col--unknown"
-                    }
-                    aria-pressed={month.month === shown.month}
-                    aria-label={`${formatMonthLabel(month.month)}: ${costText}`}
-                    onClick={() => setSelected(month.month)}
-                  >
-                    <span
+              {hasUnpricedMonth && (
+                <div className="d-usage-legend">
+                  <span>
+                    <i
                       aria-hidden="true"
-                      className="d-usage-bar"
-                      style={{ height: barHeight(month, maxKnownCost) }}
+                      className="d-usage-swatch d-usage-swatch--sel"
                     />
-                    <span aria-hidden="true" className="d-usage-mon">
-                      {formatMonthShort(month.month)}
-                    </span>
-                  </button>
-                );
-              })}
+                    Mes elegido
+                  </span>
+                  <span>
+                    <i
+                      aria-hidden="true"
+                      className="d-usage-swatch d-usage-swatch--known"
+                    />
+                    Con costo conocido
+                  </span>
+                  <span>
+                    <i
+                      aria-hidden="true"
+                      className="d-usage-swatch d-usage-swatch--unknown"
+                    />
+                    Costo no disponible
+                  </span>
+                  <span className="d-usage-legend-note">
+                    Cada barra es un botón: también se elige con el teclado
+                  </span>
+                </div>
+              )}
             </div>
-
-            <div className="d-usage-legend">
-              <span>
-                <i aria-hidden="true" className="d-usage-swatch d-usage-swatch--sel" />
-                Mes elegido
-              </span>
-              <span>
-                <i aria-hidden="true" className="d-usage-swatch d-usage-swatch--known" />
-                Con costo conocido
-              </span>
-              <span>
-                <i aria-hidden="true" className="d-usage-swatch d-usage-swatch--unknown" />
-                Costo no disponible
-              </span>
-              <span className="d-usage-legend-note">
-                Cada barra es un botón: también se elige con el teclado
-              </span>
-            </div>
-          </div>
+          )}
 
           <MonthDetail
             month={shown}

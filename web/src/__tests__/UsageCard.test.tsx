@@ -81,6 +81,22 @@ const SCALED: Usage = {
   ],
 };
 
+/** One priced month: a fresh install's first look at the section. Nothing to
+ * compare against and no series to draw a shape from. */
+const ONE_MONTH: Usage = {
+  months: [
+    {
+      month: "2026-10",
+      tokens_in: 1000,
+      tokens_out: 500,
+      cost_usd: 1.25,
+      cost_known: true,
+      analyses: 3,
+      archives: 1,
+    },
+  ],
+};
+
 /** Twelve months, the API's own ceiling, newest first. */
 function twelveMonths(): Usage {
   const months: UsageMonth[] = [];
@@ -144,8 +160,10 @@ function pickMonth(month: string) {
  * `<button>` carrying `aria-pressed`, which is what makes the keyboard work
  * and what the two selection paths share. */
 function bars(): HTMLButtonElement[] {
+  // `queryAll…` and not `getAll…`: a one-month card renders no chart and
+  // therefore no button at all, and "no bars" is a result, not a setup error.
   return screen
-    .getAllByRole("button")
+    .queryAllByRole("button")
     .filter((button) => button.hasAttribute("aria-pressed")) as HTMLButtonElement[];
 }
 
@@ -314,6 +332,58 @@ describe("UsageCard", () => {
     expect(barHeight(september)).toBe("24px");
   });
 
+  it("renders the month detail alone, with no chart, when the series is one month", () => {
+    // A single month has no shape to draw: one bar stretched over the whole
+    // width said nothing and squeezed its own label.
+    renderCard(ONE_MONTH);
+    const block = within(screen.getByRole("group", { name: "2026-10" }));
+    expect(block.getByText("US$ 1,2500")).toBeTruthy();
+    expect(bars()).toHaveLength(0);
+    expect(screen.queryByText("Costo por mes")).toBeNull();
+    expect(screen.queryByLabelText("Mes")).toBeNull();
+    expect(document.querySelector(".d-usage-chart")).toBeNull();
+  });
+
+  it("says once that there is no earlier month instead of repeating it per field", () => {
+    // The empty-state-of-comparison case: five "sin comparación" lines read as
+    // noise, so the fact is stated once and the cells stay clean.
+    renderCard(ONE_MONTH);
+    const block = within(screen.getByRole("group", { name: "2026-10" }));
+    expect(block.queryAllByText("sin comparación")).toHaveLength(0);
+    expect(
+      block.getAllByText("No hay un mes anterior para comparar."),
+    ).toHaveLength(1);
+    // The average is not a delta: it stays.
+    expect(block.getByText("promedio US$ 0,4167 cada uno")).toBeTruthy();
+  });
+
+  it("asks for one column per month, so a short series never stretches", () => {
+    renderCard(TWO_MONTHS);
+    expect(bars()).toHaveLength(2);
+    const series = screen.getByRole("group", { name: /^Costo por mes/ });
+    // The count comes from the payload: the grid asks for exactly that many
+    // capped columns instead of one bar inflated to the full width.
+    expect(series.style.getPropertyValue("--d-usage-cols")).toBe("2");
+    // The title and the month unit share one row; the cap sentence does not
+    // push them apart.
+    const headRow = screen.getByRole("heading", {
+      level: 3,
+      name: "Costo por mes",
+    }).parentElement as HTMLElement;
+    expect(headRow.className).toContain("d-usage-chart-head");
+    expect(within(headRow).getByLabelText("Mes")).toBeTruthy();
+    expect(headRow.textContent).not.toContain("Doce meses");
+  });
+
+  it("hides the legend when it has nothing to explain", () => {
+    // Every month carries a cost: no hatch to explain, so the legend that only
+    // describes bars is noise.
+    renderCard(twelveMonths());
+    expect(screen.queryByText("Mes elegido")).toBeNull();
+    expect(screen.queryByText("Con costo conocido")).toBeNull();
+    expect(screen.queryByText("Costo no disponible")).toBeNull();
+  });
+
   it("picks the month from a bar and updates the selector and the detail", () => {
     renderCard(TWO_MONTHS);
     fireEvent.click(barFor(/^Septiembre 2026/));
@@ -370,12 +440,18 @@ describe("UsageCard", () => {
     expect(block.getAllByText("sin comparación")).toHaveLength(2);
   });
 
-  it("reads 'sin comparación' for every delta of the oldest month", () => {
+  it("states once, for the oldest month, that there is nothing to compare", () => {
+    // Retargeted (T7b.5 follow-up, live test): the series ends at this month,
+    // so no earlier month exists. Five "sin comparación" lines said the same
+    // thing five times; the section says it once and the cells stay clean.
     renderCard(TWO_MONTHS);
     pickMonth("2026-09");
 
     const block = within(screen.getByRole("group", { name: "2026-09" }));
-    expect(block.getAllByText("sin comparación")).toHaveLength(5);
+    expect(block.queryAllByText("sin comparación")).toHaveLength(0);
+    expect(
+      block.getAllByText("No hay un mes anterior para comparar."),
+    ).toHaveLength(1);
   });
 
   it("includes the average cost per analysis when the cost is known", () => {

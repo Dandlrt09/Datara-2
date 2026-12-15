@@ -2440,15 +2440,20 @@ already say which conversation is open. */
   margin-bottom: 20px;
 }
 
+/* One row: the title (which never wraps) and the month unit, right-aligned.
+   The cap sentence used to share this row and squeezed the title into two
+   lines; it now has its own line below (`.d-usage-chart-hint`). */
 .d-usage-chart-head {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 14px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
 }
 
 .d-usage-chart-head h3 {
   margin: 0;
+  flex: none;
+  white-space: nowrap;
   font-size: 16px;
   line-height: 24px;
   font-weight: 500;
@@ -2456,15 +2461,18 @@ already say which conversation is open. */
 }
 
 .d-usage-chart-hint {
-  margin: 0;
+  margin: 0 0 14px;
   font-size: 13px;
   line-height: 20px;
   color: var(--d-ink-dim);
 }
 
+/* The label and the select travel together, so neither can drift over the
+   sentence above them. */
 .d-usage-chart-pick {
   display: flex;
   align-items: center;
+  flex: none;
   gap: 8px;
   margin-left: auto;
 }
@@ -2482,14 +2490,18 @@ already say which conversation is open. */
   font-size: 12px;
 }
 
-/* One column per bar the API returns, so a short series fills the row instead
-   of leaving empty tracks where months would have been. */
+/* One explicit column per month the API returns, capped at 56px and left
+   aligned: a short series stays a short group instead of one bar inflated to
+   the full width (the live bug: a single month drew a bar as wide as the card
+   and squeezed its own label). The count rides in on `--d-usage-cols`, set
+   from the payload, so CSS never invents a month and a track can never outgrow
+   its cap. */
 .d-usage-bars {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(var(--d-usage-cols, 1), minmax(0, 56px));
   gap: 7px;
   align-items: end;
+  justify-content: start;
   height: 136px;
 }
 
@@ -2657,6 +2669,15 @@ already say which conversation is open. */
   margin: 4px 0 0;
   font-size: 11px;
   line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+/* Said once, under the month's title, when the series has no earlier month:
+   five "sin comparación" lines said the same thing five times. */
+.d-usage-compare-note {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--d-ink-dim);
 }
 
