@@ -465,3 +465,121 @@ describe("ProfileView console shell (T7b.1)", () => {
     expect(gauge.getByText(/1\.234 tokens/)).toBeTruthy();
   });
 });
+
+/* T7b.6: board 10 (`Eliminar cuenta`) presented inside its console section.
+ * The deletion semantics are today's (the schedule endpoint, the grace and the
+ * redirects never move); these tests pin the board's presentation and the
+ * truthful note, and the class names that let the stylesheet drop the
+ * `!important` / `:has()` overrides. */
+describe("ProfileView deletion section (T7b.6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: null, name: "Ana", pending_deletion_at: null },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+    configMock.mockReturnValue({ data: { mode: "local" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: false,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    window.location.hash = "";
+  });
+
+  function openDanger() {
+    renderWithProviders(<ProfileView />);
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar cuenta" }));
+  }
+
+  it("shows the state row, the doomed list and the real waiting copy", () => {
+    openDanger();
+
+    expect(screen.getByText("Estado")).toBeTruthy();
+    expect(screen.getByText("Sin pedido")).toBeTruthy();
+    expect(
+      screen.getByText("Nada programado: la cuenta sigue activa."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Se borra en 7 días. Puedes cancelarlo antes de esa fecha.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Espera de 7 días")).toBeTruthy();
+    expect(screen.getByText("Tus chats y todos sus mensajes")).toBeTruthy();
+    expect(
+      screen.getByText("Los archivos que subiste, del disco incluido"),
+    ).toBeTruthy();
+    expect(screen.getByText("Los análisis guardados y sus tablas")).toBeTruthy();
+    expect(
+      screen.getByText("Preferencias y los totales de la bitácora"),
+    ).toBeTruthy();
+  });
+
+  it("does not claim the deletion is cancelled from the profile", () => {
+    openDanger();
+
+    expect(
+      screen.getByText("Una vez programado, este perfil deja de abrirse"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/No se cancela desde este perfil/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/iniciando sesión/i)).toBeNull();
+  });
+
+  it("shows the scheduled state row when a deletion is pending", () => {
+    useMeMock.mockReturnValue({
+      data: {
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: "2099-01-01 00:00:00",
+      },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+
+    openDanger();
+
+    expect(screen.getByText("Eliminación programada")).toBeTruthy();
+    expect(screen.queryByText("Sin pedido")).toBeNull();
+  });
+
+  it("opens the ELIMINAR and password safeguard from the section", () => {
+    openDanger();
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar mi cuenta" }));
+    const dialog = screen.getByRole("dialog", { name: "Eliminar cuenta" });
+    expect(within(dialog).getByLabelText(/ELIMINAR.*confirmar/)).toBeTruthy();
+    expect(within(dialog).getByLabelText("Contraseña actual")).toBeTruthy();
+  });
+
+  it("carries the console class names so the stylesheet can drop the overrides", () => {
+    renderWithProviders(<ProfileView />);
+
+    expect(
+      screen.getByLabelText("Estado de la cuenta").className,
+    ).toContain("d-profile-strip");
+    const index = screen.getByRole("navigation", {
+      name: "Secciones del perfil",
+    });
+    expect(index.parentElement?.className).toContain("d-profile-console");
+  });
+});

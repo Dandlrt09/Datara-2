@@ -2662,35 +2662,102 @@ already say which conversation is open. */
   color: var(--d-ink-dim);
 }
 
-/* The console and the instruments strip are mounted with inline styles by
-   `ProfileView` (T7b.1), and an inline style outranks a stylesheet: these two
-   rules are the boards' media queries, they need `!important` to land, and they
-   key off the stable accessible labels of those two containers because this
-   slice cannot add a class name to that file. Move them to classes the day it
-   is in scope. */
+/* ---------------------------------------------------------------------- *
+ * Perfil — la consola y el muro de borrado (T7b.6)                       *
+ * ---------------------------------------------------------------------- */
+
+/* Board 10: the instruments strip and the index/console grid. The geometry
+   lives here and not inline because the boards' responsive rules are media
+   queries and an inline style cannot be one. T7b.6 moved the strip and the
+   console onto these classes and deleted the last `!important` / `:has()`
+   overrides in the file. */
+
+.d-profile-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--d-surface);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 12px;
+  margin: 16px 0 24px;
+  overflow: hidden;
+}
+
+/* The hairline between instruments; the first cell opens the row without one. */
+.d-profile-strip > [role="group"] {
+  border-left: 1px solid var(--d-gridline);
+}
+
+.d-profile-strip > [role="group"]:first-child {
+  border-left: 0;
+}
+
+.d-profile-console {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.d-profile-index {
+  background: var(--d-surface);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 12px;
+  padding: 8px;
+  position: sticky;
+  top: 0;
+}
+
+/* Board 10's `.field`: a 200px label column and the content beside it. */
+.d-profile-field {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 4px 20px;
+  align-items: start;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--d-gridline);
+}
+
+.d-profile-field-label {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--d-ink);
+  padding-top: 8px;
+}
+
 @media (max-width: 1180px) {
-  [aria-label="Estado de la cuenta"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  .d-profile-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   /* The third instrument opens the second row: no left hairline, a top one. */
-  [aria-label="Estado de la cuenta"] > [role="group"]:nth-child(3) {
-    border-left: 0 !important;
+  .d-profile-strip > [role="group"]:nth-child(3) {
+    border-left: 0;
     border-top: 1px solid var(--d-gridline);
   }
 }
 
 @media (max-width: 1023px) {
-  div:has(> nav[aria-label="Secciones del perfil"]) {
-    grid-template-columns: minmax(0, 1fr) !important;
+  .d-profile-console {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  nav[aria-label="Secciones del perfil"] {
-    position: static !important;
+  .d-profile-index {
+    position: static;
   }
 
   .d-usage-totals {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .d-profile-field {
+    grid-template-columns: 1fr;
+  }
+
+  .d-profile-field-label {
+    padding-top: 0;
   }
 }
 
@@ -2726,5 +2793,125 @@ already say which conversation is open. */
 
   .d-usage-legend-note {
     margin-left: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------- *
+ * Bloqueo por borrado — el muro (T7b.6)                                  *
+ * ---------------------------------------------------------------------- */
+
+/* Board 11: the full-screen wall shown while a purge is scheduled. It renders
+   before the shell's data hooks (AppShell), so it owns its own full-viewport
+   centering instead of sitting inside the app shell. */
+
+.d-wall {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: var(--d-bg-base);
+}
+
+.d-wall-panel {
+  width: 100%;
+  max-width: 560px;
+  background: var(--d-surface);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 14px;
+  padding: 28px 30px 26px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: d-rise var(--d-duration-slow) var(--d-ease-decelerate) both;
+}
+
+.d-wall-seal {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--d-error-surface);
+  border: 1px solid var(--d-error);
+  color: var(--d-error-text);
+  margin-bottom: 18px;
+}
+
+.d-wall-title {
+  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--d-ink);
+}
+
+.d-wall-deadline {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--d-font-mono);
+  font-size: 13px;
+  color: var(--d-warning);
+  background: var(--d-warning-surface);
+  border: 1px solid var(--d-warning-surface);
+  border-left: 2px solid var(--d-warning);
+  border-radius: 8px;
+  padding: 7px 12px;
+  margin: 0 0 16px;
+}
+
+.d-wall-deadline-label {
+  font-family: var(--d-font-sans);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d-ink-dim);
+}
+
+.d-wall-body {
+  margin: 0 0 22px;
+  color: var(--d-ink-dim);
+  font-size: 14px;
+  line-height: 22px;
+  max-width: 52ch;
+}
+
+.d-wall-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.d-wall-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.d-wall-error {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  background: var(--d-error-surface);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--d-error-text);
+}
+
+.d-wall-foot {
+  margin: 18px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--d-ink-faint);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d-wall-panel {
+    animation: none;
   }
 }

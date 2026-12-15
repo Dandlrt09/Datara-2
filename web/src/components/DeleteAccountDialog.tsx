@@ -2,6 +2,7 @@ import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { useFocusTrap } from "./WizardOverlay/useFocusTrap";
 import { useRequestAccountDeletion } from "../queries/useAuth";
 import { ApiError } from "../lib/api";
+import { palette, text } from "../design/tokens";
 
 /** Word the user has to type to confirm (S2). Exported so the dialog and its
  * tests share one copy. */
@@ -32,6 +33,19 @@ export interface DeleteAccountDialogProps {
   onCancel: () => void;
 }
 
+const labelStyle = {
+  display: "block",
+  marginBottom: 6,
+  ...text.bodySm,
+  color: palette.inkDim,
+} as const;
+
+const warningStyle = {
+  margin: "0 0 16px",
+  ...text.bodySm,
+  color: palette.errorText,
+} as const;
+
 /**
  * Accessible modal that schedules the account deletion after the grace period.
  *
@@ -39,6 +53,11 @@ export interface DeleteAccountDialogProps {
  * The server checks the password first, so a wrong password is always a 401
  * regardless of the word (S9). Default focus lands on Cancel so Enter never
  * submits by accident, and both actions lock while the request is in flight.
+ *
+ * T7b.6 repaints it on the shared `.d-dialog*` / `.d-input` / `.d-btn*` Dark
+ * Cockpit classes (the same chrome `ConfirmDialog` uses) and states the real
+ * waiting copy: once scheduled the profile stops opening, so the deletion is
+ * cancelled from the screen shown at start, never from this profile.
  */
 export function DeleteAccountDialog({ open, ...props }: DeleteAccountDialogProps) {
   if (!open) return null;
@@ -80,104 +99,73 @@ function DeleteAccountDialogContent({
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.5)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <div className="d-dialog-scrim">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        style={{
-          background: "white",
-          borderRadius: 8,
-          boxShadow: "0 4px 20px rgba(0, 0, 0, 0.15)",
-          maxWidth: 460,
-          width: "90%",
-          padding: 24,
-          position: "relative",
-        }}
+        className="d-dialog"
+        style={{ maxWidth: 460 }}
       >
-        <h2 id={titleId} style={{ margin: "0 0 12px" }}>
+        <h2 id={titleId} className="d-dialog-title">
           Eliminar cuenta
         </h2>
-        <p style={{ margin: "0 0 8px", color: "#444" }}>
-          Tu cuenta se eliminará en 7 días. Antes de esa fecha puedes cancelar el
-          borrado iniciando sesión.
+        <p className="d-dialog-message">
+          Se borra en 7 días. Puedes cancelarlo antes de esa fecha. Una vez
+          programado, el perfil deja de abrirse: la cancelación se hace desde la
+          pantalla que aparece al iniciar.
         </p>
-        <p style={{ margin: "0 0 16px", color: "#c62828", fontSize: "0.9em" }}>
+        <p style={warningStyle}>
           Se borrarán tus conversaciones, archivos y la configuración del modelo,
           incluida la API key guardada.
         </p>
         <form onSubmit={handleSubmit}>
-          <label
-            htmlFor={confirmId}
-            style={{ display: "block", marginBottom: 6, color: "#444" }}
-          >
+          <label htmlFor={confirmId} style={labelStyle}>
             Escribe {DELETE_CONFIRMATION_WORD} para confirmar
           </label>
           <input
             id={confirmId}
+            className="d-input"
             type="text"
             value={confirmation}
             onChange={(e) => setConfirmation(e.target.value)}
             disabled={pending}
-            style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
           />
           <label
             htmlFor={passwordId}
-            style={{ display: "block", margin: "12px 0 6px", color: "#444" }}
+            style={{ ...labelStyle, marginTop: 12 }}
           >
             Contraseña actual
           </label>
           <input
             id={passwordId}
+            className="d-input"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={pending}
-            style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
           />
           {error && (
-            <p
-              role="alert"
-              style={{ color: "#c62828", margin: "8px 0 0", fontSize: "0.9em" }}
-            >
+            <p role="alert" className="d-dialog-error" style={{ marginTop: 8 }}>
               {error}
             </p>
           )}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              gap: 8,
-              marginTop: 24,
-            }}
-          >
-            <button ref={cancelRef} type="button" onClick={onCancel} disabled={pending}>
+          <div className="d-dialog-actions" style={{ marginTop: 24 }}>
+            <button
+              ref={cancelRef}
+              type="button"
+              onClick={onCancel}
+              disabled={pending}
+              className="d-btn d-btn-secondary"
+            >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={pending}
-              style={{
-                background: "#c62828",
-                color: "white",
-                border: "none",
-                borderRadius: 4,
-                padding: "6px 12px",
-                cursor: pending ? "not-allowed" : "pointer",
-                opacity: pending ? 0.6 : 1,
-              }}
+              className="d-btn d-btn-danger-solid"
             >
               {pending ? "Eliminando…" : "Eliminar mi cuenta"}
             </button>

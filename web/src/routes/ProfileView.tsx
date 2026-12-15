@@ -180,6 +180,83 @@ const stageHeadStyle = {
   marginBottom: 18,
 } as const;
 
+/* Board 10 (`Eliminar cuenta`, T7b.6): the two field rows share the `.d-profile-field`
+ * grid (the stylesheet owns it so the board's `<=760px` collapse can be a media
+ * query); the doomed list, the waiting tag and the safeguard live here. */
+const fieldLabelStyle = {
+  ...text.bodySm,
+  fontWeight: 500,
+  color: palette.ink,
+} as const;
+
+const fieldValueStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  flexWrap: "wrap",
+} as const;
+
+const tagWarnStyle = {
+  ...tagStyle,
+  color: palette.warning,
+  background: palette.warningSurface,
+  border: `1px solid ${palette.warningSurface}`,
+} as const;
+
+const dangerZoneStyle = {
+  border: `1px solid ${palette.error}`,
+  borderRadius: radius.lg,
+  padding: "18px 20px",
+  background: palette.errorSurface,
+  marginTop: 14,
+} as const;
+
+const dangerZoneTitleStyle = {
+  margin: "0 0 4px",
+  ...text.h3,
+  color: palette.errorText,
+} as const;
+
+const dangerListStyle = {
+  listStyle: "none",
+  margin: "12px 0 0",
+  padding: 0,
+  display: "flex",
+  flexDirection: "column",
+  gap: 10,
+} as const;
+
+const dangerListItemStyle = {
+  display: "flex",
+  gap: 10,
+  alignItems: "flex-start",
+  ...text.bodySm,
+  color: palette.ink,
+} as const;
+
+const dangerIconStyle = {
+  display: "inline-flex",
+  flexShrink: 0,
+  marginTop: 2,
+  color: palette.errorText,
+} as const;
+
+const dangerButtonStyle = {
+  ...secondaryButtonStyle,
+  color: palette.errorText,
+  borderColor: palette.error,
+  padding: "8px 14px",
+} as const;
+
+/** Everything the purge removes: the same cascade `purge_due_user` follows
+ * (every child table through the users foreign key, plus the upload bytes). */
+const DELETED_ITEMS = [
+  "Tus chats y todos sus mensajes",
+  "Los archivos que subiste, del disco incluido",
+  "Los análisis guardados y sus tablas",
+  "Preferencias y los totales de la bitácora",
+] as const;
+
 const indexWhoStyle = {
   display: "flex",
   alignItems: "center",
@@ -232,23 +309,12 @@ const inputStyle = {
  * The instruments strip                                                *
  * ==================================================================== */
 
-const stripStyle = {
-  display: "grid",
-  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-  background: palette.surface,
-  border: `1px solid ${palette.borderSubtle}`,
-  borderRadius: radius.lg,
-  margin: "16px 0 24px",
-  overflow: "hidden",
-} as const;
-
 const gaugeStyle = {
   display: "flex",
   flexDirection: "column",
   gap: 2,
   minWidth: 0,
   padding: "14px 18px",
-  borderLeft: `1px solid ${palette.gridline}`,
 } as const;
 
 const gaugeLabelStyle = {
@@ -293,29 +359,24 @@ const ledStyle = {
   alignSelf: "center",
 } as const;
 
-/** One instrument of the strip. `first` drops the left hairline on the cell
- * that opens the row (inline styles cannot reach `:first-child`). */
+/** One instrument of the strip. The left hairline comes from
+ * `.d-profile-strip > [role="group"]` in the stylesheet, so the board's
+ * responsive rules can drop it without `!important` (T7b.6). */
 function Gauge({
   label,
   reading,
   unit,
   sub,
   led,
-  first = false,
 }: {
   label: string;
   reading: string;
   unit?: string;
   sub?: string;
   led?: string;
-  first?: boolean;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      style={first ? { ...gaugeStyle, borderLeft: "none" } : gaugeStyle}
-    >
+    <div role="group" aria-label={label} style={gaugeStyle}>
       <p style={gaugeLabelStyle}>{label}</p>
       <p style={gaugeReadingStyle}>
         {led !== undefined && (
@@ -332,23 +393,22 @@ function Gauge({
 /** The lock instrument. Hosted accounts have no local lock at all, so the
  * reading is an em dash and the local-profile query is never asked (same rule
  * `AppShell`'s lock step follows). */
-function LockGauge({ first }: { first?: boolean }) {
+function LockGauge() {
   const config = useAppConfig();
   if (config.data?.mode !== "local") {
-    return <Gauge first={first} label="Bloqueo" reading="—" />;
+    return <Gauge label="Bloqueo" reading="—" />;
   }
-  return <LocalLockGauge first={first} />;
+  return <LocalLockGauge />;
 }
 
-function LocalLockGauge({ first }: { first?: boolean }) {
+function LocalLockGauge() {
   const status = useLocalProfileStatus();
   if (!status.data) {
-    return <Gauge first={first} label="Bloqueo" reading="—" />;
+    return <Gauge label="Bloqueo" reading="—" />;
   }
   if (status.data.locked) {
     return (
       <Gauge
-        first={first}
         label="Bloqueo"
         reading="Bloqueado"
         led={palette.success}
@@ -358,7 +418,6 @@ function LocalLockGauge({ first }: { first?: boolean }) {
   }
   return (
     <Gauge
-      first={first}
       label="Bloqueo"
       reading="Sin bloqueo"
       led={palette.inkDim}
@@ -368,11 +427,11 @@ function LocalLockGauge({ first }: { first?: boolean }) {
 }
 
 /** Open sessions right now: how many, and when the newest one was last seen. */
-function SessionsGauge({ first }: { first?: boolean }) {
+function SessionsGauge() {
   const { data, isPending, isError } = useActiveSessions();
   const { dateFormat } = usePreferences();
   if (isPending || isError || !data) {
-    return <Gauge first={first} label="Sesiones" reading="—" />;
+    return <Gauge label="Sesiones" reading="—" />;
   }
   const sessions = data.sessions ?? [];
   const latest = sessions.reduce<string | null>((acc, session) => {
@@ -382,7 +441,6 @@ function SessionsGauge({ first }: { first?: boolean }) {
   }, null);
   return (
     <Gauge
-      first={first}
       label="Sesiones"
       reading={String(sessions.length)}
       unit={sessions.length === 1 ? "dispositivo" : "dispositivos"}
@@ -398,16 +456,16 @@ function SessionsGauge({ first }: { first?: boolean }) {
 /** The current UTC month's consumption. `GET /api/usage` does not promise the
  * newest month is first, so the entry is matched by `YYYY-MM`, never `months[0]`;
  * no match, loading or error reads as an em dash. */
-function UsageGauge({ first }: { first?: boolean }) {
+function UsageGauge() {
   const { data, isPending, isError } = useUsage();
   const { numberFormat, currencySymbol } = usePreferences();
   if (isPending || isError || !data) {
-    return <Gauge first={first} label="Consumo" reading="—" />;
+    return <Gauge label="Consumo" reading="—" />;
   }
   const currentMonth = new Date().toISOString().slice(0, 7);
   const month = data.months.find((entry) => entry.month === currentMonth);
   if (!month) {
-    return <Gauge first={first} label="Consumo" reading="—" />;
+    return <Gauge label="Consumo" reading="—" />;
   }
   const tokens = month.tokens_in + month.tokens_out;
   const cost =
@@ -416,7 +474,6 @@ function UsageGauge({ first }: { first?: boolean }) {
       : "—";
   return (
     <Gauge
-      first={first}
       label="Consumo"
       reading={cost}
       sub={`${formatNumber(tokens, numberFormat)} tokens este mes`}
@@ -833,28 +890,12 @@ const HASH_SECTIONS: Record<string, SectionId> = {
   [LOCK_SECTION_ID]: "lock",
 };
 
-const consoleStyle = {
-  display: "grid",
-  gridTemplateColumns: "264px minmax(0, 1fr)",
-  gap: 20,
-  alignItems: "start",
-} as const;
-
 /** The one mounted section's column. It is a plain cell (the cards keep their
  * own chrome until their own session repaints them), but it must be a single
  * grid child so both cards of `Tu cuenta` stack instead of landing in two
  * different cells. */
 const stageStyle = {
   minWidth: 0,
-} as const;
-
-const indexStyle = {
-  background: palette.surface,
-  border: `1px solid ${palette.borderSubtle}`,
-  borderRadius: radius.lg,
-  padding: 8,
-  position: "sticky",
-  top: 0,
 } as const;
 
 function indexItemStyle(active: boolean, danger: boolean) {
@@ -900,6 +941,9 @@ export default function ProfileView() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [active, setActive] = useState<SectionId>("account");
+  // The danger section repeats the scheduled deadline the same way the
+  // pending-deletion wall does, so it reads with the user's date preference.
+  const { dateFormat } = usePreferences();
 
   // The hash is a real navigable target (`DesktopCloseGuard` navigates to
   // `/app/profile#local-lock` and the logout notice points at the same anchor),
@@ -1008,14 +1052,14 @@ export default function ProfileView() {
 
       <NewSessionNotice />
 
-      <section aria-label="Estado de la cuenta" style={stripStyle}>
-        <LockGauge first />
+      <section className="d-profile-strip" aria-label="Estado de la cuenta">
+        <LockGauge />
         <SessionsGauge />
         <UsageGauge />
       </section>
 
-      <div style={consoleStyle}>
-        <nav aria-label="Secciones del perfil" style={indexStyle}>
+      <div className="d-profile-console">
+        <nav className="d-profile-index" aria-label="Secciones del perfil">
           {/* The board's `.index-who` identity block: the monogram, the name
            * and the address line (the email on a hosted account, the neutral
            * `Perfil local` label on a local one). T7b.2 moved the old avatar
@@ -1136,33 +1180,102 @@ export default function ProfileView() {
           {activeSection === "export" && <ExportAccountCard />}
 
           {activeSection === "danger" && (
-            <section
-              style={{
-                ...cardStyle,
-                borderColor: palette.error,
-                background: palette.errorSurface,
-              }}
-            >
-              <div style={rowStyle}>
-                <div>
-                  <span style={{ ...rowLabelStyle, color: palette.errorText }}>
-                    Eliminar cuenta
-                  </span>
-                  <span style={rowSublabelStyle}>
-                    Se borra en 7 días. Puedes cancelarlo antes de esa fecha.
-                  </span>
+            <section style={cardStyle}>
+              {/* Board 10's `.stage-head`: the danger section explains itself
+               * before it shows what the purge takes. */}
+              <div style={stageHeadStyle}>
+                <h2 style={{ ...sectionTitleStyle, margin: 0 }}>
+                  Eliminar cuenta
+                </h2>
+                <p style={hintStyle}>
+                  Eliminar no es cerrar sesión ni empezar de cero: es borrar.
+                  Por eso tiene su propio lugar, separado de todo lo demás.
+                </p>
+              </div>
+
+              <div className="d-profile-field">
+                <span className="d-profile-field-label" style={fieldLabelStyle}>
+                  Estado
+                </span>
+                <div style={fieldValueStyle}>
+                  {user.pending_deletion_at ? (
+                    <>
+                      <span style={tagWarnStyle}>Eliminación programada</span>
+                      <span style={hintStyle}>
+                        Se elimina el{" "}
+                        {formatTimestamp(user.pending_deletion_at, dateFormat)}.
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span style={tagStyle}>Sin pedido</span>
+                      <span style={hintStyle}>
+                        Nada programado: la cuenta sigue activa.
+                      </span>
+                    </>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDeleteDialogOpen(true)}
-                  style={{
-                    ...secondaryButtonStyle,
-                    color: palette.errorText,
-                    borderColor: palette.error,
-                  }}
-                >
-                  Eliminar mi cuenta
-                </button>
+              </div>
+
+              <div style={dangerZoneStyle}>
+                <h3 style={dangerZoneTitleStyle}>
+                  Se borra todo lo que está abajo, y no hay vuelta atrás
+                </h3>
+                <ul style={dangerListStyle}>
+                  {DELETED_ITEMS.map((item) => (
+                    <li key={item} style={dangerListItemStyle}>
+                      <span aria-hidden="true" style={dangerIconStyle}>
+                        <ProfileSectionIcon name="trash" />
+                      </span>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="d-profile-field">
+                <span className="d-profile-field-label" style={fieldLabelStyle}>
+                  Qué pasa después
+                </span>
+                <div>
+                  <p style={{ ...hintStyle, margin: "0 0 6px" }}>
+                    Se borra en 7 días. Puedes cancelarlo antes de esa fecha.
+                  </p>
+                  <span style={tagWarnStyle}>Espera de 7 días</span>
+                </div>
+              </div>
+
+              <div className="d-profile-field" style={{ borderBottom: 0 }}>
+                <span className="d-profile-field-label" style={fieldLabelStyle}>
+                  Escribe <span style={{ fontFamily: font.mono }}>ELIMINAR</span>
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteDialogOpen(true)}
+                    style={dangerButtonStyle}
+                  >
+                    Eliminar mi cuenta
+                  </button>
+                  <p style={helpStyle}>
+                    Junto con la contraseña, es la salvaguarda: nadie borra una
+                    cuenta sin querer.
+                  </p>
+                </div>
+              </div>
+
+              <div role="note" style={noticeStyle}>
+                <div>
+                  <p style={noticeTitleStyle}>
+                    Una vez programado, este perfil deja de abrirse
+                  </p>
+                  <p style={noticeDetailStyle}>
+                    Se cierran todas tus sesiones y la app no deja entrar: al
+                    iniciar aparece una pantalla con la fecha de borrado y dos
+                    salidas, cancelar el borrado o quedar afuera. No se cancela
+                    desde este perfil, porque ya no se llega a él.
+                  </p>
+                </div>
               </div>
             </section>
           )}

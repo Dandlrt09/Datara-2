@@ -13,6 +13,7 @@ const {
   logoutMock,
   navigateMock,
   deleteMutateMock,
+  cancelMutateMock,
 } = vi.hoisted(() => ({
   useMeMock: vi.fn(),
   configMock: vi.fn(),
@@ -20,6 +21,7 @@ const {
   logoutMock: vi.fn(),
   navigateMock: vi.fn(),
   deleteMutateMock: vi.fn(),
+  cancelMutateMock: vi.fn(),
 }));
 
 vi.mock("../queries/useAuth", () => ({
@@ -32,7 +34,10 @@ vi.mock("../queries/useAuth", () => ({
     isPending: false,
     reset: vi.fn(),
   }),
-  useCancelAccountDeletion: () => ({ mutate: vi.fn(), isPending: false }),
+  useCancelAccountDeletion: () => ({
+    mutate: cancelMutateMock,
+    isPending: false,
+  }),
   useActiveSessions: () => ({
     data: { sessions: [], new_session_at: null },
     isLoading: false,
@@ -75,7 +80,11 @@ vi.mock("react-router-dom", async (importOriginal) => {
 
 import ProfileView from "../routes/ProfileView";
 import AppShell from "../routes/AppShell";
-import { PendingDeletionScreen } from "../components/PendingDeletionScreen";
+import {
+  PendingDeletionScreen,
+  PENDING_DELETION_HEADING,
+} from "../components/PendingDeletionScreen";
+import { formatTimestamp } from "../lib/preferences";
 
 function localUser() {
   return {
@@ -324,5 +333,46 @@ describe("AppShell lost-session landing (F1 / T1)", () => {
     await waitFor(() =>
       expect(navigateMock).toHaveBeenCalledWith("/login", { replace: true }),
     );
+  });
+});
+
+/* T7b.6: board 11 (`Bloqueo por borrado`) repainted on the Dark Cockpit wall.
+ * The screen's placement and endpoints do not move; these tests pin the wall's
+ * content and that the cancel call still goes to the existing mutation while
+ * the logout leaves the schedule untouched. */
+describe("PendingDeletionScreen wall (T7b.6)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    logoutMock.mockResolvedValue(undefined);
+    configMock.mockReturnValue(localConfig());
+  });
+
+  it("renders the heading, the formatted deadline, the body and exactly two exits", () => {
+    renderWithProviders(<PendingDeletionScreen deadline="2099-01-01 00:00:00" />);
+
+    expect(
+      screen.getByRole("heading", { name: PENDING_DELETION_HEADING }),
+    ).toBeTruthy();
+    const deadline = screen.getByText(/Eliminación programada/).closest("p");
+    expect(deadline?.textContent).toContain(
+      formatTimestamp("2099-01-01 00:00:00"),
+    );
+    expect(
+      screen.getByText(/Mientras esté programado el borrado no puedes usar la app/),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["Cancelar el borrado", "Cerrar sesión"]);
+  });
+
+  it("cancels through the existing endpoint and the logout leaves the schedule untouched", async () => {
+    renderWithProviders(<PendingDeletionScreen deadline="2099-01-01 00:00:00" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar el borrado" }));
+    expect(cancelMutateMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    await waitFor(() => expect(logoutMock).toHaveBeenCalledTimes(1));
+    expect(cancelMutateMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -82,6 +82,16 @@ describe("DeleteAccountDialog", () => {
     expect(screen.getByText(/API key guardada/)).toBeTruthy();
   });
 
+  // T7b.6: the dialog keeps the real waiting copy and never claims the profile
+  // itself cancels the deletion (in local mode there is no email login to sign
+  // into). The board says cancellation happens on the screen shown at start.
+  it("states the real waiting copy without claiming the profile cancels it", () => {
+    renderWithProviders(<Harness />);
+
+    expect(screen.getByText(/Se borra en 7 días/)).toBeTruthy();
+    expect(screen.queryByText(/iniciando sesión/i)).toBeNull();
+  });
+
   it("sends the word and the password to the mutation", () => {
     authState.mutate.mockImplementation(() => {});
     renderWithProviders(<Harness />);
