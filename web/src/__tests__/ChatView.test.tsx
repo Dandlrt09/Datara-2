@@ -11,6 +11,7 @@ import {
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useChatStore } from "../stores/useChatStore";
+import { useWizardStore } from "../stores/useWizardStore";
 import { renderWithProviders } from "./test-utils";
 import ChatView from "../routes/ChatView";
 // The shell owns the shared drawer value; the provider is what lets this spec
@@ -112,9 +113,9 @@ const { openTourMock } = vi.hoisted(() => ({
   openTourMock: vi.fn(),
 }));
 
-// The empty state's reopen control talks to the guided first-boot tour's store
-// (F4/T4, D5). The tour overlay itself is mounted by AppShell and is covered in
-// GuidedTour.test.tsx; here only the control's wiring matters.
+// The empty state's control now opens the analysis onboarding store (D33). The
+// tour's mock stays only so this spec can prove the slot no longer reopens the
+// first-boot tour (wizard 1, one-pass).
 vi.mock("../components/GuidedTour", () => ({
   useGuidedTourStore: () => ({ openTour: openTourMock }),
 }));
@@ -256,6 +257,9 @@ describe("ChatView component", () => {
     // would render the composer as "..." and block turn simulation here.
     act(() => {
       useChatStore.setState({ isStreaming: false, streamingText: "", pendingArtifacts: null });
+      // The wizard store is a global Zustand singleton too: reset it so a
+      // manual open (D33) cannot leak into the other tests.
+      useWizardStore.setState({ open: false, engaged: false, manual: false, dismissed: false });
     });
     useSessionsMock.mockReturnValue({
       data: [{ id: "ses-1", title: "Chat 1" }],
@@ -577,10 +581,10 @@ describe("ChatView component", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
 
     expect(screen.getByText("Elige un chat o crea uno nuevo")).toBeTruthy();
-    // The wizard is hidden, not deleted (F4/S5): its button is gone from here.
+    // The first-run wizard is hidden, not deleted (F4/S5): its button is gone.
     expect(screen.queryByText("Start first-run wizard")).toBeNull();
-    // The slot it used now reopens the guided tour (F4/D5).
-    expect(screen.getByText("Ver el recorrido guiado")).toBeTruthy();
+    // The slot now opens the analysis onboarding by hand (D33).
+    expect(screen.getByText("Ver cómo empezar")).toBeTruthy();
   });
 
   // ── F7 (S3): loading and empty states of this screen ──────────────────────
@@ -693,12 +697,16 @@ describe("ChatView component", () => {
     expect(screen.getByRole("button", { name: "Reintentar" })).toBeTruthy();
   });
 
-  it("clicking the guided-tour control opens the tour", () => {
+  it("clicking Ver cómo empezar opens the analysis onboarding, not the tour", () => {
     renderWithProviders(<ChatView />, { route: "/app/chat" });
 
-    fireEvent.click(screen.getByText("Ver el recorrido guiado"));
+    fireEvent.click(screen.getByText("Ver cómo empezar"));
 
-    expect(openTourMock).toHaveBeenCalledTimes(1);
+    // The manual path opens wizard 3 and bypasses the dismissed latch (D33).
+    expect(useWizardStore.getState().open).toBe(true);
+    expect(useWizardStore.getState().manual).toBe(true);
+    // This slot no longer reopens the first-boot tour (wizard 1, one-pass).
+    expect(openTourMock).not.toHaveBeenCalled();
   });
 
   it("re-applies each suggested question from location.state across navigations", () => {

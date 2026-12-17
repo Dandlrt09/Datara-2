@@ -112,6 +112,28 @@ describe("ProfileView local lock (F1 / T4)", () => {
     expect(screen.queryByRole("button", { name: /desactivar/i })).toBeNull();
   });
 
+  it("leaves the lock section without activating anything on \"Ahora no\" (D32)", () => {
+    renderWithProviders(<ProfileView />);
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
+
+    // Type something first: leaving must not keep the activation form's state
+    // around and must not turn a half-filled form into a lock.
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
+
+    // Back on `Tu cuenta`: its own control is the marker, and the lock's form
+    // is gone with it.
+    expect(screen.getByRole("button", { name: "Editar" })).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Bloqueo del perfil" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Activar bloqueo" })).toBeNull();
+    // The decision is "not now": nothing was sent to the server.
+    expect(lockState.mutate).not.toHaveBeenCalled();
+  });
+
   it("hides the unlock section outside local mode", () => {
     useAppConfigMock.mockReturnValue({ data: { mode: "hosted" }, isError: false });
 

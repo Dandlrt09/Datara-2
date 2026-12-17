@@ -24,9 +24,9 @@
  * back (S3). A refused mark closes it for this session anyway and writes
  * nothing: the tour reappears on a later launch instead of faking the flag.
  *
- * It is also reopenable (D5): the button that used to reopen the old wizard in
- * the empty chat state now calls `openTour()`, which is how the tour can be
- * evaluated without needing a fresh profile.
+ * Since D33 the tour is one pass. The empty chat state's slot used to reopen it
+ * and now opens the analysis onboarding (wizard 3) instead, so `openTour()` has
+ * no UI caller left: it stays on the store for evaluation and the specs.
  */
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { CSSProperties } from "react";

@@ -13,6 +13,9 @@ vi.mock("../routes/ChatView", () => ({ default: () => <div>Chat</div> }));
 vi.mock("../routes/FilesView", () => ({ default: () => <div>Files</div> }));
 vi.mock("../routes/SettingsView", () => ({ default: () => <div>Settings</div> }));
 vi.mock("../routes/ArchiveList", () => ({ default: () => <div>Archives</div> }));
+// `/app/setup` owns the first configuration. It is mocked like the other
+// routes so the specs below pin the shell's trigger, not the provider wizard.
+vi.mock("../routes/SetupScreen", () => ({ default: () => <div>Setup</div> }));
 
 // `tutorial_seen` is mutable per spec because it is what turns the guided tour
 // (F4/T4) on or off. `true` keeps the tour out so the specs below pin the
@@ -70,15 +73,15 @@ const EMPTY_FILES = {
 // Helper — accepts an optional pre-built QueryClient so a test can register
 // mutations (e.g. an in-flight ["createSession"]) BEFORE AppShell mounts, which
 // is the literal spec precondition "trigger conditions appear met while a
-// session creation is in flight".
-const renderAppShell = (prebuiltClient?: QueryClient) => {
+// session creation is in flight". `path` picks the route the shell mounts on.
+const renderAppShell = (prebuiltClient?: QueryClient, path = "/app/chat") => {
   const queryClient = prebuiltClient ?? new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
 
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/app/chat"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/app/*" element={<AppShell />} />
         </Routes>
@@ -167,6 +170,23 @@ describe("AppShell first-run wizard auto-open (S4)", () => {
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: /recorrido guiado/i })).toBeTruthy(),
     );
+    await expectWizardVisible(false);
+  });
+
+  it("does not auto-open while /app/setup owns the screen (D30)", async () => {
+    // The provider wizard and the analysis onboarding must never be on screen
+    // at once: configuration comes first, the hand-off comes after it.
+    renderAppShell(undefined, "/app/setup");
+    await waitFor(() => expect(screen.getByText("Setup")).toBeTruthy());
+    await expectWizardVisible(false);
+  });
+
+  it("closes an un-engaged wizard that was open when /app/setup mounts (D30)", async () => {
+    // Every other precondition holds here, so only the setup route keeps the
+    // trigger down: without it the un-engaged wizard stays open over the flow.
+    useWizardStore.setState({ open: true, engaged: false, manual: false });
+    renderAppShell(undefined, "/app/setup");
+    await waitFor(() => expect(screen.getByText("Setup")).toBeTruthy());
     await expectWizardVisible(false);
   });
 

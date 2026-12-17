@@ -109,6 +109,50 @@ describe("FirstRunScreen (F1 / T2c)", () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 
+  it("names the untrusted origin on a 403 instead of blaming the mode (D31)", async () => {
+    // The server refused the POST because this origin is not allowed --
+    // `DATARA_APP_URL` missing on a local install, the exact case that read as
+    // "Datara is not in local mode" while the app WAS in local mode.
+    postMock.mockRejectedValue(
+      new ApiError(403, {
+        detail:
+          "Cross-origin request rejected: the Origin/Referer is not an allowed Datara origin.",
+        code: "csrf_origin_rejected",
+      }),
+    );
+
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Crear perfil" }),
+    );
+
+    expect(
+      await screen.findByText(/la dirección desde la que está abierta la app/i),
+    ).toBeTruthy();
+    // The two 403s are different causes: the mode line must not be spent here.
+    expect(screen.queryByText(/no está en modo local/i)).toBeNull();
+  });
+
+  it("keeps the local-mode line for the mode gate's 403 (D31)", async () => {
+    // Same status, other cause: nothing about origins is true here, so the
+    // sentence that sends the analyst to the mode is the right one.
+    postMock.mockRejectedValue(
+      new ApiError(403, { detail: "Local profile is only available in local mode" }),
+    );
+
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Crear perfil" }),
+    );
+
+    expect(
+      await screen.findByText(/no está en modo local/i),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/la dirección desde la que está abierta la app/i),
+    ).toBeNull();
+  });
+
   it("creates the profile with a valid name and lands on /app", async () => {
     renderWithProviders(<FirstRunScreen />);
     fireEvent.change(await screen.findByRole("textbox"), {

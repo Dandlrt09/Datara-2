@@ -44,6 +44,11 @@ CSRF_ORIGIN_DETAIL = (
     "Cross-origin request rejected: the Origin/Referer is not an allowed "
     "Datara origin."
 )
+# Why a machine code next to the sentence (D31): the local-mode gate answers 403
+# as well, so a client that only sees the status cannot tell "the app booted
+# hosted" from "this origin is not trusted" and used to report the second as the
+# first. The sentence is for humans; this code is the contract.
+CSRF_ORIGIN_CODE = "csrf_origin_rejected"
 
 
 def _origin_of(url: str) -> str | None:
@@ -121,7 +126,8 @@ class CsrfOriginGuard:
             await self.app(scope, receive, send)
             return
         response = JSONResponse(
-            status_code=403, content={"detail": CSRF_ORIGIN_DETAIL}
+            status_code=403,
+            content={"detail": CSRF_ORIGIN_DETAIL, "code": CSRF_ORIGIN_CODE},
         )
         await response(scope, receive, send)
 

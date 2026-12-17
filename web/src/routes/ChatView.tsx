@@ -6,9 +6,9 @@ import { useUploadFile, UploadError } from "../queries/useFiles";
 import { useCreateArchive } from "../queries/useArchives";
 import { ApiError } from "../lib/api";
 import { useChatStore } from "../stores/useChatStore";
-// The guided first-boot tour's store: the empty chat state reopens the tour from
-// the slot the old wizard button used (F4/T4, D5).
-import { useGuidedTourStore } from "../components/GuidedTour";
+// The analysis onboarding (wizard 3) has no entry point of its own; the empty
+// chat state opens it by hand (D33).
+import { useWizardStore } from "../stores/useWizardStore";
 import { streamChat } from "../lib/sse";
 import { isKnownErrorCode, resolveErrorPresentation } from "../lib/errorCodes";
 // Composer attach control: accepted formats come from the shared client source
@@ -109,7 +109,6 @@ export default function ChatView() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const store = useChatStore();
-  const tourStore = useGuidedTourStore();
   const [question, setQuestion] = useState("");
   const [chatError, setChatError] = useState<{
     type: string;
@@ -896,15 +895,19 @@ export default function ChatView() {
                 title="Elige un chat o crea uno nuevo"
                 message="Cada chat guarda sus archivos y su historial."
               >
-              {/* This slot holds the guided tour's button; the onboarding
-                  wizard opens from the shell now (S4), not from here. */}
+              {/* Datara has three wizards and each has its own entry point.
+                  The tour (wizard 1) is one-pass on first entry, so it has no
+                  button. The provider flow (wizard 2) lives at /app/setup and
+                  Ajustes. This slot is the analysis onboarding's (wizard 3),
+                  which has no other way back; the `true` bypasses the
+                  dismissed latch so it opens after an earlier skip (D33). */}
               <button
                 type="button"
-                onClick={() => tourStore.openTour()}
+                onClick={() => useWizardStore.getState().openWizard(true)}
                 className="d-btn d-btn-secondary"
                 style={{ marginTop: "16px" }}
               >
-                Ver el recorrido guiado
+                Ver cómo empezar
               </button>
               </EmptyState>
             </div>

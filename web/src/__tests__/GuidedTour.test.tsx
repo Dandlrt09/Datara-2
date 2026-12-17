@@ -8,12 +8,11 @@
  *     shell's `onGoTo` and points at that sidebar entry, and the closing step
  *     returns to Ajustes to configure the API key (S2),
  *   - skip and the final step both mark it through the API and close it (S2/S3),
- *   - a failed mark closes it for THIS session anyway and does not fake the flag (D5),
- *   - it reopens from the chat empty state, the slot the old wizard used (D5).
+ *   - a failed mark closes it for THIS session anyway and does not fake the flag (D5).
  *
- * The component, the AppShell gate and the ChatView reopen control are the real
- * ones; every query the shell reads over the network is mocked, and `fetch` is
- * stubbed so only the tour's own mutation can reach it.
+ * The component and the AppShell gate are the real ones; every query the shell
+ * reads over the network is mocked, and `fetch` is stubbed so only the tour's
+ * own mutation can reach it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
@@ -284,24 +283,8 @@ describe("guided tour gate", () => {
     expect(screen.queryByRole("dialog", TOUR_DIALOG)).toBeNull();
   });
 
-  it("reopens from the chat empty state, the slot the old wizard used", async () => {
-    useMeMock.mockReturnValue(me(true));
-
-    renderShell();
-
-    // Same lazily loaded empty state as above: wait past the chunk import.
-    const reopen = await screen.findByRole(
-      "button",
-      { name: "Ver el recorrido guiado" },
-      { timeout: 5000 },
-    );
-    expect(screen.queryByRole("dialog", TOUR_DIALOG)).toBeNull();
-
-    fireEvent.click(reopen);
-
-    expect(await screen.findByRole("dialog", TOUR_DIALOG)).toBeTruthy();
-    expect(screen.getByText("Paso 1 de 6")).toBeTruthy();
-  });
+  // The chat empty state's slot now belongs to the analysis onboarding (D33),
+  // so the tour has no manual reopen from the UI: wizard 1 is one-pass.
 });
 
 /* S2 / the walk navigates the tabs. Each step opens its own section through the
