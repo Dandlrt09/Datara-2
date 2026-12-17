@@ -21,18 +21,38 @@ function detailMessage(error: ApiError): string | null {
   return typeof body?.detail === "string" ? body.detail : null;
 }
 
+/** The machine code the CSRF origin guard puts on its 403 (`server/api/
+ * csrf_guard.py`). Read instead of the sentence: the sentence is for humans. */
+const CSRF_ORIGIN_CODE = "csrf_origin_rejected";
+
+function bodyCode(error: ApiError): string | null {
+  const body = error.body as { code?: unknown } | undefined;
+  return typeof body?.code === "string" ? body.code : null;
+}
+
+/**
+ * The two 403s this screen can meet are different causes with the same status
+ * (D31): the local-mode gate refused the route ("the app booted hosted"), or
+ * the CSRF origin guard refused the request ("this origin is not trusted").
+ * Reporting the second as the first sends the analyst to fix what is not
+ * broken, so the code tells them apart and each gets its own line.
+ */
+function forbiddenMessage(error: ApiError): string {
+  if (bodyCode(error) === CSRF_ORIGIN_CODE) {
+    return "Datara rechazó el pedido por seguridad: la dirección desde la que está abierta la app no está permitida. Abre la app en la misma dirección en la que corre el servidor y vuelve a intentarlo.";
+  }
+  return "Datara no está en modo local. Abre la app en modo local y vuelve a intentarlo.";
+}
+
 /**
  * Turn a local-profile rejection into the line the analyst reads.
  *
  * 422 is either the blank name or the over-limit one, so the server detail
- * tells them apart; 403 means the app booted hosted, where this screen must
- * not exist.
+ * tells them apart; a 403 is one of the two causes `forbiddenMessage` splits.
  */
 function localProfileErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) {
-      return "Datara no está en modo local. Abre la app en modo local y vuelve a intentarlo.";
-    }
+    if (error.status === 403) return forbiddenMessage(error);
     if (error.status === 422) {
       const detail = detailMessage(error);
       if (detail && /at most/i.test(detail)) {
@@ -49,9 +69,7 @@ function localProfileErrorMessage(error: unknown): string {
  * copy cannot be more specific than the server already is. */
 function openErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) {
-      return "Datara no está en modo local. Abre la app en modo local y vuelve a intentarlo.";
-    }
+    if (error.status === 403) return forbiddenMessage(error);
     if (error.status === 401) return "La contraseña no es correcta.";
     if (error.status === 404) {
       return "Todavía no hay un perfil local en esta instalación.";
@@ -64,6 +82,8 @@ function openErrorMessage(error: unknown): string {
  * new password being shorter than the backend allows. */
 function rescueErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    // The rescue POST is a state-changing call too, so it meets both 403s.
+    if (error.status === 403) return forbiddenMessage(error);
     if (error.status === 401) return "La clave de rescate no es correcta.";
     if (error.status === 422) {
       return `La contraseña nueva debe tener al menos ${LOCAL_PASSWORD_MIN_LENGTH} caracteres.`;
@@ -81,9 +101,7 @@ function rescueErrorMessage(error: unknown): string {
  * start over". */
 function resetErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 403) {
-      return "Datara no está en modo local. Abre la app en modo local y vuelve a intentarlo.";
-    }
+    if (error.status === 403) return forbiddenMessage(error);
     if (error.status === 422) return "Escribe ELIMINAR para confirmar.";
     if (error.status === 404) {
       return "Todavía no hay un perfil local en esta instalación.";

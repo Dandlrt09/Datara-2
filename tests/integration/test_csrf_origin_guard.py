@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from server.api.csrf_guard import (
+    CSRF_ORIGIN_CODE,
     CSRF_ORIGIN_DETAIL,
     CsrfOriginGuard,
     install_csrf_origin_guard,
@@ -51,6 +52,10 @@ def test_foreign_origin_state_change_is_rejected():
     response = _client().post("/api/thing", headers={"Origin": "http://evil.example"})
     assert response.status_code == 403
     assert response.json()["detail"] == CSRF_ORIGIN_DETAIL
+    # D31: the body also carries a machine code. The mode gate answers 403 too,
+    # so the client cannot tell the two causes apart from the status alone and
+    # the sentence is not something a client should parse.
+    assert response.json()["code"] == CSRF_ORIGIN_CODE
 
 
 def test_missing_origin_and_referer_is_allowed():
