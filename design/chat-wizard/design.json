@@ -1,0 +1,90 @@
+{
+  "title": "Wizard del chat — análisis guiado",
+  "brief": "Rediseño del overlay de bienvenida del chat (WizardOverlay): el flujo completo de cuatro pasos para subir un archivo y arrancar el primer análisis, con copy propuesto en español neutro con tuteo y dentro del sistema Dark Cockpit. El set se lee como una grilla: una fila por paso y una columna por dirección, así que recorrer una columna de arriba a abajo recorre todo el asistente, del paso 1 al 4.",
+  "artboards": [
+    {
+      "file": "a-01-empieza.html",
+      "title": "A · 1/4 Empieza",
+      "tradeoff": "Gana lugar para mostrar el archivo leído, el perfil y lo que se va a escribir en el chat; el costo es que deja de ser un modal y pasa a ser una pantalla, así que la conversación ya no queda detrás.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-01-empieza.html",
+      "title": "B · 1/4 Empieza",
+      "tradeoff": "Cero ceremonia: no hay modal, no hay velo y el asistente es el propio chat vacío, con la pregunta ya escrita en la barra. Pierde la señal de avance y el botón Omitir queda en un enlace diminuto.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-01-empieza.html",
+      "title": "C · 1/4 Empieza",
+      "tradeoff": "El cambio más barato: mismo árbol de componentes, vidrio y sombra del sistema, pie fijo con Atrás y Omitir. Sigue encerrado en 640 px y no tiene lugar para mostrar el archivo que se subió.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-02-sube-tu-archivo.html",
+      "title": "A · 2/4 Sube tu archivo",
+      "tradeoff": "El paso de subir: la hoja reemplaza las sugerencias por una zona de carga punteada grande y el riel ya lista el archivo.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-02-sube-tu-archivo.html",
+      "title": "B · 2/4 Sube tu archivo",
+      "tradeoff": "La subida ocurre dentro del hilo: nombre del archivo, barra al 62% y un botón Cancelar; la barra de abajo queda inerte.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-02-sube-tu-archivo.html",
+      "title": "C · 2/4 Sube tu archivo",
+      "tradeoff": "La consola muestra la zona de carga punteada adentro del diálogo, sin cambiar el vidrio ni el pie fijo.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-03-que-quieres-saber.html",
+      "title": "A · 3/4 ¿Qué quieres saber?",
+      "tradeoff": "El paso de la pregunta: sugerencias más el eco de lo que se escribirá en el chat, sin salir de la hoja.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-03-que-quieres-saber.html",
+      "title": "B · 3/4 ¿Qué quieres saber?",
+      "tradeoff": "El paso de la pregunta dentro del propio chat, con la sugerencia elegida ya escrita en la barra de abajo.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-03-que-quieres-saber.html",
+      "title": "C · 3/4 ¿Qué quieres saber?",
+      "tradeoff": "El paso de la pregunta en la consola de vidrio, con los puntos marcando el tercer tiempo.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-04-todo-listo.html",
+      "title": "A · 4/4 Todo listo",
+      "tradeoff": "El cierre: la hoja cambia las sugerencias por un resumen del archivo y la pregunta, y el botón pasa a Ir al chat.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-04-todo-listo.html",
+      "title": "B · 4/4 Todo listo",
+      "tradeoff": "El cierre sin modal: la pregunta aparece como mensaje del usuario y la barra queda lista para enviar con Enter.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-04-todo-listo.html",
+      "title": "C · 4/4 Todo listo",
+      "tradeoff": "El cierre en la consola: resumen de archivo y pregunta en mono, con los cuatro puntos completos y el botón Ir al chat.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

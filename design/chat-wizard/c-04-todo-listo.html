@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wizard del chat · C · 4/4 Todo listo</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface: #101216;
+    --surface-sunken: #0d0e10;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-focus-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --border-glass: rgba(255, 255, 255, 0.10);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --glass-fill: rgba(22, 24, 29, 0.75);
+    --glass-blur: blur(20px);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --slow: 280ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+  .shell { display: flex; height: 100vh; overflow: hidden; position: relative; }
+  .nav {
+    width: 240px; flex: none; background: var(--surface);
+    border-right: 1px solid var(--border-subtle);
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-size: 15px; font-weight: 500; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+  .nav-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .nav-item {
+    display: flex; align-items: center; gap: 12px; padding: 8px 10px;
+    border-radius: 8px; color: var(--ink-dim); text-decoration: none; font-weight: 500;
+  }
+  .nav-item svg { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; }
+  .nav-item[aria-current="page"] { background: var(--accent-subtle); color: var(--accent-soft); }
+  .nav-foot {
+    margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px;
+    color: var(--ink); text-decoration: none; border-radius: 8px;
+    transition: background var(--fast) var(--ease);
+  }
+  .nav-foot:hover { background: var(--surface-raised); }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 9999px; background: var(--surface-raised);
+    border: 1px solid var(--border-hover); display: grid; place-items: center; font-size: 12px; font-weight: 500;
+  }
+  .user-lines { display: flex; flex-direction: column; font-size: 12px; line-height: 16px; }
+  .user-lines .sub { color: var(--ink-dim); }
+
+  /* el chat de atrás, sin foco */
+  .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .thread { flex: 1; display: grid; place-items: center; }
+  .empty { text-align: center; max-width: 420px; }
+  .empty .halo {
+    width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 16px;
+    border: 1px solid var(--border-subtle); background: var(--surface);
+    display: grid; place-items: center;
+  }
+  .empty .halo span { width: 10px; height: 10px; border-radius: 9999px; background: var(--accent); }
+  .empty h2 { font-size: 20px; line-height: 28px; font-weight: 500; margin: 0 0 6px; }
+  .empty p { color: var(--ink-dim); margin: 0; }
+  .composer { padding: 0 24px 24px; }
+  .field {
+    max-width: 760px; margin: 0 auto; display: flex; align-items: center;
+    background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 10px;
+    padding: 12px 14px; color: var(--ink-dim);
+  }
+
+  .scrim {
+    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.40);
+    backdrop-filter: blur(1px);
+  }
+
+  /* ── la consola ─────────────────────────────────────────── */
+  .dialog {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 640px; max-width: calc(100vw - 48px);
+    background: var(--glass-fill); backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border-glass); border-radius: 12px;
+    box-shadow: var(--shadow-lg); overflow: hidden;
+    animation: d-dialog-in var(--slow) var(--ease) both;
+  }
+  @keyframes d-dialog-in {
+    from { opacity: 0; transform: translate(-50%, calc(-50% + 8px)) scale(0.98); }
+    to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+  .dialog-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 18px 24px 0;
+  }
+  .eyebrow {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0;
+  }
+  .dots { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .dots li { width: 18px; height: 3px; border-radius: 9999px; background: var(--gridline); }
+  .dots li[data-state="done"] { background: var(--accent-soft); }
+  .dots li[data-state="current"] { background: var(--accent); }
+
+  .dialog-body { padding: 8px 24px 20px; }
+  h1 { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; margin: 4px 0 6px; }
+  .lede { color: var(--ink-dim); margin: 0 0 18px; }
+
+  .suggests { display: flex; flex-direction: column; gap: 6px; }
+  .sug {
+    display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; font: inherit;
+    color: var(--ink); background: rgba(22, 24, 29, 0.72); border: 1px solid var(--border-subtle);
+    border-radius: 8px; padding: 10px 12px; cursor: pointer;
+    transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease);
+  }
+  .sug:hover { border-color: var(--border-hover); }
+  .sug[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-subtle); }
+  .mark { width: 14px; height: 14px; flex: none; border-radius: 9999px; border: 1.5px solid var(--border-hover); margin-top: 4px; display: grid; place-items: center; }
+  .sug[aria-pressed="true"] .mark { border-color: var(--accent); }
+  .sug[aria-pressed="true"] .mark::after { content: ""; width: 7px; height: 7px; border-radius: 9999px; background: var(--accent); }
+  .sug-q { display: block; font-size: 13px; line-height: 18px; font-weight: 500; }
+  .sug-meta { display: block; font-size: 12px; line-height: 16px; color: var(--ink-dim); }
+
+  .dialog-foot {
+    display: flex; align-items: center; gap: 10px;
+    padding: 14px 24px; border-top: 1px solid var(--border-subtle);
+    background: rgba(16, 18, 22, 0.60);
+  }
+  .spacer { flex: 1; }
+  .btn {
+    font: inherit; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 8px 16px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--border-subtle); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { background: var(--surface-raised); color: var(--ink); }
+
+  .summary { border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; }
+  .summary .row { padding: 12px 14px; }
+  .summary .row + .row { border-top: 1px solid var(--border-subtle); }
+  .summary .k { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 6px; }
+  .summary .file-name { display: block; font-family: var(--mono); font-size: 13px; line-height: 18px; }
+  .summary .file-meta { display: block; font-size: 12px; line-height: 16px; color: var(--ink-dim); }
+  .summary .q { font-family: var(--mono); font-size: 13px; line-height: 18px; margin: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    .dialog { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="nav" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <ul class="nav-list">
+      <li><a class="nav-item" href="#" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8Z"/></svg>Chat</a></li>
+      <li><a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</a></li>
+      <li><a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 8v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8M4 8l2-4h12l2 4M10 12h4"/></svg>Historial</a></li>
+      <li><a class="nav-item" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>Ajustes</a></li>
+    </ul>
+    <a class="nav-foot" id="nav-profile" href="#" aria-label="Perfil de Daniel">
+      <span class="avatar" aria-hidden="true">D</span>
+      <span class="user-lines"><b>Daniel</b><span class="sub">Local</span></span>
+    </a>
+  </aside>
+
+  <div class="chat" aria-hidden="true">
+    <div class="thread">
+      <div class="empty">
+        <div class="halo"><span></span></div>
+        <h2>Empieza con tus datos</h2>
+        <p>Sube un archivo y pregunta lo que quieras saber.</p>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="field">Escribe tu pregunta…</div>
+    </div>
+  </div>
+
+  <div class="scrim"></div>
+
+  <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="t">
+    <div class="dialog-head">
+      <p class="eyebrow">Paso 4 de 4 · Ventas 2026 Q1</p>
+      <ol class="dots" aria-hidden="true">
+        <li data-state="done"></li>
+        <li data-state="done"></li>
+        <li data-state="done"></li>
+        <li data-state="current"></li>
+      </ol>
+    </div>
+
+    <div class="dialog-body">
+      <h1 id="t">Todo listo</h1>
+      <p class="lede">Tu archivo está cargado y tu pregunta escrita. Al continuar te dejo en el chat para enviarla.</p>
+
+      <div class="summary">
+        <div class="row">
+          <p class="k">Archivo</p>
+          <span class="file-name">ventas-2026-q1.xlsx</span>
+          <span class="file-meta">12.480 filas · 5 columnas</span>
+        </div>
+        <div class="row">
+          <p class="k">Pregunta</p>
+          <p class="q">¿Cuánto vendimos por mes?</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-foot">
+      <button class="btn btn-ghost">Omitir</button>
+      <span class="spacer"></span>
+      <button class="btn btn-secondary">Atrás</button>
+      <button class="btn btn-primary">Ir al chat</button>
+    </div>
+  </section>
+</div>
+</body>
+</html>
