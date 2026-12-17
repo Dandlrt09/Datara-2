@@ -3312,6 +3312,114 @@ already say which conversation is open. */
   min-width: 0;
 }
 
+.d-wizard-sug-q {
+  display: block;
+  font-weight: 500;
+}
+
+/* S7b: the quieter line naming the data the suggestion uses. Only rendered
+   when the profile actually gives us something real to name. */
+.d-wizard-sug-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+/* Step 3 — free text (S8) ----------------------------------------------- */
+
+.d-wizard-own {
+  margin: 0 0 20px;
+}
+
+.d-wizard-own-label {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d-ink-dim);
+}
+
+.d-wizard-own-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--d-surface-raised);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  transition:
+    border-color var(--d-duration-fast) var(--d-ease-standard),
+    box-shadow var(--d-duration-fast) var(--d-ease-standard);
+}
+
+/* S8: focus is visible on the whole field — accent border plus the ring — so
+   the pencil and the input light up together. */
+.d-wizard-own-field:focus-within {
+  border-color: var(--d-accent);
+  box-shadow: 0 0 0 2px var(--d-accent-focus-ring);
+}
+
+.d-wizard-own-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-wizard-own-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.d-wizard-own-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-ink);
+  background: none;
+  border: 0;
+}
+
+.d-wizard-own-input::placeholder {
+  color: var(--d-ink-dim);
+}
+
+.d-wizard-own-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+/* Step 3 — echo (S10) --------------------------------------------------- */
+
+.d-wizard-echo {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  background: var(--d-surface-sunken);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+}
+
+.d-wizard-echo-q {
+  margin: 6px 0 0;
+  font-family: var(--d-font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--d-ink);
+}
+
 /* Step 4 — note (the summary block arrives in T3) ----------------------- */
 
 .d-wizard-note {

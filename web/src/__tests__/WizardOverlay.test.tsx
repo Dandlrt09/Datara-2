@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from './test-utils';
 
 // Mock with vi.fn() directly
@@ -148,6 +148,26 @@ function fireDrop(dropzone: HTMLElement, file = makeFile()) {
 
 function primary(name: string): HTMLButtonElement {
   return screen.getByRole('button', { name }) as HTMLButtonElement;
+}
+
+/** The suggestion list, scoped: the echo repeats the question once it is set. */
+function suggestionsGroup(): HTMLElement {
+  return screen.getByRole('group', { name: 'Preguntas sugeridas' });
+}
+
+function suggestionButton(question: string): HTMLButtonElement {
+  return within(suggestionsGroup())
+    .getByText(question)
+    .closest('button') as HTMLButtonElement;
+}
+
+/** The free-text field, found the way a person does: through its label (S8). */
+function ownInput(): HTMLInputElement {
+  return screen.getByLabelText('O escribe la tuya') as HTMLInputElement;
+}
+
+function echoQuestion(): string | null {
+  return document.querySelector('.d-wizard-echo-q')?.textContent ?? null;
 }
 
 async function goToUpload() {
@@ -464,7 +484,7 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     // The primary starts disabled: nothing is chosen yet (S9).
     expect(primary('Continuar').disabled).toBe(true);
 
-    fireEvent.click(screen.getByText('Summarize this dataset'));
+    fireEvent.click(suggestionButton('Resume este archivo'));
 
     // Selecting fills the single value: the rail reports it and the primary opens.
     expect(screen.getByText('Pregunta elegida')).toBeTruthy();
@@ -475,5 +495,80 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     expect(screen.getByRole('heading', { name: 'Todo listo' })).toBeTruthy();
     expect(screen.getByText('Paso 4 de 4')).toBeTruthy();
     expect(primary('Ir al chat')).toBeTruthy();
+  });
+
+  it('renders the free-text field and the echo only once a question exists (S8/S10)', async () => {
+    await goToQuestion();
+
+    // S8: the field is there, labelled and described, from the start.
+    expect(ownInput().placeholder).toBe(
+      'Ej.: ¿qué depósito tuvo más movimiento en marzo?',
+    );
+    expect(screen.getByText('O escribe la tuya')).toBeTruthy();
+    expect(
+      screen.getByText('Si escribes, se desmarca la sugerencia elegida.'),
+    ).toBeTruthy();
+
+    // S10: with nothing chosen the sheet does not claim a question.
+    expect(document.querySelector('.d-wizard-echo')).toBeNull();
+    expect(screen.queryByText('Se escribirá en tu chat')).toBeNull();
+
+    fireEvent.change(ownInput(), { target: { value: 'mi propia pregunta' } });
+
+    expect(screen.getByText('Se escribirá en tu chat')).toBeTruthy();
+    expect(echoQuestion()).toBe('mi propia pregunta');
+  });
+
+  it('typing clears the pressed suggestion and writes the one value (S9)', async () => {
+    await goToQuestion();
+
+    fireEvent.click(suggestionButton('Resume este archivo'));
+    expect(
+      suggestionButton('Resume este archivo').getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    fireEvent.change(ownInput(), { target: { value: 'mi propia pregunta' } });
+
+    // One value, no concatenation: typing unpresses the suggestion instead of
+    // keeping a second hidden source.
+    expect(suggestionsGroup().querySelectorAll('[aria-pressed="true"]').length).toBe(0);
+    expect(primary('Continuar').disabled).toBe(false);
+    expect(echoQuestion()).toBe('mi propia pregunta');
+  });
+
+  it('picking a suggestion clears whatever was typed (S9)', async () => {
+    await goToQuestion();
+
+    fireEvent.change(ownInput(), { target: { value: 'mi propia pregunta' } });
+    expect(ownInput().value).toBe('mi propia pregunta');
+
+    fireEvent.click(suggestionButton('Resume este archivo'));
+
+    // The field carries only what the user wrote. A pick is told by the pressed
+    // suggestion and by the echo; mirroring it in the field would print the same
+    // sentence twice and leave the placeholder unreachable.
+    expect(ownInput().value).toBe('');
+    expect(ownInput().placeholder).toBe(
+      'Ej.: ¿qué depósito tuvo más movimiento en marzo?',
+    );
+    expect(echoQuestion()).toBe('Resume este archivo');
+    expect(
+      suggestionButton('Resume este archivo').getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
+  it('blocks the advance again when the field is emptied (S9/S12)', async () => {
+    await goToQuestion();
+
+    fireEvent.change(ownInput(), { target: { value: 'mi propia pregunta' } });
+    expect(primary('Continuar').disabled).toBe(false);
+
+    fireEvent.change(ownInput(), { target: { value: '' } });
+
+    // An empty field is no question: the rail goes back to choosing and the
+    // primary closes, exactly as before anything was chosen.
+    expect(primary('Continuar').disabled).toBe(true);
+    expect(screen.getByText('Eligiendo pregunta')).toBeTruthy();
+    expect(document.querySelector('.d-wizard-echo')).toBeNull();
   });
 });

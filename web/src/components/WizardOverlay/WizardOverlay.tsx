@@ -111,6 +111,13 @@ export function WizardOverlay() {
     [],
   );
 
+  // S9: typing writes the same single value a pick writes. An empty field is
+  // "no question", not an empty question — otherwise `Continuar` would open on
+  // a blank prompt. Whitespace-only counts as empty for the same reason.
+  const handleQuestionChange = useCallback((value: string) => {
+    setSelectedQuestion(value.trim() === '' ? null : value);
+  }, []);
+
   const handleBack = useCallback(() => {
     setCurrentStep((step) => {
       const index = STEP_ORDER.indexOf(step);
@@ -191,6 +198,7 @@ export function WizardOverlay() {
             fileId={fileId}
             selectedQuestion={selectedQuestion}
             onSelect={setSelectedQuestion}
+            onQuestionChange={handleQuestionChange}
           />
         );
       case 'finish':
