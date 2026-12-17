@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useFocusTrap } from './useFocusTrap';
 import { useWizardStore } from '../../stores/useWizardStore';
 import { writeWizardFlags } from '../../lib/wizardStorage';
 import { WelcomeStep } from './WelcomeStep';
@@ -8,66 +7,121 @@ import { UploadStep } from './UploadStep';
 import { QuestionStep } from './QuestionStep';
 import { FinishStep } from './FinishStep';
 
+type WizardStep = 'welcome' | 'upload' | 'question' | 'finish';
+
+const STEP_ORDER: WizardStep[] = ['welcome', 'upload', 'question', 'finish'];
+
+/** Rail titles (S2), one per step, in order. */
+const STEP_TITLES: Record<WizardStep, string> = {
+  welcome: 'Empieza',
+  upload: 'Sube tu archivo',
+  question: 'Qué quieres saber',
+  finish: 'Todo listo',
+};
+
+/** Body header copy (S4/S5/S6/S7/S11): the eyebrow is derived from the index. */
+const STEP_COPY: Record<WizardStep, { h1: string; lede: string }> = {
+  welcome: {
+    h1: 'Empieza con tus datos',
+    lede: 'Datara analiza tus archivos conversando. Sube uno y pregúntale lo que quieras saber.',
+  },
+  upload: {
+    h1: 'Sube tu archivo',
+    lede: 'CSV, XLSX, JSON o TSV. Te abrimos la conversación con el archivo ya cargado.',
+  },
+  question: {
+    h1: '¿Qué quieres saber?',
+    lede: 'Elige una pregunta de partida. Queda escrita en el chat y la puedes editar antes de enviarla.',
+  },
+  finish: {
+    h1: 'Todo listo',
+    lede: 'Tu archivo está cargado y tu pregunta escrita. Al continuar te dejo en el chat para enviarla.',
+  },
+};
+
+/** Primary action label per step (S12): step 2 has none — the upload advances. */
+const STEP_PRIMARY: Record<WizardStep, string | null> = {
+  welcome: 'Empezar',
+  upload: null,
+  question: 'Continuar',
+  finish: 'Ir al chat',
+};
+
 /**
- * The analysis onboarding (S4).
+ * The analysis onboarding sheet (direction A, S1–S16).
  *
- * The shell auto-opens it once a provider and a model are configured, the start
- * is empty and the first-entry guided tour is gone: the tour owns the first
- * entry, so the two overlays never fight. `useWizardStore`'s
- * `openWizard(true)` also opens it by hand and bypasses the dismissed latch.
- * The steps are the analysis path itself: create a chat, upload a file and
- * start chatting.
+ * It is NOT a modal: no overlay, no scrim, no focus trap, and it renders inside
+ * the Chat view's main area. The shell (`AppShell`) still owns *when* it opens;
+ * this component owns the flow itself: the rail with its four step states, the
+ * body header (`Paso {n} de 4` + `h1` + lede), the step bodies and the single
+ * footer that never moves. On every step change focus moves to the heading so a
+ * keyboard or screen-reader user is told where they landed; `Escape` means
+ * `Omitir`.
+ *
+ * The step components render only their body: the container owns the padding,
+ * the header and the footer. Keep every advance/cancel path here so no step can
+ * invent a second footer.
  */
 export function WizardOverlay() {
   const navigate = useNavigate();
   const closeWizard = useWizardStore((state) => state.closeWizard);
-  
-  const [currentStep, setCurrentStep] = useState<'welcome' | 'upload' | 'question' | 'finish'>('welcome');
+  const setEngaged = useWizardStore((state) => state.setEngaged);
+
+  const [currentStep, setCurrentStep] = useState<WizardStep>('welcome');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [fileId, setFileId] = useState<number | null>(null);
+  // Rail label for step 2 once a file exists: the chosen sheet name (preferred)
+  // or the uploaded file name. Null while there is no file (S2).
+  const [fileLabel, setFileLabel] = useState<string | null>(null);
   const [selectedQuestion, setSelectedQuestion] = useState<string | null>(null);
-  
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const skipButtonRef = useRef<HTMLButtonElement>(null);
-  // Shared abort channel owned by the wizard and handed to the upload step, so
-  // Skip / Escape / unmount can abort a request the child started.
+
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Shared abort channel owned by the container and handed to the upload step,
+  // so Omitir / Escape / unmount can abort a request the child started (S15).
   const uploadAbortRef = useRef<AbortController | null>(null);
 
+  const currentIndex = STEP_ORDER.indexOf(currentStep);
+
   const handleSkip = useCallback(() => {
-    // Abort any in-flight upload
+    // Abort any in-flight upload.
     uploadAbortRef.current?.abort();
-    
-    // Persist skipped state
+    // Persist skipped state (S15).
     writeWizardFlags({ wizardSkipped: true });
-    
-    // Close wizard
     closeWizard(true);
   }, [closeWizard]);
 
-  // Abort any in-flight upload when the wizard unmounts (e.g. external close).
+  // Abort any in-flight upload when the sheet unmounts (e.g. external close).
   useEffect(() => () => {
     uploadAbortRef.current?.abort();
   }, []);
 
-  const handleUploadSuccess = useCallback((newSessionId: string, newFileId: number) => {
-    setSessionId(newSessionId);
-    setFileId(newFileId);
-    setCurrentStep('question');
-  }, []);
+  // S14: focus travels to the step heading on every step change (including the
+  // first mount) so the user is told where they landed.
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [currentStep]);
 
-  const handleQuestionSelect = useCallback((question: string) => {
-    setSelectedQuestion(question);
-    setCurrentStep('finish');
+  const handleUploaded = useCallback(
+    (newSessionId: string, newFileId: number, label: string | null) => {
+      setSessionId(newSessionId);
+      setFileId(newFileId);
+      setFileLabel(label);
+      setCurrentStep('question');
+    },
+    [],
+  );
+
+  const handleBack = useCallback(() => {
+    setCurrentStep((step) => {
+      const index = STEP_ORDER.indexOf(step);
+      return index > 0 ? STEP_ORDER[index - 1] : step;
+    });
   }, []);
 
   const handleFinish = useCallback(() => {
-    // Persist completed state
+    // Persist completed state (S15).
     writeWizardFlags({ wizardComplete: true });
-    
-    // Close wizard
     closeWizard(true);
-    
-    // Navigate to chat with suggested question
     if (sessionId) {
       navigate(`/app/chat/${sessionId}`, {
         state: { suggestedQuestion: selectedQuestion },
@@ -75,125 +129,173 @@ export function WizardOverlay() {
     }
   }, [sessionId, selectedQuestion, closeWizard, navigate]);
 
-  // Set up focus trap
-  useFocusTrap(dialogRef, skipButtonRef, handleSkip);
+  const handlePrimary = useCallback(() => {
+    if (currentStep === 'welcome') {
+      // Advancing past step 1 engages the latch (S15).
+      setEngaged();
+      setCurrentStep('upload');
+    } else if (currentStep === 'upload') {
+      // Only reachable after `Atrás` from a later step, when a file already
+      // exists: without this the sheet dead-ends on step 2 with no way forward
+      // (the first upload advances by itself, see S6a).
+      if (fileId) setCurrentStep('question');
+    } else if (currentStep === 'question') {
+      if (selectedQuestion) setCurrentStep('finish');
+    } else if (currentStep === 'finish') {
+      handleFinish();
+    }
+  }, [currentStep, selectedQuestion, fileId, setEngaged, handleFinish]);
 
-  // Render current step
-  const renderStep = () => {
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleSkip();
+      }
+    },
+    [handleSkip],
+  );
+
+  const subtitleFor = (
+    step: WizardStep,
+    state: 'done' | 'current' | 'next',
+  ): string => {
+    switch (step) {
+      case 'welcome':
+        return 'Qué hace Datara';
+      case 'upload':
+        // While step 2 is the active one there is no file yet: it says what the
+        // user is doing. As an upcoming row it says what is still missing.
+        return (
+          fileLabel ??
+          (state === 'current' ? 'Eligiendo archivo' : 'Sin archivo todavía')
+        );
+      case 'question':
+        return selectedQuestion ? 'Pregunta elegida' : 'Eligiendo pregunta';
+      case 'finish':
+        return 'Ir al chat';
+    }
+  };
+
+  const renderStepBody = () => {
     switch (currentStep) {
       case 'welcome':
-        return <WelcomeStep onSkip={handleSkip} onNext={() => setCurrentStep('upload')} />;
+        return <WelcomeStep />;
       case 'upload':
         return (
-          <UploadStep
-            onSkip={handleSkip}
-            onNext={handleUploadSuccess}
-            abortRef={uploadAbortRef}
-          />
+          <UploadStep onUploaded={handleUploaded} abortRef={uploadAbortRef} />
         );
       case 'question':
         return (
           <QuestionStep
-            onSkip={handleSkip}
-            onNext={handleQuestionSelect}
             fileId={fileId}
+            selectedQuestion={selectedQuestion}
+            onSelect={setSelectedQuestion}
           />
         );
       case 'finish':
-        return <FinishStep onSkip={handleSkip} onFinish={handleFinish} />;
-      default:
-        return null;
+        return <FinishStep />;
     }
   };
 
-  // Set skip button ref for focus trap
-  useEffect(() => {
-    // Skip button should be first focusable on every step
-    // We update the ref target when step changes
-    if (skipButtonRef.current) {
-      skipButtonRef.current.focus();
-    }
-  }, [currentStep]);
+  // S6a: step 2 has no primary while there is nothing uploaded, because the
+  // upload advances by itself. Once a file exists — after `Atrás` — it needs one
+  // again or the sheet cannot move forward.
+  const primaryLabel =
+    currentStep === 'upload'
+      ? fileId
+        ? 'Continuar'
+        : null
+      : STEP_PRIMARY[currentStep];
+  const primaryDisabled = currentStep === 'question' && !selectedQuestion;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 1000,
-      }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="First-run wizard"
-        style={{
-          background: 'white',
-          borderRadius: '8px',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)',
-          maxWidth: '700px',
-          width: '90%',
-          maxHeight: '90vh',
-          overflow: 'auto',
-          position: 'relative',
-        }}
-        tabIndex={-1}
+    <div className="d-wizard-frame">
+      <section
+        className="d-wizard"
+        aria-label="Análisis nuevo"
+        onKeyDown={handleKeyDown}
       >
-        {/* Progress indicator */}
-        <div style={{
-          display: 'flex',
-          padding: '16px 32px',
-          borderBottom: '1px solid #eee',
-          background: '#f9f9f9',
-        }}>
-          {['welcome', 'upload', 'question', 'finish'].map((step, index) => (
-            <div
-              key={step}
-              style={{
-                flex: 1,
-                textAlign: 'center',
-                padding: '8px',
-                color: currentStep === step ? '#007acc' : '#999',
-                fontWeight: currentStep === step ? 'bold' : 'normal',
-                borderBottom: currentStep === step ? '2px solid #007acc' : 'none',
-                fontSize: '0.9em',
-              }}
-            >
-              Step {index + 1}: {step.charAt(0).toUpperCase() + step.slice(1)}
-            </div>
-          ))}
+        <div className="d-wizard-rail">
+          <p className="d-wizard-eyebrow">Análisis nuevo</p>
+          <ol className="d-wizard-steps">
+            {STEP_ORDER.map((step, index) => {
+              const state =
+                index < currentIndex
+                  ? 'done'
+                  : index === currentIndex
+                    ? 'current'
+                    : 'next';
+              return (
+                <li
+                  key={step}
+                  className="d-wizard-step"
+                  data-state={state}
+                  aria-current={state === 'current' ? 'step' : undefined}
+                >
+                  <span className="d-wizard-step-num">{index + 1}</span>
+                  <span className="d-wizard-step-txt">
+                    <span className="d-wizard-step-title">
+                      {STEP_TITLES[step]}
+                    </span>
+                    <span className="d-wizard-step-sub">
+                      {subtitleFor(step, state)}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {!fileId && (
+            <p className="d-wizard-rail-note">
+              El archivo aparece aquí apenas termine de subir.
+            </p>
+          )}
         </div>
-        
-        {renderStep()}
-        
-        {/* Hidden skip button for focus trap (first focusable element) */}
-        <button
-          ref={skipButtonRef}
-          style={{
-            position: 'absolute',
-            width: '1px',
-            height: '1px',
-            padding: 0,
-            margin: '-1px',
-            overflow: 'hidden',
-            clip: 'rect(0, 0, 0, 0)',
-            whiteSpace: 'nowrap',
-            border: 0,
-          }}
-          aria-hidden="true"
-          tabIndex={-1}
-        >
-          Skip (hidden for accessibility)
-        </button>
-      </div>
+
+        <div className="d-wizard-body">
+          <p className="d-wizard-eyebrow">Paso {currentIndex + 1} de 4</p>
+          <h1 ref={headingRef} tabIndex={-1} className="d-wizard-h1">
+            {STEP_COPY[currentStep].h1}
+          </h1>
+          <p className="d-wizard-lede">{STEP_COPY[currentStep].lede}</p>
+
+          <div className="d-wizard-step-body">{renderStepBody()}</div>
+
+          <div className="d-wizard-actions">
+            <button
+              type="button"
+              className="d-btn d-btn-ghost"
+              onClick={handleSkip}
+            >
+              Omitir
+            </button>
+            <span className="d-wizard-spacer" />
+            {currentStep !== 'welcome' && (
+              <button
+                type="button"
+                className="d-btn d-btn-secondary"
+                onClick={handleBack}
+              >
+                Atrás
+              </button>
+            )}
+            {currentStep === 'upload' && !fileId && (
+              <span className="d-wizard-status">Sin archivo todavía</span>
+            )}
+            {primaryLabel && (
+              <button
+                type="button"
+                className="d-btn d-btn-primary"
+                onClick={handlePrimary}
+                disabled={primaryDisabled}
+              >
+                {primaryLabel}
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

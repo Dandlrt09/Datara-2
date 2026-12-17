@@ -7,17 +7,26 @@ import { SheetPicker } from '../SheetPicker';
 import { UPLOAD_ACCEPT_MAP } from '../../lib/uploadFormats';
 
 interface UploadStepProps {
-  onSkip: () => void;
-  onNext: (sessionId: string, fileId: number) => void;
-  /** Shared abort channel owned by the parent wizard. */
+  /**
+   * Advance the sheet once the upload resolves (S6): step 2 has no primary
+   * action, so this is the only way out of the step. `label` feeds the rail's
+   * step-2 subtitle: the chosen sheet name, falling back to the file name.
+   */
+  onUploaded: (sessionId: string, fileId: number, label: string | null) => void;
+  /** Shared abort channel owned by the parent sheet. */
   abortRef: MutableRefObject<AbortController | null>;
 }
 
-export function UploadStep({ onSkip, onNext, abortRef }: UploadStepProps) {
+/**
+ * Step 2 body (S6): the dropzone with its three states and a `Cancelar` action
+ * for the in-flight upload. The header, the rail note and the footer (status
+ * `Sin archivo todavía`, no primary) live in `WizardOverlay`.
+ */
+export function UploadStep({ onUploaded, abortRef }: UploadStepProps) {
   const [createdSessionId, setCreatedSessionId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   // Set when the upload resolved to a multi-sheet workbook: the picker is
-  // shown before advancing so the first sheet never silently wins.
+  // shown before advancing so the first sheet never silently wins (S15).
   const [pendingSheets, setPendingSheets] = useState<{
     fileId: number;
     sheets: string[];
@@ -39,30 +48,32 @@ export function UploadStep({ onSkip, onNext, abortRef }: UploadStepProps) {
       if (!acceptedFiles.length || isUploadPending) return;
 
       // Flip the engagement latch synchronously on drop, before the first await
-      // (D3: the latch engages on advance past Welcome OR on a file drop). Setting
-      // it after the create-session await would leave the un-engaged auto-close
-      // window open while session creation is in flight.
+      // (S15): setting it after the create-session await would leave the
+      // un-engaged auto-close window open while session creation is in flight.
       setEngaged();
 
       const file = acceptedFiles[0];
       setUploadError(null);
 
-      // Create the controller synchronously, before the first await, so a Skip /
-      // Escape / unmount during session creation still has something to abort.
+      // Create the controller synchronously, before the first await, so an
+      // Omitir / Escape / unmount during session creation still has something
+      // to abort.
       const controller = new AbortController();
       abortRef.current = controller;
 
       try {
-        // Create session if not already created in this wizard run
+        // Create session if not already created in this wizard run.
         let sessionId = createdSessionId;
         if (!sessionId) {
           try {
             const result = await createSessionMut.mutateAsync(undefined);
-            if (controller.signal.aborted) return; // wizard left during creation
+            if (controller.signal.aborted) return; // sheet left during creation
             sessionId = result.id;
             setCreatedSessionId(sessionId);
           } catch (err) {
-            setUploadError(`Failed to create session: ${err instanceof Error ? err.message : 'Unknown error'}`);
+            setUploadError(
+              `No se pudo crear la sesión: ${err instanceof Error ? err.message : 'Error desconocido'}`,
+            );
             return;
           }
         }
@@ -84,15 +95,17 @@ export function UploadStep({ onSkip, onNext, abortRef }: UploadStepProps) {
                 sheetName: result.sheet_name ?? null,
               });
             } else {
-              // Success - move to next step
-              onNext(sessionId, result.id);
+              // Success - move to the next step and let the rail name the sheet.
+              onUploaded(sessionId, result.id, result.sheet_name ?? file.name);
             }
           } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') {
               // Upload cancelled - don't show error
               return;
             }
-            setUploadError(`Upload failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+            setUploadError(
+              `No se pudo subir el archivo: ${err instanceof Error ? err.message : 'Error desconocido'}`,
+            );
           }
         }
       } finally {
@@ -100,7 +113,7 @@ export function UploadStep({ onSkip, onNext, abortRef }: UploadStepProps) {
         if (abortRef.current === controller) abortRef.current = null;
       }
     },
-    [createdSessionId, createSessionMut, uploadFileMut, onNext, isUploadPending, abortRef, setEngaged]
+    [createdSessionId, createSessionMut, uploadFileMut, onUploaded, isUploadPending, abortRef, setEngaged]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -113,73 +126,62 @@ export function UploadStep({ onSkip, onNext, abortRef }: UploadStepProps) {
   const uploadAborted = uploadFileMut.isError && uploadFileMut.error instanceof Error && 
     uploadFileMut.error.name === 'AbortError';
 
-  return (
-    <div style={{ padding: '32px', maxWidth: '600px' }}>
-      <h2 style={{ marginTop: 0, marginBottom: '16px' }}>
-        Upload your dataset
-      </h2>
-      
-      <p style={{ marginBottom: '24px', lineHeight: 1.5 }}>
-        Upload a CSV, XLSX, JSON, or TSV file to analyze. We'll create a chat session for you automatically.
-      </p>
+  const dropTitle = isUploadPending
+    ? 'Subiendo…'
+    : isDragActive
+      ? 'Suéltalo aquí'
+      : 'Arrastra un archivo aquí o haz clic para elegirlo';
 
+  return (
+    <>
       <div
-        {...getRootProps()}
-        style={{
-          border: '2px dashed #ccc',
-          borderRadius: '8px',
-          padding: '32px',
-          textAlign: 'center',
-          cursor: isUploadPending ? 'not-allowed' : 'pointer',
-          background: isDragActive ? '#e3f2fd' : 'transparent',
-          marginBottom: '24px',
-          opacity: isUploadPending ? 0.5 : 1,
-        }}
+        {...getRootProps({
+          className: 'd-wizard-dropzone',
+          'data-drag': isDragActive ? 'true' : undefined,
+          'data-disabled': isUploadPending ? 'true' : undefined,
+        })}
       >
-        <input {...getInputProps()} disabled={isUploadPending} />
-        {isUploadPending ? (
-          <p>Uploading...</p>
-        ) : isDragActive ? (
-          <p>Drop file here...</p>
-        ) : (
-          <p>Drag and drop a file here, or click to select</p>
-        )}
+        <input {...getInputProps()} />
+        <span className="d-wizard-dropzone-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 16V4M7 9l5-5 5 5" />
+            <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+        </span>
+        <span className="d-wizard-dropzone-title">{dropTitle}</span>
+        <span className="d-wizard-dropzone-hint">CSV, XLSX, JSON o TSV</span>
       </div>
 
-      {/* Upload status with cancel */}
+      {/* Cancel the in-flight upload (S6). */}
       {isUploadPending && (
-        <div role="status" style={{ marginBottom: '16px' }}>
-          <span style={{ marginRight: '8px' }}>
-            {createSessionMut.isPending ? 'Creating session...' : 'Uploading file...'}
-          </span>
-          <button onClick={handleCancelUpload}>Cancel</button>
+        <div className="d-wizard-upload-row" role="status">
+          <button
+            type="button"
+            className="d-btn d-btn-ghost"
+            onClick={handleCancelUpload}
+          >
+            Cancelar
+          </button>
         </div>
       )}
 
       {/* Upload error */}
       {uploadError && (
-        <div role="alert" style={{ marginBottom: '16px', color: 'red' }}>
-          <p style={{ marginTop: 0, marginBottom: '8px' }}>{uploadError}</p>
+        <div role="alert" className="d-wizard-error">
+          <p>{uploadError}</p>
           <button
+            type="button"
+            className="d-btn d-btn-secondary"
             onClick={() => setUploadError(null)}
-            style={{
-              background: 'transparent',
-              border: '1px solid #ccc',
-              padding: '6px 12px',
-              borderRadius: '4px',
-              cursor: 'pointer',
-            }}
           >
-            Try again
+            Reintentar
           </button>
         </div>
       )}
 
       {/* Cancelled upload message */}
       {uploadAborted && (
-        <p style={{ color: '#555', marginBottom: '16px' }}>
-          Upload cancelled
-        </p>
+        <p className="d-wizard-status">Carga cancelada.</p>
       )}
 
       {/* Multi-sheet workbook: pick a sheet, then advance. */}
@@ -188,33 +190,15 @@ export function UploadStep({ onSkip, onNext, abortRef }: UploadStepProps) {
           fileId={pendingSheets.fileId}
           sheets={pendingSheets.sheets}
           currentSheet={pendingSheets.sheetName}
-          onSelected={() => {
-            const selectedFileId = pendingSheets.fileId;
+          onSelected={(result) => {
+            const selectedFileId = result.file_id;
             setPendingSheets(null);
-            if (createdSessionId) onNext(createdSessionId, selectedFileId);
+            if (createdSessionId) {
+              onUploaded(createdSessionId, selectedFileId, result.sheet_name);
+            }
           }}
         />
       )}
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <button
-          onClick={onSkip}
-          style={{
-            background: 'transparent',
-            border: '1px solid #ccc',
-            color: '#666',
-            padding: '10px 20px',
-            borderRadius: '4px',
-            cursor: 'pointer',
-          }}
-        >
-          Skip
-        </button>
-        
-        <div style={{ color: '#999', fontSize: '0.9em' }}>
-          {createdSessionId ? 'Session created' : 'No file uploaded yet'}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

@@ -32,7 +32,6 @@ import { useFilesGlobal } from "../queries/useFiles";
 import { useChatStore } from "../stores/useChatStore";
 import { RouteErrorBoundary } from "../components/ErrorCard";
 import { LazyRoute } from "../components/LazyRoute";
-import { WizardOverlay } from "../components/WizardOverlay";
 import { GuidedTour, useGuidedTourStore } from "../components/GuidedTour";
 import { useWizardStore } from "../stores/useWizardStore";
 import { useSessionEvents, type SessionEvent } from "../lib/useSessionEvents";
@@ -851,11 +850,13 @@ function AppShellContent({ user }: { user: User }) {
           </main>
         </ShellDrawerContext.Provider>
 
-        {/* Wizard overlay - mounted inside root flex div after main. Opens on
-            its own under the S4 rule above (configured provider, empty start,
-            no tour on screen); `wizard.openWizard(true)` still opens it on
-            demand and bypasses the dismissed latch. */}
-        {wizardOpen && <WizardOverlay />}
+        {/* The analysis onboarding (wizard 3) is no longer a modal mounted here:
+            direction A renders it as a sheet INSIDE the Chat view's main area,
+            so `ChatView` mounts it when `wizard.open` is true. This shell keeps
+            owning *when* it opens — the S4 trigger above (configured provider,
+            empty start, no tour on screen) and the un-engaged auto-close — and
+            `wizard.openWizard(true)` still opens it on demand, bypassing the
+            dismissed latch. */}
 
         {/* Guided first-boot tour - spotlight layer over the real UI. */}
         {tourVisible && (

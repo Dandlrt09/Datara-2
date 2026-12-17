@@ -35,9 +35,16 @@ const revenueProductProfile = {
   sample: [],
 };
 
-function renderStep(onNext = vi.fn(), onSkip = vi.fn()) {
+function renderStep(
+  onSelect = vi.fn(),
+  selectedQuestion: string | null = null,
+) {
   return renderWithProviders(
-    <QuestionStep fileId={1} onSkip={onSkip} onNext={onNext} />,
+    <QuestionStep
+      fileId={1}
+      selectedQuestion={selectedQuestion}
+      onSelect={onSelect}
+    />,
   );
 }
 
@@ -49,7 +56,7 @@ describe('QuestionStep', () => {
 
   it('requests the profile for exactly the fileId it was given', () => {
     renderWithProviders(
-      <QuestionStep fileId={7} onSkip={vi.fn()} onNext={vi.fn()} />,
+      <QuestionStep fileId={7} selectedQuestion={null} onSelect={vi.fn()} />,
     );
 
     // Discriminating assertion: the fileId must reach useProfile unchanged.
@@ -73,36 +80,37 @@ describe('QuestionStep', () => {
     expect(screen.getByText('How many records are there per product?')).toBeTruthy();
   });
 
-  it('passes the selected question to onNext when confirmed', () => {
+  it('reports the picked question to the parent (S9)', () => {
     profileHarness.current = {
       data: revenueProductProfile,
       isLoading: false,
       isError: false,
     };
-    const onNext = vi.fn();
+    const onSelect = vi.fn();
 
-    renderStep(onNext);
+    renderStep(onSelect);
 
     fireEvent.click(screen.getByText('What is the average revenue?'));
-    fireEvent.click(screen.getByText('Next'));
 
-    expect(onNext).toHaveBeenCalledTimes(1);
-    expect(onNext).toHaveBeenCalledWith('What is the average revenue?');
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith('What is the average revenue?');
   });
 
-  it('does not call onNext until a question is selected', () => {
+  it('marks exactly the chosen suggestion as pressed (S7/S9)', () => {
     profileHarness.current = {
       data: revenueProductProfile,
       isLoading: false,
       isError: false,
     };
-    const onNext = vi.fn();
 
-    renderStep(onNext);
+    renderStep(vi.fn(), 'What is the average revenue?');
 
-    fireEvent.click(screen.getByText('Next'));
-
-    expect(onNext).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('What is the average revenue?').closest('button')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(
+      screen.getByText('What are the top product by total revenue?').closest('button')?.getAttribute('aria-pressed'),
+    ).toBe('false');
   });
 
   it('renders the generic fallbacks when no profile data is available', () => {

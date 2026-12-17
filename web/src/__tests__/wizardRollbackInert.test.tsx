@@ -112,7 +112,8 @@ describe("wizard rollback: datara.wizard is inert", () => {
     // "Chat" appears both as a sidebar link and inside the lazily-resolved view;
     // awaiting it also wraps the suspension resolution in act().
     expect((await screen.findAllByText("Chat")).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("dialog", { name: /first-run wizard/i })).toBeNull();
+    // The analysis onboarding is a sheet now, not a dialog (S14).
+    expect(screen.queryByRole("region", { name: "Análisis nuevo" })).toBeNull();
   });
 
   it("a fresh boot reads a leftover/foreign key as the safe default without throwing", async () => {
