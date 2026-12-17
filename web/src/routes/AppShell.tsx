@@ -381,9 +381,20 @@ function AppShellContent({ user }: { user: User }) {
   const wizard = useWizardStore();
   const { open: wizardOpen, openWizard } = wizard;
 
+  // The route feeds two different readers: the wizard trigger below (`/app/setup`
+  // owns the screen while the first configuration is in flight, D30) and the
+  // responsive shell further down (the Chat route is full-bleed, S2; every other
+  // route keeps the 24px frame). Resolved once, here, so both read one value.
+  const location = useLocation();
+  const isChatRoute =
+    location.pathname === "/app/chat" ||
+    location.pathname.startsWith("/app/chat/");
+  const isSetupRoute = location.pathname === "/app/setup";
+
   // First-run wizard trigger derivation
   // Design contract: triggerHolds = !!user && queries resolved && 0 sessions && 0 files
   //   && !isStreaming && !dismissed && no in-flight session creation
+  //   && the setup screen is not mounted (D30)
   // `sessionCreating` is observed globally via the shared ["createSession"] key:
   // react-query v5 mutation state is per-hook-instance, so a local isPending in
   // AppShell could not see the mutation started by a view (e.g. FilesView). While
@@ -395,7 +406,8 @@ function AppShellContent({ user }: { user: User }) {
     && (sessionsQuery.data ?? []).length === 0
     && (filesQuery.data ?? []).length === 0
     && !isStreaming && !wizard.dismissed
-    && !sessionCreating;
+    && !sessionCreating
+    && !isSetupRoute;
 
   // Un-engaged auto-close effect: when wizard is open but not engaged/manual, and trigger flips false
   useEffect(() => {
@@ -432,6 +444,12 @@ function AppShellContent({ user }: { user: User }) {
   // replacement for `/app/setup`; `!wizard.open` keeps it idempotent. Manual
   // opens do not come through here: `openWizard(true)` bypasses the dismissed
   // latch on its own.
+  //
+  // D30: the hand-off happens AFTER the provider wizard, never on top of it.
+  // `triggerHolds` is false while `/app/setup` is mounted, so the flow's own
+  // save cannot open this overlay over itself -- and an un-engaged wizard that
+  // was open when the analyst came back to configuration is closed by the
+  // un-engaged auto-close effect below, which reads the same term.
   useEffect(() => {
     if (triggerHolds && providerConfigured && !tourVisible && !wizardOpen) {
       openWizard();
@@ -567,20 +585,15 @@ function AppShellContent({ user }: { user: User }) {
   // address at all (F1/T5), so the block below shows a neutral label instead.
   const displayName = resolveDisplayName(user.name, user.email);
 
-  // Responsive shell state (T1). The Chat route is full-bleed (S2); every
-  // other route keeps the 24px frame. Below 768px the sidebar is the
-  // off-canvas drawer the top bar opens (S5), and the one `openDrawer` value
-  // is shared with the chat drawer so they can never be open together (S7).
-  const location = useLocation();
-  const isChatRoute =
-    location.pathname === "/app/chat" ||
-    location.pathname.startsWith("/app/chat/");
-  // Bare layout (L10/S3): the provider wizard drops the shell's chrome, but
-  // only once the tour is closed -- the tour anchors its steps on sidebar
-  // entries, so hiding the sidebar while it is open would point at nothing.
-  const isSetupRoute = location.pathname === "/app/setup";
+  // Responsive shell state (T1). Bare layout (L10/S3): the provider wizard
+  // drops the shell's chrome, but only once the tour is closed -- the tour
+  // anchors its steps on sidebar entries, so hiding the sidebar while it is
+  // open would point at nothing.
   const bareLayout = isSetupRoute && !tourVisible;
 
+  // Below 768px the sidebar is the off-canvas drawer the top bar opens (S5),
+  // and the one `openDrawer` value is shared with the chat drawer so they can
+  // never be open together (S7).
   const isMobileNav = useMediaQuery("(max-width: 767px)");
   const [openDrawer, setOpenDrawer] = useState<ShellDrawer>(null);
   const navDrawerOpen = openDrawer === "nav";
