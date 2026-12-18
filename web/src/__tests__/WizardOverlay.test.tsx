@@ -93,6 +93,16 @@ const uploadHarness = vi.hoisted(() => ({
     sheet_name?: string | null;
     row_count?: number | null;
   },
+  // Opt-in late resolution (R4-001): a promise the test settles by hand, so an
+  // upload can resolve AFTER the user already left step 2.
+  deferred: null as null | {
+    promise: Promise<{
+      id: number;
+      sheets?: string[] | null;
+      sheet_name?: string | null;
+      row_count?: number | null;
+    }>;
+  },
   profileCalls: [] as Array<number | null>,
   // Profile the mocked `useProfile` hands back. `null` with `profileLoading`
   // false is "no profile"; `profileLoading` true is the in-flight window. T3
@@ -114,6 +124,10 @@ vi.mock('../queries/useFiles', async () => {
       const mutateAsync = React.useCallback((args: { signal?: AbortSignal }) => {
         if (args.signal) uploadHarness.signals.push(args.signal);
         uploadHarness.calls += 1;
+        if (uploadHarness.deferred) {
+          setIsPending(true);
+          return uploadHarness.deferred.promise;
+        }
         if (uploadHarness.resolvedValue) {
           // Opt-in path: resolve with the uploaded file so UploadStep advances.
           return Promise.resolve(uploadHarness.resolvedValue);
@@ -249,6 +263,7 @@ beforeEach(() => {
   uploadHarness.signals.length = 0;
   uploadHarness.calls = 0;
   uploadHarness.resolvedValue = null;
+  uploadHarness.deferred = null;
   uploadHarness.profileCalls.length = 0;
   uploadHarness.profile = null;
   uploadHarness.profileLoading = false;
@@ -432,6 +447,52 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     unmount();
 
     expect(uploadHarness.signals[0].aborted).toBe(true);
+  });
+
+  it('aborts the in-flight upload on Atrás and ignores its late result (R4-001)', async () => {
+    const rendered = await goToUpload();
+
+    // A drop whose upload settles only when this test says so.
+    let resolveUpload!: (value: {
+      id: number;
+      sheet_name?: string | null;
+      row_count?: number | null;
+    }) => void;
+    uploadHarness.deferred = {
+      promise: new Promise((resolve) => {
+        resolveUpload = resolve;
+      }),
+    };
+
+    await act(async () => {
+      fireDrop(rendered.dropzone, makeFile('ventas.csv'));
+    });
+    await waitFor(() => expect(uploadHarness.calls).toBe(1));
+
+    // Leaving step 2 abandons the upload it started: unmounting `UploadStep`
+    // alone leaves the request running on a step the user has left.
+    fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
+
+    expect(uploadHarness.signals[0].aborted).toBe(true);
+    expect(
+      screen.getByRole('heading', { name: 'Empieza con tus datos' }),
+    ).toBeTruthy();
+
+    // The upload resolves anyway — the abort reached it too late. Its result may
+    // not drag the user forward from the step they chose.
+    await act(async () => {
+      resolveUpload({ id: 42, sheet_name: 'Ventas', row_count: 120 });
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.getByRole('heading', { name: 'Empieza con tus datos' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: '¿Qué quieres saber?' }),
+    ).toBeNull();
+
+    rendered.unmount();
   });
 
   it('ignores a second drop while an upload is pending', async () => {

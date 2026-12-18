@@ -180,10 +180,22 @@ export function WizardOverlay() {
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Shared abort channel owned by the container and handed to the upload step,
-  // so Omitir / Escape / unmount can abort a request the child started (S15).
+  // so Omitir / Escape / leaving the step / unmount can abort a request the
+  // child started (S15).
   const uploadAbortRef = useRef<AbortController | null>(null);
+  // The step as of the last user action, readable from a callback that may
+  // arrive afterwards: an upload resolving after `Atrás` must not drag the user
+  // forward to a step they already left (R4-001). It is written synchronously,
+  // before React commits, so it also covers a resolution in the same tick.
+  const currentStepRef = useRef<WizardStep>('welcome');
 
   const currentIndex = STEP_ORDER.indexOf(currentStep);
+
+  /** The single step transition: the ref and the state never disagree. */
+  const goToStep = useCallback((step: WizardStep) => {
+    currentStepRef.current = step;
+    setCurrentStep(step);
+  }, []);
 
   const handleSkip = useCallback(() => {
     // Abort any in-flight upload.
@@ -198,6 +210,13 @@ export function WizardOverlay() {
     uploadAbortRef.current?.abort();
   }, []);
 
+  // Leaving step 2 abandons the upload it started (R4-001): unmounting
+  // `UploadStep` on its own leaves the request running, and its late resolution
+  // would advance the sheet from a step the user had already left.
+  useEffect(() => {
+    if (currentStep !== 'upload') uploadAbortRef.current?.abort();
+  }, [currentStep]);
+
   // S14: focus travels to the step heading on every step change (including the
   // first mount) so the user is told where they landed.
   useEffect(() => {
@@ -206,14 +225,18 @@ export function WizardOverlay() {
 
   const handleUploaded = useCallback(
     (details: UploadedFileDetails) => {
+      // The abort can arrive too late to stop a promise that already resolved,
+      // so only the step the user is standing on may accept its result
+      // (R4-001). Anything else is an answer to a question nobody is asking.
+      if (currentStepRef.current !== 'upload') return;
       setSessionId(details.sessionId);
       setFileId(details.fileId);
       setFileLabel(details.label);
       setFileName(details.fileName);
       setRowCount(details.rowCount);
-      setCurrentStep('question');
+      goToStep('question');
     },
-    [],
+    [goToStep],
   );
 
   // S9: typing writes the same single value a pick writes. An empty field is
@@ -224,11 +247,9 @@ export function WizardOverlay() {
   }, []);
 
   const handleBack = useCallback(() => {
-    setCurrentStep((step) => {
-      const index = STEP_ORDER.indexOf(step);
-      return index > 0 ? STEP_ORDER[index - 1] : step;
-    });
-  }, []);
+    const index = STEP_ORDER.indexOf(currentStepRef.current);
+    if (index > 0) goToStep(STEP_ORDER[index - 1]);
+  }, [goToStep]);
 
   const handleFinish = useCallback(() => {
     // Persist completed state (S15).
@@ -245,18 +266,18 @@ export function WizardOverlay() {
     if (currentStep === 'welcome') {
       // Advancing past step 1 engages the latch (S15).
       setEngaged();
-      setCurrentStep('upload');
+      goToStep('upload');
     } else if (currentStep === 'upload') {
       // Only reachable after `Atrás` from a later step, when a file already
       // exists: without this the sheet dead-ends on step 2 with no way forward
       // (the first upload advances by itself, see S6a).
-      if (fileId) setCurrentStep('question');
+      if (fileId) goToStep('question');
     } else if (currentStep === 'question') {
-      if (selectedQuestion) setCurrentStep('finish');
+      if (selectedQuestion) goToStep('finish');
     } else if (currentStep === 'finish') {
       handleFinish();
     }
-  }, [currentStep, selectedQuestion, fileId, setEngaged, handleFinish]);
+  }, [currentStep, selectedQuestion, fileId, setEngaged, handleFinish, goToStep]);
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
