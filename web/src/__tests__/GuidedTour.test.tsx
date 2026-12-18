@@ -1,12 +1,13 @@
-/* Guided first-boot tour (F4 / T4, S2, S3, D5).
+/* Guided first-boot tour (F4 / T4, S1–S6, D1–D5).
  *
  * The behaviours pinned here are the ones the frente promised:
  *   - it shows on the first entry of a profile that never saw it (S3 flag false),
  *   - it never shows for a profile whose flag is true (S3),
  *   - it never shows while the lock step is pending (it sits behind that gate),
+ *   - it is a rail with a header, six step rows and a footer; only the current
+ *     row expands its body, and a row jump navigates to its route (S1–S4/S6),
  *   - it walks the sidebar tabs: every step opens its own section through the
- *     shell's `onGoTo` and points at that sidebar entry, and the closing step
- *     returns to Ajustes to configure the API key (S2),
+ *     shell's `onGoTo`, and the closing step lands in the provider wizard (S2/S6),
  *   - skip and the final step both mark it through the API and close it (S2/S3),
  *   - a failed mark closes it for THIS session anyway and does not fake the flag (D5).
  *
@@ -22,6 +23,7 @@ import {
   fireEvent,
   cleanup,
   act,
+  within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -245,7 +247,7 @@ describe("guided tour gate", () => {
     renderShell();
 
     expect(await screen.findByRole("dialog", TOUR_DIALOG)).toBeTruthy();
-    expect(screen.getByText("Paso 1 de 6")).toBeTruthy();
+    expect(screen.getByText("Primera vez · paso 1 de 6")).toBeTruthy();
     // The step points at the sidebar entry it opens, and the shell's navigator
     // is wired in: the real Ajustes section shows behind the card.
     expect(document.querySelector('[data-tour="nav-settings"]')).toBeTruthy();
@@ -295,7 +297,7 @@ describe("guided tour navigation", () => {
   it("opens Ajustes on the first step, so the section shows behind the card", () => {
     const { onGoTo } = renderTour();
 
-    expect(screen.getByText("Paso 1 de 6")).toBeTruthy();
+    expect(screen.getByText("Primera vez · paso 1 de 6")).toBeTruthy();
     expect(onGoTo).toHaveBeenCalledTimes(1);
     expect(onGoTo).toHaveBeenLastCalledWith("/app/settings");
   });
@@ -305,7 +307,7 @@ describe("guided tour navigation", () => {
     const { onClose, onGoTo } = renderTour();
 
     advance(5);
-    expect(screen.getByText("Paso 6 de 6")).toBeTruthy();
+    expect(screen.getByText("Primera vez · paso 6 de 6")).toBeTruthy();
 
     // One navigation per step change: Ajustes, Chat, Files, Archives, Perfil
     // and the closing step into the provider wizard (L11).
@@ -324,71 +326,92 @@ describe("guided tour navigation", () => {
   });
 });
 
-/* S2 / the reachable-card rule. A step whose anchor is a full-height column
- * (the sidebar) has no room above or below it, and the old "above" placement
- * pushed the whole card past the top edge: the analyst saw a 12px strip and
- * could neither read the step nor press its buttons. The card must always land
- * inside the viewport. */
-describe("guided tour tooltip placement", () => {
-  it("keeps the card inside the viewport for a full-height anchor", async () => {
-    const anchor = document.createElement("nav");
-    anchor.setAttribute("data-tour", "nav-settings");
-    document.body.appendChild(anchor);
-    vi.spyOn(anchor, "getBoundingClientRect").mockReturnValue({
-      top: 0,
-      bottom: window.innerHeight,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: window.innerHeight,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
+/* S1-S6 / the rail. The floating card is gone: the tour is a fixed rail with a
+ * header, six step rows -- only the current one expands its body -- and a
+ * footer whose primary action closes on the last step. A rail row is a button,
+ * so jumping to one makes it current and navigates to its route, and the
+ * eyebrow, the current row and the screen always agree (D3). */
+describe("guided tour rail", () => {
+  const TITLES = [
+    "Ajustes",
+    "Chat",
+    "Archivos",
+    "Historial",
+    "Perfil",
+    "Configura tu proveedor",
+  ];
+  const BODIES = [
+    "Proveedor, clave y modelo. Conviene dejarlo listo antes de preguntar.",
+    "Escribes tu pregunta, adjuntas un archivo y Datara responde con tablas.",
+    "Subes y ordenas los archivos que después analizas desde el Chat.",
+    "Los análisis que guardas, listos para volver a consultarlos.",
+    "Tu nombre, la contraseña y, en modo local, el bloqueo.",
+    "Te dejo en el asistente: proveedor, clave y prueba de conexión.",
+  ];
 
+  /** The six step buttons, in order, from the rail's own list. */
+  const stepRows = () => {
+    const list = screen.getByRole("list");
+    return within(list)
+      .getAllByRole("listitem")
+      .map((item) => within(item).getByRole("button"));
+  };
+
+  it("keeps the dialog's accessible name", () => {
     renderTour();
 
-    const card = await screen.findByRole("dialog", TOUR_DIALOG);
-    const top = Number.parseInt(String(card.style.top), 10);
-    // Visible from the top edge down, and its bottom edge still on screen.
-    expect(top).toBeGreaterThanOrEqual(12);
-    expect(top + 210).toBeLessThanOrEqual(window.innerHeight);
-    // Placed beside the column, so no off-screen vertical transform.
-    expect(card.style.transform).toBe("");
-
-    anchor.remove();
+    expect(
+      screen.getByRole("dialog", { name: "Recorrido guiado" }),
+    ).toBeTruthy();
   });
 
-  it("centres the closing step, whose anchor is null", async () => {
-    // The closing step navigates to the provider wizard, which has no sidebar
-    // entry: its anchor is null, so the card must centre instead of spotlighting
-    // Ajustes -- whose entry is still in the DOM behind the tour.
-    const settingsEntry = document.createElement("a");
-    settingsEntry.setAttribute("data-tour", "nav-settings");
-    document.body.appendChild(settingsEntry);
-    vi.spyOn(settingsEntry, "getBoundingClientRect").mockReturnValue({
-      top: 0,
-      bottom: 120,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: 120,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-
+  it("lists six rows with their number and title, in order", () => {
     renderTour();
 
+    const rows = stepRows();
+    expect(rows).toHaveLength(6);
+    TITLES.forEach((title, index) => {
+      expect(within(rows[index]).getByText(title)).toBeTruthy();
+      expect(within(rows[index]).getByText(String(index + 1))).toBeTruthy();
+    });
+  });
+
+  it("names the position in the eyebrow", () => {
+    renderTour();
+
+    expect(screen.getByText("Primera vez · paso 1 de 6")).toBeTruthy();
+  });
+
+  it("expands only the current step's body", () => {
+    renderTour();
+
+    expect(screen.getByText(BODIES[0])).toBeTruthy();
+    BODIES.slice(1).forEach((body) => {
+      expect(screen.queryByText(body)).toBeNull();
+    });
+  });
+
+  it("makes a clicked row current and navigates to its route", () => {
+    const { onGoTo } = renderTour();
+
+    fireEvent.click(stepRows()[3]);
+
+    expect(onGoTo).toHaveBeenLastCalledWith("/app/archives");
+    expect(screen.getByText("Primera vez · paso 4 de 6")).toBeTruthy();
+    expect(stepRows()[3].getAttribute("aria-current")).toBe("step");
+    expect(screen.getByText(BODIES[3])).toBeTruthy();
+  });
+
+  it("offers Terminar only on the last step", () => {
+    renderTour();
+
+    expect(screen.getByRole("button", { name: "Siguiente" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Terminar" })).toBeNull();
+
     advance(5);
-    expect(screen.getByText("Paso 6 de 6")).toBeTruthy();
 
-    const card = await screen.findByRole("dialog", TOUR_DIALOG);
-    expect(card.style.top).toBe("50%");
-    expect(card.style.left).toBe("50%");
-    expect(card.style.transform).toBe("translate(-50%, -50%)");
-
-    settingsEntry.remove();
+    expect(screen.getByRole("button", { name: "Terminar" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Siguiente" })).toBeNull();
   });
 });
 
@@ -397,7 +420,7 @@ describe("guided tour completion", () => {
     fetchMock.mockResolvedValue(answer204());
     const { onClose } = renderTour();
 
-    fireEvent.click(screen.getByRole("button", { name: "Saltar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
 
     // Closed right away: the analyst is never held behind the tour.
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -414,7 +437,7 @@ describe("guided tour completion", () => {
     const { onClose } = renderTour();
 
     advance(5);
-    expect(screen.getByText("Paso 6 de 6")).toBeTruthy();
+    expect(screen.getByText("Primera vez · paso 6 de 6")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
 
@@ -445,7 +468,7 @@ describe("guided tour completion", () => {
     };
     queryClient.setQueryData(["auth", "me"], cachedMe);
 
-    fireEvent.click(screen.getByRole("button", { name: "Saltar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
 
     // No nagging: the refusal closes the tour for this session too.
     expect(onClose).toHaveBeenCalledTimes(1);
