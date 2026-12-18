@@ -519,3 +519,75 @@ describe("FirstRunScreen start-over (S1 / S2 / S5)", () => {
     expect(navigateMock).not.toHaveBeenCalledWith("/login", { replace: true });
   });
 });
+
+describe("FirstRunScreen entry states (S1 / S5 / S6)", () => {
+  it("welcomes the analyst with the entry copy, never \"Primera vez\" (S1)", async () => {
+    renderWithProviders(<FirstRunScreen />);
+
+    // The greeting is the eyebrow, not the legacy process label.
+    expect(await screen.findByText(/te damos la bienvenida/i)).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Crea tu perfil" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/primera vez/i)).toBeNull();
+  });
+
+  it("offers to unlock an existing profile instead of creating one (S6)", async () => {
+    // An existing profile can never be replaced by a second one: when the
+    // automatic open fails, the screen retries the open, it does not fall back
+    // to the creation form.
+    net.exists = true;
+    postMock.mockRejectedValueOnce(new ApiError(500, { detail: "boom" }));
+
+    renderWithProviders(<FirstRunScreen />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Ya hay un perfil en este equipo",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Vuelve a intentarlo" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Crear perfil" })).toBeNull();
+  });
+
+  it("tells the lost-key dead end that starting over deletes the uploads (S6)", async () => {
+    net.exists = true;
+    net.locked = true;
+
+    renderWithProviders(<FirstRunScreen />);
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Si perdiste las dos, no hay entrada",
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText(/borra el perfil y todo lo que subiste/i)).toBeTruthy();
+    expect(screen.getByText(/No hay vuelta atrás/i)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Crear nueva cuenta" }),
+    ).toBeTruthy();
+    // The server removes the uploaded bytes on reset (`auth.py:1128` calls
+    // `remove_user_uploads`), so the copy may not promise the files survive.
+    expect(screen.queryByText(/los archivos siguen en la carpeta/i)).toBeNull();
+  });
+
+  it("renders a failure under its own field as an alert (S6)", async () => {
+    postMock.mockRejectedValue(
+      new ApiError(422, { detail: "Name is required" }),
+    );
+
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Crear perfil" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Escribe un nombre para tu perfil.");
+    expect(alert.className).toContain("d-field-error");
+    const field = screen.getByLabelText("Nombre").closest(".d-field");
+    expect(field).not.toBeNull();
+    expect(field?.contains(alert)).toBe(true);
+  });
+});

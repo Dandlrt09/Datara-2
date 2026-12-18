@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
@@ -79,7 +79,12 @@ function openErrorMessage(error: unknown): string {
 }
 
 /** Turn a failed rescue into the line the analyst reads (T4/D4). The 422 is the
- * new password being shorter than the backend allows. */
+ * new password being shorter than the backend allows.
+ *
+ * There is deliberately no attempts counter: the rescue rotates the key and the
+ * five-attempt limiter covers login/register only, so a "Van N de 5" line here
+ * would be inventing a state the backend does not keep (see the entry front's
+ * `## Divergencias conocidas`). */
 function rescueErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     // The rescue POST is a state-changing call too, so it meets both 403s.
@@ -93,6 +98,12 @@ function rescueErrorMessage(error: unknown): string {
     }
   }
   return "No se pudo usar la clave de rescate. Vuelve a intentarlo.";
+}
+
+/** The field an error belongs under (S6): a 422 is the new password being too
+ * short, every other rescue rejection is the rescue key itself. */
+function rescueErrorField(error: unknown): "key" | "password" {
+  return error instanceof ApiError && error.status === 422 ? "password" : "key";
 }
 
 /** Turn a failed start-over into the line the analyst reads (S2/S3). The
@@ -130,6 +141,40 @@ function useResetLocalProfile() {
 
 function Loading() {
   return <div>Loading...</div>;
+}
+
+/** Stacked actions and the readable key well: geometry no `.d-*` class owns,
+ * so the values stay token-valued and colourless. */
+const stackStyle = { display: "grid", gap: 8 } as const;
+
+const keyWellStyle = {
+  margin: "0 0 20px",
+  padding: 12,
+  borderRadius: 8,
+  background: "var(--d-surface-sunken)",
+  border: "1px solid var(--d-border-subtle)",
+  fontFamily: "var(--d-font-mono)",
+  overflowWrap: "anywhere",
+  whiteSpace: "pre-wrap",
+} as const;
+
+/**
+ * The door shell shared by every state of this screen (S5): the brand, one
+ * centred column on `bg-base`, and the width the entry family draws. The
+ * legacy 400px card is gone; the states only fill the column.
+ */
+function Door({ children }: { children: ReactNode }) {
+  return (
+    <div className="d-entry">
+      <div className="d-entry-door d-entry-door--wide">
+        <div className="d-entry-brand">
+          <span className="d-entry-brand-dot" aria-hidden="true" />
+          <span>Datara</span>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -199,25 +244,30 @@ export default function FirstRunScreen() {
   // already opened a session, but the key must be readable before we leave.
   if (newRescueKey !== null) {
     return (
-      <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
-        <h1>Guarda tu clave nueva</h1>
-        <p role="alert" style={{ color: "#b26a00" }}>
+      <Door>
+        <div className="d-seal">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden="true"
+          >
+            <circle cx="8" cy="15" r="4" />
+            <path d="M11 12 20 3M17 3h3v3" />
+          </svg>
+        </div>
+        <p className="d-entry-eyebrow">Clave de rescate</p>
+        <h1 className="d-entry-title">Guarda tu clave nueva</h1>
+        <p className="d-entry-lede">
           Guarda esta clave nueva: no se vuelve a mostrar.
         </p>
-        <pre
-          style={{
-            fontFamily: "monospace",
-            background: "#f5f5f5",
-            padding: 12,
-            borderRadius: 6,
-            overflowWrap: "anywhere",
-            whiteSpace: "pre-wrap",
-          }}
-        >
+        <pre style={keyWellStyle}>
           <code>{newRescueKey}</code>
         </pre>
         <button
           type="button"
+          className="d-btn d-btn-primary d-btn-lg d-btn-block"
           onClick={() => {
             void (async () => {
               setNewRescueKey(null);
@@ -227,11 +277,10 @@ export default function FirstRunScreen() {
               goToApp();
             })();
           }}
-          style={{ width: "100%", padding: 10 }}
         >
           Continuar
         </button>
-      </div>
+      </Door>
     );
   }
 
@@ -239,58 +288,74 @@ export default function FirstRunScreen() {
   // Do not render an empty shell while the profile probe is in flight.
   if (status.isLoading) return <Loading />;
 
-  // Locked profile (T4/D4): ask for the password instead of opening it, and
-  // offer the rescue key as the way back in. There is no other path: losing
-  // both the password and the key means starting over (stated below).
+  // A profile already exists (S6): the screen offers to unlock it, never to
+  // create another one. The locked branch asks for the password; a failed
+  // automatic open retries the same open, because a second profile is the one
+  // thing the server forbids (`0015_one_local_profile.sql`).
   if (status.data?.exists && status.data.locked) {
     return (
-      <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
-        <h1>Abre tu perfil</h1>
-        <p>Este perfil está protegido con una contraseña.</p>
+      <Door>
+        <div className="d-seal">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="8" r="3.5" />
+            <path d="M5 20a7 7 0 0 1 14 0" />
+          </svg>
+        </div>
+        <p className="d-entry-eyebrow">Perfil ya creado</p>
+        <h1 className="d-entry-title">Abre tu perfil</h1>
+        <p className="d-entry-lede">
+          Ya hay un perfil en este equipo y tiene contraseña. No hace falta crear
+          otro: se desbloquea.
+        </p>
         <form
           onSubmit={(event) => {
             event.preventDefault();
             open.mutate({ password }, { onSuccess: goToApp });
           }}
         >
-          <div style={{ marginBottom: 16 }}>
-            <label
-              htmlFor="local-open-password"
-              style={{ display: "block", marginBottom: 4 }}
-            >
+          <div className="d-field">
+            <label className="d-field-label" htmlFor="local-open-password">
               Contraseña
             </label>
             <input
+              className="d-input d-input-lg"
               id="local-open-password"
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              style={{ width: "100%", padding: 8 }}
             />
+            {open.error != null && (
+              <p className="d-field-error" role="alert">
+                {openErrorMessage(open.error)}
+              </p>
+            )}
           </div>
-          {open.error != null && (
-            <p role="alert" style={{ color: "red" }}>
-              {openErrorMessage(open.error)}
-            </p>
-          )}
           <button
             type="submit"
+            className="d-btn d-btn-primary d-btn-lg d-btn-block"
             disabled={open.isPending}
-            style={{ width: "100%", padding: 10 }}
           >
             {open.isPending ? "Abriendo..." : "Abrir"}
           </button>
         </form>
 
-        {!showRescue && (
-          <button
-            type="button"
-            onClick={() => setShowRescue(true)}
-            style={{ marginTop: 12, background: "none", border: "none", padding: 0, color: "#0066cc", cursor: "pointer" }}
-          >
-            Usar la clave de rescate
-          </button>
-        )}
+        <div style={stackStyle}>
+          {!showRescue && (
+            <button
+              type="button"
+              className="d-btn d-btn-ghost d-btn-lg d-btn-block"
+              onClick={() => setShowRescue(true)}
+            >
+              Usar la clave de rescate
+            </button>
+          )}
+        </div>
 
         {showRescue && (
           <form
@@ -301,171 +366,206 @@ export default function FirstRunScreen() {
                 { onSuccess: (data) => setNewRescueKey(data.rescue_key) },
               );
             }}
-            style={{ marginTop: 16, borderTop: "1px solid #e0e0e0", paddingTop: 16 }}
           >
-            <div style={{ marginBottom: 12 }}>
-              <label
-                htmlFor="local-rescue-key"
-                style={{ display: "block", marginBottom: 4 }}
-              >
+            <hr className="d-entry-hairline" />
+            <div className="d-field">
+              <label className="d-field-label" htmlFor="local-rescue-key">
                 Clave de rescate
               </label>
               <input
+                className="d-input d-input-lg"
                 id="local-rescue-key"
                 value={rescueKeyInput}
                 onChange={(event) => setRescueKeyInput(event.target.value)}
-                style={{ width: "100%", padding: 8 }}
               />
+              {rescue.error != null && rescueErrorField(rescue.error) === "key" && (
+                <p className="d-field-error" role="alert">
+                  {rescueErrorMessage(rescue.error)}
+                </p>
+              )}
             </div>
-            <div style={{ marginBottom: 16 }}>
-              <label
-                htmlFor="local-rescue-password"
-                style={{ display: "block", marginBottom: 4 }}
-              >
+            <div className="d-field">
+              <label className="d-field-label" htmlFor="local-rescue-password">
                 Contraseña nueva
               </label>
               <input
+                className="d-input d-input-lg"
                 id="local-rescue-password"
                 type="password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
-                style={{ width: "100%", padding: 8 }}
               />
+              {rescue.error != null &&
+                rescueErrorField(rescue.error) === "password" && (
+                  <p className="d-field-error" role="alert">
+                    {rescueErrorMessage(rescue.error)}
+                  </p>
+                )}
             </div>
-            {rescue.error != null && (
-              <p role="alert" style={{ color: "red" }}>
-                {rescueErrorMessage(rescue.error)}
-              </p>
-            )}
             <button
               type="submit"
+              className="d-btn d-btn-primary d-btn-lg d-btn-block"
               disabled={rescue.isPending}
-              style={{ width: "100%", padding: 10 }}
             >
               {rescue.isPending ? "Guardando..." : "Usar clave de rescate"}
             </button>
           </form>
         )}
 
-        <p style={{ color: "#888", fontSize: "0.9em", marginTop: 20 }}>
-          {COPY.FIRST_RUN.DEAD_END}
+        {/* The real dead end (S6): with neither the password nor the rescue key
+            there is no way in, and Datara does not invent an email recovery. */}
+        <hr className="d-entry-hairline" />
+        <h2 className="d-entry-title d-entry-title--sm">
+          Si perdiste las dos, no hay entrada
+        </h2>
+        <p className="d-entry-lede">
+          La contraseña abre el perfil y la clave de rescate es la única copia de
+          emergencia. Datara no guarda una versión legible de ninguna de las dos,
+          así que no puede generar una nueva.
         </p>
+        <p className="d-entry-note">{COPY.FIRST_RUN.DEAD_END}</p>
 
-        {/* The real way out (S1): the copy above now names this button instead
-            of promising "empezar de cero" with no way to do it. It stays on
-            the locked branch, and it never removes anything by itself (S2). */}
+        {/* The destructive way out (S1/S2): it never removes anything by itself
+            (S2), and the note below states what it does NOT touch. */}
         {!showReset && (
           <button
             type="button"
+            className="d-btn d-btn-danger d-btn-lg d-btn-block"
             onClick={() => setShowReset(true)}
-            style={{ marginTop: 12, background: "none", border: "none", padding: 0, color: "#0066cc", cursor: "pointer" }}
           >
             {COPY.FIRST_RUN.START_OVER_BUTTON}
           </button>
         )}
 
+        <p className="d-entry-foot">
+          Empezar de cero borra el perfil y todo lo que subiste. No hay vuelta
+          atrás: es una salida, no un reinicio.
+        </p>
+
         {showReset && (
-          <section
-            role="alertdialog"
-            aria-labelledby="local-reset-title"
-            style={{ marginTop: 16, borderTop: "1px solid #e0e0e0", paddingTop: 16 }}
-          >
-            <h2 id="local-reset-title">{COPY.FIRST_RUN.RESET_TITLE}</h2>
-            <p role="alert" style={{ color: "#b26a00" }}>
+          <section role="alertdialog" aria-labelledby="local-reset-title">
+            <h2 id="local-reset-title" className="d-entry-title d-entry-title--sm">
+              {COPY.FIRST_RUN.RESET_TITLE}
+            </h2>
+            <p className="d-alert d-alert-error" role="alert">
               {COPY.FIRST_RUN.RESET_WARNING}
             </p>
-            <div style={{ marginTop: 12, marginBottom: 16 }}>
-              <label
-                htmlFor="local-reset-confirm"
-                style={{ display: "block", marginBottom: 4 }}
-              >
+            <div className="d-field">
+              <label className="d-field-label" htmlFor="local-reset-confirm">
                 {COPY.FIRST_RUN.RESET_CONFIRM_LABEL}
               </label>
               <input
+                className="d-input d-input-lg"
                 id="local-reset-confirm"
                 value={resetConfirm}
                 onChange={(event) => setResetConfirm(event.target.value)}
                 placeholder={COPY.FIRST_RUN.RESET_CONFIRM_PLACEHOLDER}
-                style={{ width: "100%", padding: 8 }}
               />
+              {reset.error != null && (
+                <p className="d-field-error" role="alert">
+                  {resetErrorMessage(reset.error)}
+                </p>
+              )}
             </div>
-            {reset.error != null && (
-              <p role="alert" style={{ color: "red" }}>
-                {resetErrorMessage(reset.error)}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setShowReset(false);
-                setResetConfirm("");
-              }}
-              style={{ padding: 10, marginRight: 8 }}
-            >
-              {COPY.FIRST_RUN.RESET_CANCEL}
-            </button>
-            <button
-              type="button"
-              disabled={
-                resetConfirm !== COPY.FIRST_RUN.RESET_CONFIRM_WORD ||
-                reset.isPending
-              }
-              onClick={() =>
-                reset.mutate(
-                  { confirmation: resetConfirm },
-                  {
-                    onSuccess: () => {
-                      setShowReset(false);
-                      setResetConfirm("");
+            <div style={stackStyle}>
+              <button
+                type="button"
+                className="d-btn d-btn-secondary d-btn-lg d-btn-block"
+                onClick={() => {
+                  setShowReset(false);
+                  setResetConfirm("");
+                }}
+              >
+                {COPY.FIRST_RUN.RESET_CANCEL}
+              </button>
+              <button
+                type="button"
+                className="d-btn d-btn-danger d-btn-lg d-btn-block"
+                disabled={
+                  resetConfirm !== COPY.FIRST_RUN.RESET_CONFIRM_WORD ||
+                  reset.isPending
+                }
+                onClick={() =>
+                  reset.mutate(
+                    { confirmation: resetConfirm },
+                    {
+                      onSuccess: () => {
+                        setShowReset(false);
+                        setResetConfirm("");
+                      },
                     },
-                  },
-                )
-              }
-              style={{ padding: 10 }}
-            >
-              {reset.isPending
-                ? COPY.FIRST_RUN.RESET_PENDING
-                : COPY.FIRST_RUN.RESET_CONFIRM}
-            </button>
+                  )
+                }
+              >
+                {reset.isPending
+                  ? COPY.FIRST_RUN.RESET_PENDING
+                  : COPY.FIRST_RUN.RESET_CONFIRM}
+              </button>
+            </div>
           </section>
         )}
-      </div>
+      </Door>
     );
   }
 
   if (status.data?.exists) {
     if (profile.isError) {
       return (
-        <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
-          <h1>Crea tu perfil</h1>
-          <p role="alert" style={{ color: "red" }}>
+        <Door>
+          <div className="d-seal d-seal--error">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 8v5M12 16.5v.5" />
+            </svg>
+          </div>
+          <p className="d-entry-eyebrow">Perfil ya creado</p>
+          <h1 className="d-entry-title">Ya hay un perfil en este equipo</h1>
+          <p className="d-entry-lede">
+            No se pudo abrir el perfil automáticamente. Datara no crea un segundo
+            perfil en el mismo equipo: vuelve a intentarlo.
+          </p>
+          <p className="d-field-error" role="alert">
             {localProfileErrorMessage(profile.error)}
           </p>
-          <button
-            type="button"
-            onClick={() => profile.mutate({}, { onSuccess: goToApp })}
-            disabled={profile.isPending}
-            style={{ padding: 10 }}
-          >
-            Vuelve a intentarlo
-          </button>
-        </div>
+          <div style={stackStyle}>
+            <button
+              type="button"
+              className="d-btn d-btn-primary d-btn-lg d-btn-block"
+              onClick={() => profile.mutate({}, { onSuccess: goToApp })}
+              disabled={profile.isPending}
+            >
+              Vuelve a intentarlo
+            </button>
+          </div>
+        </Door>
       );
     }
     return (
-      <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
-        <h1>Datara</h1>
-        <p role="status">Abriendo tu perfil...</p>
-      </div>
+      <Door>
+        <h1 className="d-entry-title">Datara</h1>
+        <p className="d-entry-lede" role="status">
+          Abriendo tu perfil...
+        </p>
+      </Door>
     );
   }
 
   return (
-    <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
-      <h1>Crea tu perfil</h1>
-      <p>Así es como Datara te va a llamar en este equipo.</p>
+    <Door>
+      <p className="d-entry-eyebrow">Te damos la bienvenida</p>
+      <h1 className="d-entry-title">Crea tu perfil</h1>
+      <p className="d-entry-lede">
+        Datara analiza tus archivos <strong>en este equipo</strong>. No hay
+        cuenta, no hay servidor: lo que subas se queda en tu disco.
+      </p>
       {status.data?.hosted_accounts && (
-        <p role="note" style={{ color: "#9AA0AA", fontSize: "0.9em" }}>
+        <p className="d-entry-note" role="note">
           Este equipo también tiene cuentas con correo, pero en modo local no se
           usan: el perfil local es la puerta de entrada.
         </p>
@@ -476,34 +576,47 @@ export default function FirstRunScreen() {
           profile.mutate({ name }, { onSuccess: goToApp });
         }}
       >
-        <div style={{ marginBottom: 16 }}>
-          <label
-            htmlFor="local-profile-name"
-            style={{ display: "block", marginBottom: 4 }}
-          >
+        <div className="d-field">
+          <label className="d-field-label" htmlFor="local-profile-name">
             Nombre
           </label>
           <input
+            className="d-input d-input-lg"
             id="local-profile-name"
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Tu nombre"
-            style={{ width: "100%", padding: 8 }}
           />
+          {profile.error != null && (
+            <p className="d-field-error" role="alert">
+              {localProfileErrorMessage(profile.error)}
+            </p>
+          )}
         </div>
-        {profile.error != null && (
-          <p role="alert" style={{ color: "red" }}>
-            {localProfileErrorMessage(profile.error)}
-          </p>
-        )}
         <button
           type="submit"
+          className="d-btn d-btn-primary d-btn-lg d-btn-block"
           disabled={profile.isPending}
-          style={{ width: "100%", padding: 10 }}
         >
           {profile.isPending ? "Creando..." : "Crear perfil"}
         </button>
       </form>
-    </div>
+
+      <hr className="d-entry-hairline" />
+
+      <ul className="d-entry-steps">
+        <li aria-current="step">
+          <span className="d-entry-step-num">1</span> Perfil
+        </li>
+        <li className="d-entry-step-sep" aria-hidden="true" />
+        <li>
+          <span className="d-entry-step-num">2</span> Carpeta de datos
+        </li>
+        <li className="d-entry-step-sep" aria-hidden="true" />
+        <li>
+          <span className="d-entry-step-num">3</span> Proveedor
+        </li>
+      </ul>
+    </Door>
   );
 }
