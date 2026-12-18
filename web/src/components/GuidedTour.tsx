@@ -1,16 +1,27 @@
 /**
- * The guided first-boot tour (F4 / T4, S2, S3, D5).
+ * The guided first-boot tour, rendered as a rail (F4 / T4, S1–S6, S10, S11,
+ * direction B, D1–D8).
  *
- * It walks the app's tabs, not the chat: every step names the `data-tour`
- * anchor of its sidebar entry (`AppShell` renders `nav-settings`, `nav-chat`,
- * `nav-files`, `nav-archives` and `nav-profile`) and the route to open. On
- * every step change the tour navigates through the `onGoTo` prop the shell
- * hands in, so the real section shows behind the card, while the tooltip --
- * positioned from that anchor's `getBoundingClientRect()` -- points at the
- * sidebar entry that leads there. A step whose anchor is not on screen degrades
- * to a centred card instead of pointing at nothing. The closing step hands the
- * analyst to the provider wizard (`/app/setup`) to configure the API key and
- * closes the tour there.
+ * It opens with a welcome (D6/S10) that says what Datara is and how it works
+ * before any menu is shown, and that welcome navigates NOWHERE (D7): the screen
+ * the analyst was on stays behind the rail. From the second row on it walks the
+ * app's tabs: every later step keeps the route to open and the tour navigates
+ * there through the `onGoTo` prop the shell hands in, so the real section shows
+ * behind the rail. The rail is pinned to the top-right of the content area and
+ * its scrim covers only that area, so the sidebar stays legible (S1): there is
+ * no spotlight hole cut over the anchor.
+ *
+ * The rail is a list (D1): seven rows, each a button, with the rows before the
+ * current one marked done, the current one expanded (only it shows its body,
+ * S3/S4) and the rows after it dimmed. Jumping to a row makes it current and
+ * navigates to its route, so the eyebrow, the current row and the screen on
+ * display always agree (S6/D3). The closing step hands the analyst to the
+ * provider wizard (`/app/setup`).
+ *
+ * Perfil is not a menu entry but the user block at the bottom of the sidebar, so
+ * the Perfil step rings that block instead of pointing at a nav item (S11/D8).
+ * The ring is a class toggled by an effect: nothing measures or positions
+ * anything, because the anchor-measurement code is gone and stays gone.
  *
  * Navigation is a prop, never an import: the component stays renderable without
  * a Router (the specs render it bare) and every DOM/imperative navigation still
@@ -28,8 +39,7 @@
  * and now opens the analysis onboarding (wizard 3) instead, so `openTour()` has
  * no UI caller left: it stays on the store for evaluation and the specs.
  */
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import type { CSSProperties } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { create } from "zustand";
 import { useMarkTutorialSeen } from "../queries/useAuth";
 
@@ -57,110 +67,66 @@ export const useGuidedTourStore = create<GuidedTourUiState>((set) => ({
 }));
 
 interface TourStep {
-  /** Value of the `data-tour` attribute the step points at, or `null` when the
-   * step has no on-screen anchor (the closing step navigates to the provider
-   * wizard, which is not a sidebar entry); the card is centred instead. */
-  anchor: string | null;
-  /** Route the step opens so its own section shows behind the card. */
-  route: string;
+  /**
+   * Route the step opens so its own section shows behind the rail, or `null`
+   * for a step that navigates nowhere -- the welcome (S10/D7).
+   */
+  route: string | null;
+  /**
+   * Optional `data-tour` anchor this step points at OUTSIDE the rail, e.g. the
+   * sidebar's user block for Perfil (S11). It is looked up by attribute and
+   * given the `.d-tour-focus` ring: no measurement, no positioning.
+   */
+  highlight?: string;
   title: string;
   body: string;
 }
 
 /** The walk, in order. The last step is the one that finishes the tour. */
 export const TOUR_STEPS: TourStep[] = [
+  // The welcome. No route on purpose: the walk starts walking the tabs on the
+  // second row, so the analyst reads what Datara is before the screen changes
+  // under the rail (S10/D7).
   {
-    anchor: "nav-settings",
+    route: null,
+    title: "Empieza",
+    body: "Datara es tu analista: subes un archivo, le preguntas en tus palabras y te responde con tablas.",
+  },
+  {
     route: "/app/settings",
     title: "Ajustes",
-    body: "Aquí configuras el proveedor, pegas tu API key y eliges el modelo por defecto: es lo primero que conviene dejar listo antes de preguntar.",
+    body: "Proveedor, clave y modelo. Conviene dejarlo listo antes de preguntar.",
   },
   {
-    anchor: "nav-chat",
     route: "/app/chat",
     title: "Chat",
-    body: "Aquí conversas: escribes tu pregunta, adjuntas un CSV, TSV, XLSX o JSON y Datara responde con tablas y gráficos.",
+    body: "Adjuntas un archivo, escribes tu pregunta y Datara responde con tablas.",
   },
   {
-    anchor: "nav-files",
     route: "/app/files",
     title: "Archivos",
-    body: "Aquí subes y ordenas los archivos que después analizas desde el Chat.",
+    body: "Subes y ordenas los archivos que después analizas desde el Chat.",
   },
   {
-    anchor: "nav-archives",
     route: "/app/archives",
     title: "Historial",
-    body: "Aquí quedan guardados los análisis que marcas como importantes, listos para volver a consultarlos.",
+    body: "Los análisis que guardas, listos para volver a consultarlos.",
   },
   {
-    anchor: "nav-profile",
     route: "/app/profile",
+    highlight: "nav-profile",
     title: "Perfil",
-    body: "Aquí administras tu cuenta: tu nombre, la contraseña y, en modo local, el bloqueo del perfil.",
+    body: "Tu nombre, la contraseña y, en modo local, el bloqueo.",
   },
   {
-    anchor: null,
     route: "/app/setup",
     title: "Configura tu proveedor",
-    body: "Para empezar, elige tu proveedor, pega tu API key y prueba la conexión. Te dejo en el asistente de configuración para que continúes.",
+    body: "Te dejo en el asistente: proveedor, clave y prueba de conexión.",
   },
 ];
 
-const TOOLTIP_WIDTH = 340;
-const TOOLTIP_MARGIN = 12;
-const ANCHOR_GAP = 14;
-/** Rough height of the card, used only to decide above/below placement. */
-const TOOLTIP_HEIGHT = 210;
-
 /**
- * Where the card goes, from the anchor's measured rect.
- *
- * No rect means "anchor not on screen": the card is centred. Otherwise the box
- * is computed in absolute coordinates and clamped into the viewport, because a
- * step must never be unreachable:
- *
- * 1. below the anchor when the card fits there,
- * 2. above it when it fits above,
- * 3. beside it otherwise -- a full-height column like the sidebar leaves no room
- *    on either side, and that case is where the card used to end up completely
- *    off the top (the old `translateY(-100%)` overrode its own clamp, so the
- *    analyst saw a 12px strip and could neither read nor click the step).
- *
- * TOOLTIP_HEIGHT is a rough height used only to pick the side; the card also
- * caps its own height (`maxHeight` on the dialog) so a taller one stays
- * scrollable instead of running off the screen.
- */
-function tooltipPosition(rect: DOMRect | null): CSSProperties {
-  if (!rect || (rect.width === 0 && rect.height === 0)) {
-    return { top: "50%", left: "50%", transform: "translate(-50%, -50%)" };
-  }
-
-  const maxLeft = Math.max(TOOLTIP_MARGIN, window.innerWidth - TOOLTIP_WIDTH - TOOLTIP_MARGIN);
-  const clampLeft = (value: number) => Math.min(Math.max(TOOLTIP_MARGIN, value), maxLeft);
-  const maxTop = Math.max(TOOLTIP_MARGIN, window.innerHeight - TOOLTIP_HEIGHT - TOOLTIP_MARGIN);
-  const clampTop = (value: number) => Math.min(Math.max(TOOLTIP_MARGIN, value), maxTop);
-
-  const below = rect.bottom + ANCHOR_GAP;
-  if (below + TOOLTIP_HEIGHT + TOOLTIP_MARGIN <= window.innerHeight) {
-    return { top: below, left: clampLeft(rect.left) };
-  }
-
-  const above = rect.top - ANCHOR_GAP - TOOLTIP_HEIGHT;
-  if (above >= TOOLTIP_MARGIN) {
-    return { top: above, left: clampLeft(rect.left) };
-  }
-
-  const beside = rect.right + ANCHOR_GAP;
-  const besideLeft =
-    beside + TOOLTIP_WIDTH + TOOLTIP_MARGIN <= window.innerWidth
-      ? beside
-      : rect.left - ANCHOR_GAP - TOOLTIP_WIDTH;
-  return { top: clampTop(rect.top + ANCHOR_GAP), left: clampLeft(besideLeft) };
-}
-
-/**
- * The tour overlay itself.
+ * The rail itself.
  *
  * `onClose` is owned by the shell: the component never decides visibility on
  * its own, so the first-entry gate and the manual reopen live in one place.
@@ -176,7 +142,6 @@ export function GuidedTour({
 }) {
   const markTutorialSeen = useMarkTutorialSeen();
   const [index, setIndex] = useState(0);
-  const [rect, setRect] = useState<DOMRect | null>(null);
 
   const step = TOUR_STEPS[index];
   const isLast = index === TOUR_STEPS.length - 1;
@@ -190,18 +155,30 @@ export function GuidedTour({
     markTutorialSeen.mutate();
   }, [markTutorialSeen, onClose]);
 
-  // Open the step's own section, so the walk shows the real tab behind the
-  // card instead of merely talking about it. It also fires on mount: the first
-  // step is Ajustes, which is where the copy tells the analyst to start.
+  // Open the step's own section, so the walk shows the real tab behind the rail
+  // instead of merely talking about it. Jumping to a row goes through here too,
+  // so the route and the current row never diverge. The welcome has no route and
+  // navigates nowhere (S10/D7): the screen the analyst was on stays put.
   useEffect(() => {
-    onGoTo(step.route);
+    if (step.route) onGoTo(step.route);
   }, [onGoTo, step.route]);
+
+  // Point at what the rail cannot show (S11): while a step carries an anchor,
+  // that element wears the `.d-tour-focus` ring. It is a class toggled here and
+  // removed on cleanup -- a highlight, not the old spotlight, so nothing is
+  // measured, positioned or cut out (D8).
+  useEffect(() => {
+    if (!step.highlight) return;
+    const target = document.querySelector(`[data-tour="${step.highlight}"]`);
+    target?.classList.add("d-tour-focus");
+    return () => target?.classList.remove("d-tour-focus");
+  }, [step.highlight]);
 
   // The closing step leaves the analyst where its copy points: the provider
   // wizard, to configure the API key. This is the one close that navigates;
   // skip and Escape just close.
   const finish = useCallback(() => {
-    onGoTo(step.route);
+    if (step.route) onGoTo(step.route);
     close();
   }, [close, onGoTo, step.route]);
 
@@ -214,139 +191,105 @@ export function GuidedTour({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [close]);
 
-  // Re-measure on every step change and whenever the layout moves under the
-  // card (resize, scroll): a stale rect would point at where the anchor used
-  // to be. Scroll is captured so it also fires from inner scroll containers.
-  const measure = useCallback(() => {
-    // A null anchor has no DOM entry to find: skip the lookup and centre.
-    if (step.anchor === null) {
-      setRect(null);
-      return;
-    }
-    const anchor = document.querySelector<HTMLElement>(
-      `[data-tour="${step.anchor}"]`,
-    );
-    setRect(anchor ? anchor.getBoundingClientRect() : null);
-  }, [step.anchor]);
-
-  useLayoutEffect(() => {
-    measure();
-  }, [measure]);
-
-  useEffect(() => {
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
-    };
-  }, [measure]);
-
-  const hasAnchor = rect !== null && (rect.width > 0 || rect.height > 0);
-
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 1200 }}>
-      {/* Backdrop with a hole: the huge spread shadow dims everything except
-          the anchor's box, which is the spotlight. */}
-      {hasAnchor && rect ? (
-        <div
-          aria-hidden="true"
-          style={{
-            position: "fixed",
-            top: rect.top - 6,
-            left: rect.left - 6,
-            width: rect.width + 12,
-            height: rect.height + 12,
-            borderRadius: 8,
-            boxShadow: "0 0 0 9999px rgba(15, 23, 42, 0.55)",
-            outline: "2px solid #2f6fed",
-            pointerEvents: "none",
-          }}
-        />
-      ) : (
-        <div
-          aria-hidden="true"
-          style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)" }}
-        />
-      )}
+    <>
+      {/* The scrim covers the content area only: the sidebar stays legible on
+          purpose (S1), and no hole is cut over the anchor. */}
+      <div className="d-tour-scrim" aria-hidden="true" />
 
-      <div
+      <section
         role="dialog"
         aria-label="Recorrido guiado"
         aria-live="polite"
-        style={{
-          position: "fixed",
-          width: TOOLTIP_WIDTH,
-          maxWidth: "calc(100vw - 24px)",
-          // Never taller than the viewport: if the copy ever grows, the card
-          // scrolls instead of pushing its own buttons off the screen.
-          maxHeight: "calc(100vh - 24px)",
-          overflowY: "auto",
-          background: "white",
-          borderRadius: 10,
-          boxShadow: "0 10px 30px rgba(15, 23, 42, 0.25)",
-          padding: 16,
-          zIndex: 1201,
-          ...tooltipPosition(rect),
-        }}
+        className="d-tour-rail"
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            justifyContent: "space-between",
-            gap: 8,
-          }}
-        >
-          <span style={{ fontSize: "0.8em", color: "#666" }}>
-            {`Paso ${index + 1} de ${TOUR_STEPS.length}`}
-          </span>
+        <div className="d-tour-head">
+          <div>
+            <p className="d-tour-eyebrow">
+              {`Primera vez · paso ${index + 1} de ${TOUR_STEPS.length}`}
+            </p>
+            <h2 className="d-tour-title">Recorrido por Datara</h2>
+          </div>
           <button
             type="button"
+            className="d-tour-close"
             aria-label="Cerrar el recorrido"
             onClick={close}
-            style={{
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              color: "#666",
-              fontSize: "1em",
-              lineHeight: 1,
-              padding: 0,
-            }}
           >
-            ×
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
 
-        <h2 style={{ margin: "8px 0 6px", fontSize: "1.05em" }}>{step.title}</h2>
-        <p style={{ margin: "0 0 16px", color: "#444", fontSize: "0.92em" }}>
-          {step.body}
-        </p>
+        <ol className="d-tour-steps">
+          {TOUR_STEPS.map((tourStep, stepIndex) => {
+            const state =
+              stepIndex < index ? "done" : stepIndex === index ? "current" : "next";
+            return (
+              <li key={tourStep.title}>
+                <button
+                  type="button"
+                  className="d-tour-step"
+                  data-state={state}
+                  aria-current={state === "current" ? "step" : undefined}
+                  // The current row marks itself when it points outside the
+                  // rail, so the ring on the sidebar has a visible source (S11).
+                  data-points-at={
+                    state === "current" ? tourStep.highlight : undefined
+                  }
+                  onClick={() => setIndex(stepIndex)}
+                >
+                  <span className="d-tour-step-row">
+                    <span className="d-tour-num" aria-hidden="true">
+                      {state === "done" ? (
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <path d="m5 13 4 4L19 7" />
+                        </svg>
+                      ) : (
+                        stepIndex + 1
+                      )}
+                    </span>
+                    <span className="d-tour-step-title">{tourStep.title}</span>
+                  </span>
+                  {/* Only the current row expands its body (S3/D5). */}
+                  {state === "current" && (
+                    <span className="d-tour-step-body">{tourStep.body}</span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
 
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-          <button type="button" onClick={close} style={{ padding: "6px 12px" }}>
-            Saltar
+        <div className="d-tour-foot">
+          <button
+            type="button"
+            className="d-tour-btn d-tour-btn--ghost"
+            onClick={close}
+          >
+            Omitir
           </button>
+          <span className="d-tour-spacer" />
           {isLast ? (
             <button
               type="button"
+              className="d-tour-btn d-tour-btn--primary"
               onClick={finish}
-              style={{ padding: "6px 14px", fontWeight: 600 }}
             >
               Terminar
             </button>
           ) : (
             <button
               type="button"
+              className="d-tour-btn d-tour-btn--primary"
               onClick={() => setIndex((current) => current + 1)}
-              style={{ padding: "6px 14px", fontWeight: 600 }}
             >
               Siguiente
             </button>
           )}
         </div>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }

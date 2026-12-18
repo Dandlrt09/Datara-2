@@ -198,7 +198,7 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
 
     renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
 
-    const skip = await screen.findByRole("button", { name: "Saltar" });
+    const skip = await screen.findByRole("button", { name: "Omitir" });
     skip.click();
 
     expect(await screen.findByTestId("setup-view")).toBeTruthy();
@@ -224,16 +224,17 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
 
     renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
 
-    const skip = await screen.findByRole("button", { name: "Saltar" });
+    const skip = await screen.findByRole("button", { name: "Omitir" });
     skip.click();
 
     // The settings read never resolved, so the shell cannot know the analyst is
-    // unconfigured: it closes the tour without navigating. The tour's own step
-    // put the analyst on Ajustes; the hand-off to `/app/setup` must not happen.
+    // unconfigured: it closes the tour without navigating. The welcome step
+    // navigates nowhere, so the analyst is still on the chat they landed in;
+    // the hand-off to `/app/setup` must not happen.
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /recorrido guiado/i })).toBeNull(),
     );
-    expect(screen.getByTestId("settings-view")).toBeTruthy();
+    expect(screen.getByTestId("chat-view")).toBeTruthy();
     expect(screen.queryByTestId("setup-view")).toBeNull();
   });
 
@@ -258,15 +259,15 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
 
     renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
 
-    const skip = await screen.findByRole("button", { name: "Saltar" });
+    const skip = await screen.findByRole("button", { name: "Omitir" });
     skip.click();
 
     // A definite "configured" answer is not a hand-off either: the analyst
-    // stays where the tour's own step put them, not in the provider wizard.
+    // stays on the chat they landed in, not in the provider wizard.
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /recorrido guiado/i })).toBeNull(),
     );
-    expect(screen.getByTestId("settings-view")).toBeTruthy();
+    expect(screen.getByTestId("chat-view")).toBeTruthy();
     expect(screen.queryByTestId("setup-view")).toBeNull();
   });
 
@@ -284,7 +285,7 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
     // The tour opens over the shell and walks its own sections behind the card,
     // so the sidebar stays up for as long as it is on screen: hiding it first
     // would leave the tour pointing at nothing.
-    const skip = await screen.findByRole("button", { name: "Saltar" });
+    const skip = await screen.findByRole("button", { name: "Omitir" });
     expect(screen.getByRole("navigation", { name: "Navegación principal" })).toBeTruthy();
 
     skip.click();
