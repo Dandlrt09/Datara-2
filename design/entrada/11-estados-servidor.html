@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrada · Estados de modo servidor (guardado)</title>
+<style>
+  /* === SHARED CSS (injected into every board of this front) === */
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --success-surface: rgba(63, 182, 139, 0.10);
+    --warning: #D9A03F;
+    --warning-text: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --base: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent-soft); text-decoration: none; }
+  a:hover { color: var(--accent); text-decoration: underline; }
+
+  /* The door: no shell, one centred column on bg-base. */
+  .entry { min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; }
+  .door { width: 100%; max-width: 440px; }
+  .door--wide { max-width: 480px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); flex: none; }
+  .eyebrow {
+    margin: 0; font-size: 12px; line-height: 16px; font-weight: 500;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim);
+  }
+  h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 8px 0 8px; }
+  h1.sm { font-size: 24px; line-height: 32px; }
+  h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .lede { color: var(--ink-dim); margin: 0 0 28px; max-width: 46ch; }
+  .lede strong { color: var(--ink); font-weight: 500; }
+
+  /* Fields */
+  .field { margin: 0 0 16px; }
+  .field-label { display: block; font-size: 13px; line-height: 20px; color: var(--ink-dim); margin-bottom: 6px; }
+  .field-label .opt { color: var(--ink-faint); }
+  .input {
+    width: 100%; height: 44px; padding: 0 12px; background: var(--surface-raised);
+    border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input::placeholder { color: var(--ink-faint); }
+  .input:hover { border-color: var(--border-hover); }
+  .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[aria-invalid="true"] { border-color: var(--error); }
+  .input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px var(--error-surface); }
+  .input[disabled] { background: var(--surface); color: var(--ink-dim); border-color: var(--gridline); cursor: not-allowed; }
+  .hint { margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--ink-dim); }
+  .err {
+    display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0;
+    font-size: 12px; line-height: 18px; color: var(--error-text);
+  }
+  .err svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent;
+    font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-block { width: 100%; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn[disabled] { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink-dim); cursor: not-allowed; }
+  .btn[aria-busy="true"] { color: var(--ink-dim); background: var(--surface-raised); }
+
+  .after { margin: 20px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .after a { color: var(--accent-soft); }
+  .hairline { height: 1px; background: var(--gridline); margin: 24px 0; border: 0; }
+  .foot {
+    margin: 28px 0 0; text-align: center;
+    font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint);
+  }
+
+  /* Alerts — monochrome family from the system, never a new red. */
+  .alert { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid; font-size: 13px; line-height: 20px; margin: 0 0 16px; }
+  .alert svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+  .alert-error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .alert-warning { background: var(--warning-surface); border-color: var(--warning); color: var(--warning-text); }
+  .alert-success { background: var(--success-surface); border-color: var(--success); color: var(--success); }
+
+  .seal {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent-subtle); border: 1px solid var(--accent-ring); color: var(--accent); margin: 0 0 18px;
+  }
+  .seal svg { width: 20px; height: 20px; }
+  .seal--error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .mono { font-family: var(--mono); }
+
+  /* Two-panel boards: states side by side on the wide canvas. */
+  .panels { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
+  .panel { display: grid; place-items: center; padding: 40px 32px; min-width: 0; }
+  .panel + .panel { border-left: 1px solid var(--gridline); }
+  .panel-tag {
+    position: absolute; top: 16px; left: 16px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em; color: var(--ink-faint);
+  }
+  .panel { position: relative; }
+  /* === END SHARED CSS === */
+  .states {
+    min-height: 100vh; display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .cell {
+    position: relative; padding: 44px 32px 32px; min-width: 0;
+    border-right: 1px solid var(--gridline); border-bottom: 1px solid var(--gridline);
+    display: flex; flex-direction: column; justify-content: flex-start;
+  }
+  .cell:nth-child(3n) { border-right: 0; }
+  .cell:nth-child(n+4) { border-bottom: 0; }
+  .cell .tag {
+    position: absolute; top: 12px; left: 16px;
+    font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint);
+  }
+  .cell h1 { font-size: 20px; line-height: 28px; margin: 0 0 8px; }
+  .cell .copy { margin: 0 0 16px; font-size: 13px; line-height: 20px; color: var(--ink-dim); max-width: 40ch; }
+  .cell .copy b { color: var(--ink); font-weight: 500; }
+  .cell .field { margin-bottom: 12px; }
+  .cell .input { height: 40px; }
+  .cell .btn { height: 40px; }
+  .cell .seal { width: 32px; height: 32px; border-radius: 9px; margin-bottom: 12px; }
+  .cell .seal svg { width: 16px; height: 16px; }
+  .cell .foot { margin-top: 12px; text-align: left; }
+  .countdown { font-family: var(--mono); color: var(--ink); }
+  .modo-tag {
+    display: inline-flex; align-items: center; gap: 6px; margin: 0 0 14px;
+    font-family: var(--mono); font-size: 10px; line-height: 15px; letter-spacing: 0.02em; color: var(--ink-faint);
+  }
+  .modo-tag .dot { width: 5px; height: 5px; border-radius: 9999px; background: var(--warning); }
+</style>
+</head>
+<body>
+  <main class="states">
+
+    <section class="cell">
+      <span class="tag">login · credenciales</span>
+      <h1>No entramos</h1>
+      <p class="copy">El correo existe, pero la contraseña no coincide.</p>
+      <div class="field">
+        <label class="field-label" for="h1a">Correo</label>
+        <input class="input" id="h1a" type="email" value="lucia@estudio-norte.com">
+      </div>
+      <div class="field">
+        <label class="field-label" for="h1b">Contraseña</label>
+        <input class="input" id="h1b" type="password" value="............" aria-invalid="true" aria-describedby="h1e">
+        <p class="err" id="h1e" role="alert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>
+          La contraseña no coincide con ese correo.
+        </p>
+      </div>
+      <button class="btn btn-primary btn-block" type="button">Entrar</button>
+      <p class="foot">El error va debajo del campo culpable, nunca en un cartel arriba.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">login · sin verificar</span>
+      <div class="seal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+      </div>
+      <h1>Te falta verificar el correo</h1>
+      <p class="copy">La cuenta de <b>lucia@estudio-norte.com</b> está creada pero sin verificar. Entrar sin verificar no es una opción.</p>
+      <button class="btn btn-primary btn-block" type="button" style="margin-bottom: 8px">Reenviar el enlace</button>
+      <button class="btn btn-ghost btn-block" type="button">Entrar con otra cuenta</button>
+      <p class="foot">Mismo enlace de 30 minutos que en la pantalla de espera.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">login · demasiados intentos</span>
+      <div class="seal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </div>
+      <h1>Espera un momento</h1>
+      <p class="copy">Demasiados intentos fallidos desde este equipo. El servidor deja de aceptar intentos por un rato.</p>
+      <p class="alert alert-warning" role="status" style="margin-bottom: 12px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17v.5"/><path d="M10.3 3.9 2.5 18a2 2 0 0 0 1.8 3h15.4a2 2 0 0 0 1.8-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+        <span>Puedes volver a intentar en <span class="countdown">04:12</span>.</span>
+      </p>
+      <button class="btn btn-secondary btn-block" type="button" disabled>Entrar</button>
+      <p class="foot">El botón vuelve solo cuando el contador llega a cero; no hay que recargar.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">modo servidor · sin conexión</span>
+      <div class="seal seal--error">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 2l20 20"/><path d="M8.5 8.5a5 5 0 0 0 7 7"/><path d="M5 12.5a9 9 0 0 1 3-2.4"/><path d="M19 12.5a9 9 0 0 0-4.4-2.9"/></svg>
+      </div>
+      <h1>No hay servidor</h1>
+      <p class="copy">El servidor de Datara no responde en <span class="mono" style="font-size:12px">localhost:8000</span>. Puede estar apagado o en otra máquina de la red.</p>
+      <div class="alert alert-error" role="alert" style="margin-bottom: 12px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>
+        <span>Nada se guardó: el formulario no llegó a salir de este equipo.</span>
+      </div>
+      <button class="btn btn-secondary btn-block" type="button">Volver a intentar</button>
+      <p class="foot">Dice si algo se guardó. Un error genérico deja la duda.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">cualquiera · sesión vencida</span>
+      <div class="seal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      </div>
+      <h1>Tu sesión venció</h1>
+      <p class="copy">Pasaron más de 7 días sin actividad. La sesión se cierra y hay que entrar de nuevo para seguir donde estabas.</p>
+      <button class="btn btn-primary btn-block" type="button" style="margin-bottom: 8px">Entrar de nuevo</button>
+      <button class="btn btn-ghost btn-block" type="button">Salir sin entrar</button>
+      <p class="foot">El trabajo guardado sigue ahí: se cierra la sesión, no el perfil.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">verificación · token inválido</span>
+      <div class="seal seal--error">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </div>
+      <h1>Este enlace no sirve</h1>
+      <p class="copy">El enlace no es de este servidor, ya se usó, o alguien lo recortó al copiarlo del correo.</p>
+      <p class="hint" style="margin-bottom: 14px">Los enlaces válidos se ven así: <span class="mono" style="font-size:12px; color: var(--ink-dim)">/verify?t=8f2a…</span> y llegan en un solo renglón.</p>
+      <button class="btn btn-primary btn-block" type="button">Pedir un enlace nuevo</button>
+      <p class="foot">Un enlace usado no se reusa: se pide otro y el anterior muere.</p>
+    </section>
+
+  </main>
+</body>
+</html>

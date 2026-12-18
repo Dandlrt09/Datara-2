@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrada · Carpeta de datos</title>
+<style>
+  /* === SHARED CSS (injected into every board of this front) === */
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --success-surface: rgba(63, 182, 139, 0.10);
+    --warning: #D9A03F;
+    --warning-text: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --base: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent-soft); text-decoration: none; }
+  a:hover { color: var(--accent); text-decoration: underline; }
+
+  /* The door: no shell, one centred column on bg-base. */
+  .entry { min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; }
+  .door { width: 100%; max-width: 440px; }
+  .door--wide { max-width: 480px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); flex: none; }
+  .eyebrow {
+    margin: 0; font-size: 12px; line-height: 16px; font-weight: 500;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim);
+  }
+  h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 8px 0 8px; }
+  h1.sm { font-size: 24px; line-height: 32px; }
+  h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .lede { color: var(--ink-dim); margin: 0 0 28px; max-width: 46ch; }
+  .lede strong { color: var(--ink); font-weight: 500; }
+
+  /* Fields */
+  .field { margin: 0 0 16px; }
+  .field-label { display: block; font-size: 13px; line-height: 20px; color: var(--ink-dim); margin-bottom: 6px; }
+  .field-label .opt { color: var(--ink-faint); }
+  .input {
+    width: 100%; height: 44px; padding: 0 12px; background: var(--surface-raised);
+    border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input::placeholder { color: var(--ink-faint); }
+  .input:hover { border-color: var(--border-hover); }
+  .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[aria-invalid="true"] { border-color: var(--error); }
+  .input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px var(--error-surface); }
+  .input[disabled] { background: var(--surface); color: var(--ink-dim); border-color: var(--gridline); cursor: not-allowed; }
+  .hint { margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--ink-dim); }
+  .err {
+    display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0;
+    font-size: 12px; line-height: 18px; color: var(--error-text);
+  }
+  .err svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent;
+    font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-block { width: 100%; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn[disabled] { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink-dim); cursor: not-allowed; }
+  .btn[aria-busy="true"] { color: var(--ink-dim); background: var(--surface-raised); }
+
+  .after { margin: 20px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .after a { color: var(--accent-soft); }
+  .hairline { height: 1px; background: var(--gridline); margin: 24px 0; border: 0; }
+  .foot {
+    margin: 28px 0 0; text-align: center;
+    font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint);
+  }
+
+  /* Alerts — monochrome family from the system, never a new red. */
+  .alert { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid; font-size: 13px; line-height: 20px; margin: 0 0 16px; }
+  .alert svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+  .alert-error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .alert-warning { background: var(--warning-surface); border-color: var(--warning); color: var(--warning-text); }
+  .alert-success { background: var(--success-surface); border-color: var(--success); color: var(--success); }
+
+  .seal {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent-subtle); border: 1px solid var(--accent-ring); color: var(--accent); margin: 0 0 18px;
+  }
+  .seal svg { width: 20px; height: 20px; }
+  .seal--error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .mono { font-family: var(--mono); }
+
+  /* Two-panel boards: states side by side on the wide canvas. */
+  .panels { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
+  .panel { display: grid; place-items: center; padding: 40px 32px; min-width: 0; }
+  .panel + .panel { border-left: 1px solid var(--gridline); }
+  .panel-tag {
+    position: absolute; top: 16px; left: 16px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em; color: var(--ink-faint);
+  }
+  .panel { position: relative; }
+  /* === END SHARED CSS === */
+  .pathbox {
+    display: flex; align-items: center; gap: 12px; padding: 12px;
+    background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 10px;
+    margin: 0 0 8px;
+  }
+  .pathbox > svg { width: 20px; height: 20px; flex: none; color: var(--ink-dim); }
+  .pathbox .path {
+    flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; line-height: 18px;
+    color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pathbox--bad { background: var(--error-surface); border-color: var(--error); }
+  .pathbox--bad > svg, .pathbox--bad .path { color: var(--error-text); }
+  .pathbox .tag { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint); flex: none; }
+  .next {
+    margin: 0; padding: 12px 0 0; border-top: 1px solid var(--gridline);
+    font-size: 12px; line-height: 18px; color: var(--ink-faint);
+  }
+  .next b { font-family: var(--mono); font-weight: 400; color: var(--ink-dim); }
+</style>
+</head>
+<body>
+  <main class="panels">
+    <section class="panel">
+      <span class="panel-tag">estado · carpeta elegida</span>
+      <div class="door door--wide">
+        <div class="brand brandgap"><span class="dot"></span><span>Datara</span></div>
+        <p class="eyebrow">Paso 2 de 3</p>
+        <h1 class="sm">Elige dónde guardar</h1>
+        <p class="lede">Datara crea una carpeta con la base de datos y los archivos que subas. Si la sincronizas con la nube, se sincroniza todo, incluida la base.</p>
+
+        <div class="pathbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span class="path" lang="en">C:\Users\lucia\Documents\Datara</span>
+          <span class="tag">vacía</span>
+        </div>
+        <p class="hint" style="margin-bottom: 20px">La carpeta se crea si no existe. Puedes cambiarla hoy; después, solo desde Ajustes con un reinicio.</p>
+
+        <button class="btn btn-secondary btn-block" type="button" style="margin-bottom: 12px">Elegir otra carpeta</button>
+        <button class="btn btn-primary btn-block" type="button">Usar esta carpeta</button>
+
+        <p class="next" style="margin-top: 24px">Adentro van a vivir <b>datara.db</b> y <b>uploads/</b>.</p>
+
+        <p class="foot">Datara 0.2.7 · funciona sin conexión</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <span class="panel-tag">estado · sin permiso de escritura</span>
+      <div class="door door--wide">
+        <div class="brand brandgap"><span class="dot"></span><span>Datara</span></div>
+        <p class="eyebrow">Paso 2 de 3</p>
+        <h1 class="sm">Elige dónde guardar</h1>
+
+        <div class="alert alert-error" role="alert" style="margin-bottom: 20px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17v.5"/><path d="M10.3 3.9 2.5 18a2 2 0 0 0 1.8 3h15.4a2 2 0 0 0 1.8-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+          <span>No se puede escribir ahí. Elige otra carpeta o dale permiso de escritura a esta.</span>
+        </div>
+
+        <div class="pathbox pathbox--bad">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span class="path" lang="en">D:\Archivos de programa\Datara</span>
+          <span class="tag">solo lectura</span>
+        </div>
+        <p class="hint" style="margin-bottom: 20px">Las carpetas del sistema, las unidades de red sin permisos y las unidades desconectadas fallan aquí.</p>
+
+        <button class="btn btn-primary btn-block" type="button" style="margin-bottom: 12px">Elegir otra carpeta</button>
+        <button class="btn btn-ghost btn-block" type="button">Volver a intentar con esta</button>
+
+        <p class="foot">Datara 0.2.7 · funciona sin conexión</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

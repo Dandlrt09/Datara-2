@@ -10,7 +10,20 @@ below 768px, and the chat gained a 48px header with its own overlay drawer below
 full-bleed now. All of it is recorded in the new `## Responsive shell` section, and the two places that claimed no
 screen rendered a top bar (the `topbar-height` row and the Responsive bullet) were corrected. Every line number cited
 in that section was read from the working tree in this pass; line numbers for earlier rules are carried over and rot
-as the file grows. The
+as the file grows.
+
+Fifth pass, 18/12/2026, after `afb609f` (release 0.2.7). The token tables did **not** move: `web/src/design/tokens.ts`
+last changed on 04/12/2026 (`cbf2cf5`), before the fourth pass, and the `:root` block of `global.css` still declares the
+same 41 custom properties. What changed is component CSS: nine commits between the fourth pass and this one added six
+class families the earlier passes never saw — dialogs (`.d-dialog*`, `.d-btn-danger-solid`), the access wall
+(`.d-wall*`), the profile console (`.d-profile-*`), the consumption chart (`.d-usage-*`), the analysis wizard
+(`.d-wizard*`) and the tour rail (`.d-tour*`). They are documented under `## Components` below. One bullet was wrong
+and is corrected here: **Auth screens** claimed the entry family "share the tokens"; it does not. Every entry surface
+still carries legacy inline styles with its own literal red (`#c62828`), which is why the family is named in the same
+bullet as the un-repainted frontier rather than as a system member. `design/system.html` renders tokens and core
+components only and stays accurate through this pass, because no value it draws moved.
+
+The
 harvest reads `web/src/design/tokens.ts` (visual), `web/src/design/motion.ts` (temporal),
 `web/src/design/plotlyTheme.ts` (chart chrome) and `web/src/styles/global.css`
 (the CSS custom-property mirror and the shared `.d-*` classes). The lineage is
@@ -253,8 +266,41 @@ Rules of motion:
   black scrim, radius 10px and `shadow-lg`; never glass over data.
 - **Crossing panel** (`.d-crossing*`): the quiet one-row bar, the step list with one active decision, the Venn join
   choices, and the result bar (one `success` segment plus muted segments) above the `role="status"` sentence.
+- **Dialogs** (`.d-dialog-scrim`, `.d-dialog`, `global.css:2346-2416`): one scrim at `rgba(10, 11, 13, 0.72)`, a
+  420px `surface-raised` panel, radius 12px, `shadow-lg`, entering on `d-dialog-in`. Text roles are `.d-dialog-title`
+  (16px/24px 500), `.d-dialog-message` (`ink-dim`), `.d-dialog-label` (13px/20px `ink-dim`, the stacked field label).
+  Two error roles, never merged: `.d-dialog-warning` states what a destructive action takes, `.d-dialog-error` reports
+  that it failed — both in `error-text`. `.d-dialog-actions` is a right-aligned flex row. The destructive confirm is
+  `.d-btn-danger-solid`: `error-surface` fill, `error` border, `error-text` label — the error family in a small area,
+  never the accent.
+- **Access wall** (`.d-wall*`, `global.css:2849-2950`): the full-viewport interstitial (deletion countdown, mandatory
+  lock). `bg-base` behind a centred 560px panel on `surface`, radius 14px, a 40×40 `d-wall-seal` on `error-surface`,
+  a 24px/32px title, a `.d-wall-deadline` chip in the warning family (mono 13px, left rule 2px `warning`), body at
+  52ch, and a vertical stack of full-width `.d-wall-btn` actions. Errors land in `.d-wall-error`.
+- **Profile console** (`.d-profile-*`, `global.css:2717-2770`): the instrument strip is a 3-column grid on `surface`
+  with `gridline` hairlines between cells; the console is `264px` index plus content, 20px gap, the index sticky on
+  `surface`; `.d-profile-field` is the board's 200px label column plus content, separated by `gridline` rows.
+- **Usage chart** (`.d-usage-*`, `global.css:2436-2700`): month columns sized by `--d-usage-cols` so the chart
+  proportions to the months it has instead of stretching; the known bar is `accent`, the unread-limit column is the
+  hatched `surface-raised`/`surface` stripe with no fill, and the legend swatches repeat the same three shapes. Values
+  are mono; the totals line keeps key, value and delta on one baseline.
+- **Analysis wizard** (`.d-wizard*`, `global.css:2969-3220`): full-height frame with 32px padding around a
+  `surface` sheet on radius 16px, split into a 232px `surface-sunken` rail and the body. The rail carries an eyebrow,
+  numbered steps (`.d-wizard-step-num`), titles, sub-lines and the uploaded file card (`.d-wizard-file-card` with
+  `.d-wizard-file-ok`); the body carries one `h1`, a lede, the step body, and a fixed `.d-wizard-actions` row with a
+  `.d-wizard-spacer`. This is the inline sheet direction (C) the code ships; the floating modal it replaced is gone.
+- **Tour rail** (`.d-tour*`, `global.css:3545-3800`): a 340px `surface-raised` panel pinned top-right on radius 12px
+  with `shadow-lg`, over a `.d-tour-scrim`. It holds an eyebrow, title, close button, the numbered step list, a
+  `.d-tour-focus` block, and a foot with a `.d-tour-spacer` plus `.d-tour-btn--primary` / `--ghost`. It is a rail, not
+  a floating card anchored to a control.
 - **Content canvas**: data screens (tables) use the full width; the chat column is capped at 760px.
-- **Auth screens**: share the tokens but have no shell — one centered card on `bg-base`.
+- **Entry surfaces** (login, register, first run, data folder, lock step, recovery, terms): **not in the system yet.**
+  None of them has an artboard and none imports `tokens.ts` (`LockStepScreen` is the closest and still wraps its token
+  values in 13 inline styles). They center a card on `bg-base` with a `#c62828` error literal and no `<768` layout, and
+  they sit outside the zero-hex guard. The rule for new work therefore stands as a target, not a description: entry
+  surfaces render **without the shell**, one centred card on `bg-base` at the system's card metrics, using
+  `error-text` / `error-surface` for failure instead of a new red, and reflowing at `layout.breakpoint.mobile`. The
+  `design/entrada/` front is the one that moves them in.
 - **Responsive (desktop-first)**: ≥1024px full 240px sidebar; 768–1023px 64px icon rail with tooltips; <768px a
   56px top bar over an off-canvas 280px drawer. The chat adds its own breakpoint at 1024px. Full detail in
   `## Responsive shell` below. Tables scroll horizontally inside their card: below 1440px the Files table's wrapper

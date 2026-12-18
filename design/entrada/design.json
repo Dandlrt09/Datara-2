@@ -1,0 +1,83 @@
+{
+  "title": "Entrada — la familia que todavía no tenía diseño",
+  "brief": "La familia de entrada de Datara: las superficies que se ven antes de que exista un shell. Inventario del 18/12/2026: once superficies (first run, login, registro, revisa tu correo, verificación, recuperación, carpeta de datos, bloqueo obligatorio, términos, aviso de reinicio y aviso de cierre) sin un solo artboard, sin tokens importados y fuera del guard de cero hex (`web/src/__tests__/darkCockpitSurfaces.test.ts`), con tarjetas de 400px centradas, errores en `#c62828` escrito a mano y ningún layout por debajo de 768. El diagnóstico completo está en la conversación: en modo local la puerta es FirstRunScreen, no LoginScreen, que solo se monta detrás del gate HostedOnly (`web/src/App.tsx:176`).\n\nALCANCE CORREGIDO POR EL MANTENEDOR (18/12/2026): **Datara es solo local hasta nuevo aviso**. Se mantiene la dirección A (una puerta: columna centrada sin shell, una decisión por pantalla), pero el frente a implementar es únicamente el local: 01 (perfil), 06 (carpeta de datos), 07 (bloqueo y clave de rescate), 09 (alternativa de consola) y 10 (angosto). Los boards **02, 03, 04 y 05 quedan guardados** — login, registro, revisa tu correo y recuperación existen sólo en modo servidor y no se implementan mientras Datara sea local; se conservan para el día que haya servidor, y llevan el rótulo MODO SERVIDOR más \"· guardado\" en el título para que nadie los confunda con la puerta local. Este frente dibuja una sola dirección estructural porque la ambigüedad de estructura ya se resolvió en Ajustes, Perfil y Setup, más un catálogo de estados que hoy no existe en ningún board y una alternativa estructural (B, consola con índice) solo para la bienvenida. El copy va en español neutro con tuteo, guardado por `web/src/__tests__/neutralCopy.test.ts`. Sin `feature`: la implementación queda pendiente de la prueba en vivo del mantenedor, así que no hay todavía un `odd/tasks/` que enlazar. DECISIÓN (18/12/2026): la dirección **A** es la elegida para la entrada; el board 09 (B · consola con índice) queda como alternativa documentada, no se implementa. El rótulo \"Primera vez\" se retiró del copy: la bienvenida se dice en la voz del producto y en forma neutra —\"Te damos la bienvenida\", que no concuerda en género con quien lee—, y los pasos 2 y 3 usan el contador (\"Paso 2 de 3\") porque no son saludos. Los tags de estado del board 08 dicen \"arranque\", no \"primera vez\".",
+  "artboards": [
+    {
+      "file": "01-bienvenida.html",
+      "title": "A · 1/3 Bienvenida (perfil local)",
+      "tradeoff": "Reemplaza la tarjeta legacy de 400px por una columna de 480px sin shell sobre `bg-base`: marca arriba, una sola pregunta, un botón, y un riel de tres pasos que dice dónde está parada la persona. Gana calma y honestidad —dice que no hay cuenta ni servidor, que es la verdad del producto— y cuesta el aire del canvas ancho: a 1440 quedan ~960px de negro alrededor. Rechazado: aprovechar ese ancho con ilustración o features inventadas; el sistema dice que el cromo se retira y los datos son protagonistas, y acá todavía no hay datos.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "02-login.html",
+      "title": "A · Login (modo servidor) · guardado",
+      "tradeoff": "GUARDADO: Datara es solo local por ahora, así que esta pantalla no se implementa. Queda dibujada para el día que exista servidor. La misma puerta del board 01, con el rótulo MODO SERVIDOR en mono bajo la marca para que nadie confunda esta pantalla con la puerta local. Suma el enlace de recuperación en la fila del label, no como botón, y deja el error para el board 08. Cuesta simetría con la bienvenida: la marca repite y el lede explica la topología del servidor, que un usuario repetido ya sabe.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "03-crear-cuenta.html",
+      "title": "A · Crear cuenta · guardado",
+      "tradeoff": "GUARDADO: modo servidor, no se implementa mientras Datara sea local. El registro muestra el error de correo ya usado en el campo que lo causó, con la salida escrita en la misma línea, y la lista de requisitos de contraseña que se completa mientras se escribe. Cuesta altura: tres campos más la lista empujan el botón abajo de todo, y a 900px de alto entra raspando. Rechazado: poner el error en un cartel arriba del formulario, que es lo que hace hoy el código legacy.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "04-revisa-tu-correo.html",
+      "title": "A · Revisa tu correo · enlace vencido · guardado",
+      "tradeoff": "GUARDADO: modo servidor (verificación por correo), no se implementa mientras Datara sea local. Los dos estados del correo lado a lado en un canvas partido: la espera (con el enlace que vence en 30 minutos y sirve una sola vez) y el enlace vencido, que dice en el mismo lugar que la cuenta existe pero no puede entrar nadie. Cuesta que el board no sea una pantalla real —son dos, juntas para comparar— y obliga a implementar dos rutas, no una.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "05-recuperar.html",
+      "title": "A · Recuperar el acceso · contraseña nueva · guardado",
+      "tradeoff": "GUARDADO: modo servidor (recuperación por correo), no se implementa mientras Datara sea local. En local, quien olvida la contraseña del perfil entra con la clave de rescate del board 07: no hay enlace que enviar. Los dos pasos de la recuperación hosted lado a lado. El primero dice explícitamente que la respuesta es la misma exista o no la cuenta, que es lo que evita que el formulario sirva para averiguar quién está registrado; el segundo muestra los requisitos y el error de repetición en su campo. Cuesta que el aviso de enumeración de cuentas sea copy visible en la pantalla buena, no en una nota al pie.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "06-carpeta-de-datos.html",
+      "title": "A · 2/3 Carpeta de datos",
+      "tradeoff": "La carpeta se muestra como un pozo `surface-sunken` con el path en mono y una etiqueta de estado (`vacía`, `solo lectura`), no como un input de texto: es un valor que la persona no escribe. El estado de falla dice qué hacer y ofrece elegir otra carpeta en vez de volver al inicio; además nombra lo que va a vivir adentro (`datara.db`, `uploads/`), que hoy nadie explica. Cuesta una etiqueta de estado que hay que mantener sincronizada con la lectura real del disco.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "07-bloqueo.html",
+      "title": "A · 3/3 Bloqueo obligatorio y clave de rescate",
+      "tradeoff": "Reusa la familia de muro de acceso (`.d-wall*`, `design/system.md`) en vez de la tarjeta de entrada, porque un paso que no se puede saltear es exactamente lo que el sistema dibujó para eso: panel de 560px, sello de 40px, título de 24/32, acciones apiladas a lo ancho. La clave de rescate se muestra una sola vez, con el aviso de que hay que guardarla fuera del equipo y un botón que no se habilita hasta confirmarlo. Cuesta altura —el board lleva dos paneles de 560— y cuesta que la persona tenga que tipear la clave sin equivocarse, que es el punto.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "08-estados.html",
+      "title": "Catálogo de estados locales (6 celdas)",
+      "tradeoff": "Recortado a lo local el 18/12/2026 por decisión del mantenedor (Datara es solo local): las seis celdas son clave de rescate incorrecta con intentos restantes, clave perdida (el callejón sin salida real: sin contraseña y sin clave no hay entrada, y el board lo dice sin inventar una recuperación que no existe), trabajando, base ilegible, carpeta desconectada y perfil ya creado. Las seis celdas de modo servidor se mudaron al board 11 para no perderlas. Es lo que impide que el código invente su propio rojo y su propio lugar para el error, y el único lugar donde el producto admite en voz alta que hay una puerta que no se abre. Cuesta que sea un catálogo y no una pantalla: cada celda se implementa donde corresponde, y dos de ellas (base ilegible, carpeta desconectada) traen copy que hay que sostener en el backend. Rechazado: estados como notas de texto en el design.json, que nadie lee cuando escribe el JSX.",
+      "width": 1440,
+      "height": 920
+    },
+    {
+      "file": "09-bienvenida-consola.html",
+      "title": "B · Bienvenida en consola con índice",
+      "tradeoff": "La alternativa estructural a 01: índice de 264px con los tres pasos y su estado (AHORA / PENDIENTE), panel de contenido a la derecha, el mismo lenguaje que la consola de Perfil ya usa en el producto. Gana mapa —se ve el recorrido completo y qué falta— y es el único board donde la bienvenida se lee como un proceso y no como un formulario. Cuesta cromo antes de tener datos: un índice de tres pasos para una sola pregunta es más estructura de la que el paso pide, y obliga a guardar el estado parcial para que PENDIENTE signifique algo.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "10-angosto.html",
+      "title": "A · La familia a 390",
+      "tradeoff": "Prueba la regla que el sistema exige y las pantallas de entrada hoy no cumplen: por debajo de 768 la tarjeta desaparece y el contenido va a sangre con 20px de margen, los campos crecen a 46px y el botón ocupa todo el ancho. Tres estados locales en marcos de 390: bienvenida, carpeta de datos (donde el path largo se recorta con puntos suspensivos y el botón no se sale del borde) y clave de rescate. Cuesta que 390 sea más angosto que el breakpoint real de la app (768) —se dibuja el caso extremo a propósito— y que el riel de tres pasos tenga que encogerse a tres barras.",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "file": "11-estados-servidor.html",
+      "title": "Estados de modo servidor · guardado",
+      "tradeoff": "GUARDADO: no se implementa mientras Datara sea local. Las seis celdas de modo servidor que estaban en el board 08 antes del recorte del 18/12/2026, juntas en un solo lugar para no perder el trabajo: credenciales inválidas, cuenta sin verificar, demasiados intentos con contador, servidor ausente, sesión vencida y token inválido. El día que exista servidor, este board vuelve a ser el catálogo de la familia hosted junto con los boards 02 a 05. Cuesta que sea un board sin destino: nadie lo implementa hoy, y eso es exactamente lo que su título dice.",
+      "width": 1440,
+      "height": 920
+    }
+  ]
+}
