@@ -7,6 +7,44 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-18
+
+### Added
+
+- El onboarding de análisis es una hoja dentro del chat y no un modal: un riel de
+  cuatro pasos (empieza, sube tu archivo, qué quieres saber, todo listo), el
+  cuerpo con `Paso N de 4` y un pie que no se mueve. El paso 3 acepta pregunta
+  libre además de las sugerencias, guarda un solo valor y muestra lo que se
+  escribirá en el chat.
+- El tour de primer arranque es un riel de siete paradas. La primera es una
+  bienvenida que dice qué es Datara y qué hace, y no navega a ningún lado: el
+  recorrido empieza a caminar las pestañas desde la segunda. Cada parada trae su
+  línea corta, y la de Perfil enciende un anillo sobre el bloque de usuario, que
+  no está en el menú.
+
+### Changed
+
+- `Omitir` reemplaza a `Saltar` en el tour: la misma palabra que ya usa la hoja
+  de análisis. El paso de cierre sigue diciendo `Terminar`, porque nombra su
+  destino real, el asistente de proveedor.
+- Las filas del riel del tour se pueden pulsar: la parada elegida queda actual y
+  navega a su pantalla, así la fila, el contador `Primera vez · paso N de 7` y lo
+  que se ve nunca se contradicen.
+- La tarjeta flotante del tour, con su código de medición y su spotlight, se fue
+  con el rediseño; el scrim ahora cubre solo el contenido y la barra lateral
+  queda legible.
+
+### Fixed
+
+- `Atrás` en el paso 2 de la hoja aborta la subida en vuelo, y una carga que
+  resuelve tarde ya no te devuelve al paso 3 desde donde estabas.
+- Una pregunta escrita a mano que coincide exactamente con una sugerencia ya no
+  se borra del campo: el origen del valor es explícito y sobrevive a volver
+  atrás, y una sugerencia solo se marca cuando se la pulsó.
+- Un perfil que falla dice `No pudimos leer el perfil` y ofrece `Reintentar`, en
+  el riel y en el resumen del paso 4, en vez de quedar en silencio. El perfil se
+  pide por archivo, así que un archivo nuevo no hereda los conteos del anterior.
+
 ## [0.2.6] - 2026-12-15
 
 ### Added
