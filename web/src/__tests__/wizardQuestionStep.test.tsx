@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, within } from '@testing-library/react';
 import { renderWithProviders } from './test-utils';
@@ -35,11 +36,29 @@ const revenueProductProfile = {
   sample: [],
 };
 
+const salesRegionProfile = {
+  file_id: 1,
+  schema: {
+    columns: [
+      { name: 'sales', dtype: 'float64' },
+      { name: 'region', dtype: 'object' },
+    ],
+  },
+  stats: {
+    sales: { mean: 10.5, unique_count: 4 },
+    region: { unique_count: 5 },
+  },
+  sample: [],
+};
+
 function renderStep(
   selectedQuestion: string | null = null,
   handlers: {
     onSelect?: (question: string) => void;
     onQuestionChange?: (value: string) => void;
+    /** Which suggestion was pressed; null (the default) means the value is the
+     * user's own, which is what a typed question is (S17). */
+    picked?: string | null;
   } = {},
 ) {
   const onSelect = handlers.onSelect ?? vi.fn();
@@ -48,11 +67,37 @@ function renderStep(
     <QuestionStep
       fileId={1}
       selectedQuestion={selectedQuestion}
+      pickedQuestion={handlers.picked ?? null}
       onSelect={onSelect}
       onQuestionChange={onQuestionChange}
     />,
   );
   return { ...rendered, onSelect, onQuestionChange };
+}
+
+/** A minimal controlled host, mirroring how `WizardOverlay` owns the single
+ * value and its origin (S9/S17): picking writes the suggestion and records the
+ * press, typing writes the raw field value and clears the press (an empty or
+ * whitespace-only field means "no question"). It lets the origin tests drive the
+ * real interaction across re-renders instead of freezing one prop. */
+function ControlledStep({ initial = null }: { initial?: string | null }) {
+  const [question, setQuestion] = useState<string | null>(initial);
+  const [picked, setPicked] = useState<string | null>(initial);
+  return (
+    <QuestionStep
+      fileId={1}
+      selectedQuestion={question}
+      pickedQuestion={picked}
+      onSelect={(next) => {
+        setPicked(next);
+        setQuestion(next);
+      }}
+      onQuestionChange={(value) => {
+        setPicked(null);
+        setQuestion(value.trim() === '' ? null : value);
+      }}
+    />
+  );
 }
 
 /** The suggestion list, scoped: the echo repeats the question, so a bare
@@ -85,6 +130,7 @@ describe('QuestionStep', () => {
       <QuestionStep
         fileId={7}
         selectedQuestion={null}
+        pickedQuestion={null}
         onSelect={vi.fn()}
         onQuestionChange={vi.fn()}
       />,
@@ -148,7 +194,9 @@ describe('QuestionStep', () => {
       isError: false,
     };
 
-    renderStep('¿Cuál es el promedio de revenue?');
+    renderStep('¿Cuál es el promedio de revenue?', {
+      picked: '¿Cuál es el promedio de revenue?',
+    });
 
     expect(
       suggestionButton('¿Cuál es el promedio de revenue?').getAttribute('aria-pressed'),
@@ -240,5 +288,92 @@ describe('QuestionStep', () => {
 
     expect(document.querySelector('.d-wizard-echo')).toBeNull();
     expect(screen.queryByText('Se escribirá en tu chat')).toBeNull();
+  });
+
+  it('keeps a typed question that exactly matches a suggestion in the field, unpressed (S17)', () => {
+    profileHarness.current = {
+      data: revenueProductProfile,
+      isLoading: false,
+      isError: false,
+    };
+    const typed = '¿Cuál es el promedio de revenue?';
+
+    renderWithProviders(<ControlledStep />);
+
+    fireEvent.change(ownInput(), { target: { value: typed } });
+
+    // The field must show what the user wrote, and the suggestion it happens to
+    // equal is not a press because the user never pressed it.
+    expect(ownInput().value).toBe(typed);
+    expect(suggestionButton(typed).getAttribute('aria-pressed')).toBe('false');
+    expect(echoQuestion()).toBe(typed);
+  });
+
+  it('keeps a typed question when a later profile makes a suggestion match it (S17)', () => {
+    // While the profile loads the fallbacks are shown, so the typed question is
+    // not a suggestion yet; the collision only appears once it resolves.
+    profileHarness.current = { data: null, isLoading: true, isError: false };
+    const typed = '¿Cuál es el promedio de revenue?';
+
+    const { rerender } = renderWithProviders(<ControlledStep />);
+    fireEvent.change(ownInput(), { target: { value: typed } });
+
+    profileHarness.current = {
+      data: revenueProductProfile,
+      isLoading: false,
+      isError: false,
+    };
+    rerender(<ControlledStep />);
+
+    expect(ownInput().value).toBe(typed);
+    expect(suggestionButton(typed).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps a pick read as that pick when the suggestion set no longer offers it (S17)', () => {
+    profileHarness.current = {
+      data: revenueProductProfile,
+      isLoading: false,
+      isError: false,
+    };
+    const picked = '¿Cuál es el promedio de revenue?';
+
+    const { rerender } = renderWithProviders(<ControlledStep />);
+    fireEvent.click(suggestionButton(picked));
+    expect(ownInput().value).toBe('');
+
+    // A different profile yields a different suggestion set, so the picked
+    // question is gone from the list; the field must not mirror it back.
+    profileHarness.current = {
+      data: salesRegionProfile,
+      isLoading: false,
+      isError: false,
+    };
+    rerender(<ControlledStep />);
+
+    expect(within(suggestions()).queryByText(picked)).toBeNull();
+    expect(ownInput().value).toBe('');
+    expect(echoQuestion()).toBe(picked);
+  });
+
+  it('clears the press on typing and empties the field on a pick (S9)', () => {
+    profileHarness.current = {
+      data: revenueProductProfile,
+      isLoading: false,
+      isError: false,
+    };
+    const picked = '¿Cuál es el promedio de revenue?';
+
+    renderWithProviders(<ControlledStep />);
+
+    // Picking: the pressed suggestion tells the pick; the field stays empty.
+    fireEvent.click(suggestionButton(picked));
+    expect(ownInput().value).toBe('');
+    expect(suggestionButton(picked).getAttribute('aria-pressed')).toBe('true');
+    expect(echoQuestion()).toBe(picked);
+
+    // Typing: the value becomes the user's own, so the press clears.
+    fireEvent.change(ownInput(), { target: { value: 'mi propia pregunta' } });
+    expect(ownInput().value).toBe('mi propia pregunta');
+    expect(suggestions().querySelectorAll('[aria-pressed="true"]').length).toBe(0);
   });
 });

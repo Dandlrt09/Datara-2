@@ -15,7 +15,7 @@ import { useProfile, type ProfileSummary } from '../../queries/useFiles';
 import { WelcomeStep } from './WelcomeStep';
 import { UploadStep, type UploadedFileDetails } from './UploadStep';
 import { QuestionStep } from './QuestionStep';
-import { FinishStep } from './FinishStep';
+import { FinishStep, PROFILE_ERROR_COPY } from './FinishStep';
 
 type WizardStep = 'welcome' | 'upload' | 'question' | 'finish';
 
@@ -46,9 +46,24 @@ function formatFileCounts(
  * summary) through this context, and its provider is mounted only once a file
  * exists. That keeps the query single and, more importantly, keeps the sheet
  * from calling `useProfile` before there is anything to profile.
+ *
+ * S18: the context carries the query's failure and its `refetch` too, so the
+ * card can offer a retry and the summary can say the profile could not be read
+ * instead of silently printing nothing.
  */
-const FileProfileContext = createContext<ProfileSummary | null>(null);
+type FileProfileState = {
+  profile: ProfileSummary | null;
+  isError: boolean;
+  refetch: () => void;
+};
 
+const FileProfileContext = createContext<FileProfileState | null>(null);
+
+/**
+ * Holds the current file's profile. It is mounted with `key={fileId}` by the
+ * sheet (S18), so a new file mounts a fresh provider and its consumers never
+ * read the previous file's data.
+ */
 function FileProfileProvider({
   fileId,
   children,
@@ -56,9 +71,11 @@ function FileProfileProvider({
   fileId: number;
   children: ReactNode;
 }) {
-  const { data } = useProfile(fileId);
+  const { data, isError, refetch } = useProfile(fileId);
   return (
-    <FileProfileContext.Provider value={data ?? null}>
+    <FileProfileContext.Provider
+      value={{ profile: data ?? null, isError, refetch }}
+    >
       {children}
     </FileProfileContext.Provider>
   );
@@ -67,13 +84,21 @@ function FileProfileProvider({
 /** `N filas · M columnas` for the current file, or null while the profile has
  * not resolved — no surface prints a count it does not have (S11/S13). */
 function useFileCounts(rowCount: number | null): string | null {
-  const profile = useContext(FileProfileContext);
+  const profile = useContext(FileProfileContext)?.profile ?? null;
   if (profile == null) return null;
   return formatFileCounts(rowCount, profile.schema?.columns?.length ?? null);
 }
 
+/** S18: the profile query failed, so no surface may print counts or
+ * `Perfil listo` for the file it names. */
+function useProfileFailed(): boolean {
+  return useContext(FileProfileContext)?.isError ?? false;
+}
+
 /** The rail's file card (S13): the name plus, once the profile resolved, the
- * real counts and `Perfil listo`. While it loads the card shows the name only. */
+ * real counts and `Perfil listo`. While it loads the card shows the name only;
+ * when the query failed it shows the failure line and a `Reintentar` action
+ * instead of the counts (S18). */
 function RailFileCard({
   fileName,
   rowCount,
@@ -81,25 +106,43 @@ function RailFileCard({
   fileName: string | null;
   rowCount: number | null;
 }) {
-  const profileResolved = useContext(FileProfileContext) != null;
+  const profileState = useContext(FileProfileContext);
+  const profileFailed = profileState?.isError ?? false;
+  const profileResolved = profileState?.profile != null;
   const fileMeta = useFileCounts(rowCount);
   return (
     <div className="d-wizard-file-card">
       <span className="d-wizard-file-name">{fileName}</span>
-      {fileMeta && <span className="d-wizard-file-meta">{fileMeta}</span>}
-      {profileResolved && (
-        <span className="d-wizard-file-ok">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m5 13 4 4L19 7" />
-          </svg>
-          Perfil listo
-        </span>
+      {profileFailed ? (
+        <>
+          <span className="d-wizard-status">{PROFILE_ERROR_COPY}</span>
+          <button
+            type="button"
+            className="d-btn d-btn-ghost"
+            onClick={() => profileState?.refetch()}
+          >
+            Reintentar
+          </button>
+        </>
+      ) : (
+        <>
+          {fileMeta && <span className="d-wizard-file-meta">{fileMeta}</span>}
+          {profileResolved && (
+            <span className="d-wizard-file-ok">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 13 4 4L19 7" />
+              </svg>
+              Perfil listo
+            </span>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-/** Step 4 body with the profile-derived counts filled in (S11). */
+/** Step 4 body with the profile-derived counts filled in (S11). When the
+ * profile failed the counts are replaced by the failure line (S18). */
 function FinishBody({
   fileName,
   rowCount,
@@ -109,9 +152,15 @@ function FinishBody({
   rowCount: number | null;
   question: string | null;
 }) {
+  const profileFailed = useProfileFailed();
   const fileMeta = useFileCounts(rowCount);
   return (
-    <FinishStep fileName={fileName} fileMeta={fileMeta} question={question} />
+    <FinishStep
+      fileName={fileName}
+      fileMeta={fileMeta}
+      question={question}
+      profileError={profileFailed}
+    />
   );
 }
 
@@ -184,6 +233,11 @@ export function WizardOverlay() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [rowCount, setRowCount] = useState<number | null>(null);
   const [selectedQuestion, setSelectedQuestion] = useState<string | null>(null);
+  // S17: which suggestion the user actually pressed, or null when the value is
+  // their own. It lives here, not in `QuestionStep`, so it survives that step
+  // unmounting: `Atrás` from a later step must not turn a typed question that
+  // happens to equal a suggestion into a pick.
+  const [pickedQuestion, setPickedQuestion] = useState<string | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Shared abort channel owned by the container and handed to the upload step,
@@ -246,10 +300,19 @@ export function WizardOverlay() {
     [goToStep],
   );
 
+  // S9: picking writes the one value and says where it came from (S17).
+  const handlePickQuestion = useCallback((question: string) => {
+    setPickedQuestion(question);
+    setSelectedQuestion(question);
+  }, []);
+
   // S9: typing writes the same single value a pick writes. An empty field is
   // "no question", not an empty question — otherwise `Continuar` would open on
-  // a blank prompt. Whitespace-only counts as empty for the same reason.
+  // a blank prompt. Whitespace-only counts as empty for the same reason. Any
+  // keystroke makes the value the user's own, so it stops being a pick no matter
+  // what the text says (S17).
   const handleQuestionChange = useCallback((value: string) => {
+    setPickedQuestion(null);
     setSelectedQuestion(value.trim() === '' ? null : value);
   }, []);
 
@@ -330,7 +393,8 @@ export function WizardOverlay() {
           <QuestionStep
             fileId={fileId}
             selectedQuestion={selectedQuestion}
-            onSelect={setSelectedQuestion}
+            pickedQuestion={pickedQuestion}
+            onSelect={handlePickQuestion}
             onQuestionChange={handleQuestionChange}
           />
         );
@@ -392,7 +456,7 @@ export function WizardOverlay() {
               );
             })}
           </ol>
-          {fileId ? (
+          {fileId != null ? (
             <RailFileCard fileName={fileName} rowCount={rowCount} />
           ) : (
             <p className="d-wizard-rail-note">
@@ -449,7 +513,9 @@ export function WizardOverlay() {
   return (
     <div className="d-wizard-frame">
       {fileId != null ? (
-        <FileProfileProvider fileId={fileId}>{sheet}</FileProfileProvider>
+        <FileProfileProvider key={fileId} fileId={fileId}>
+          {sheet}
+        </FileProfileProvider>
       ) : (
         sheet
       )}

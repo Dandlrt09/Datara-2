@@ -121,6 +121,11 @@ const uploadHarness = vi.hoisted(() => ({
     sample: unknown[];
   },
   profileLoading: false,
+  // S18: the profile query failed. The sheet must show the failure line and a
+  // `Reintentar` action instead of the counts, and `Reintentar` must call the
+  // query's own `refetch` (the spy below).
+  profileError: false,
+  profileRefetch: vi.fn(),
 }));
 
 vi.mock('../queries/useFiles', async () => {
@@ -154,12 +159,30 @@ vi.mock('../queries/useFiles', async () => {
     // Both the sheet (rail card / step-4 summary) and QuestionStep read the
     // same `useProfile`; the harness records every id and serves the profile
     // the current test configured.
+    //
+    // A single, un-keyed provider instance keeps serving the previous key's
+    // data while the next key loads — the transient both reviewers reported
+    // (R3-stale-profile). `FileProfileProvider` is keyed by `fileId` so a new
+    // file mounts a fresh hook whose retained value starts empty; the ref
+    // below models that per-instance retention.
     useProfile: (fileId: number | null) => {
       uploadHarness.profileCalls.push(fileId);
+      const retained = React.useRef<{
+        id: number | null;
+        data: typeof uploadHarness.profile;
+      }>({ id: fileId, data: uploadHarness.profile });
+      let data = uploadHarness.profile;
+      if (retained.current.id !== fileId) {
+        // The key changed: keep the previous file's data until this file's
+        // profile resolves. A fresh (keyed) mount never reaches this branch.
+        if (uploadHarness.profile == null) data = retained.current.data;
+        else retained.current = { id: fileId, data: uploadHarness.profile };
+      }
       return {
-        data: uploadHarness.profile,
+        data,
         isLoading: uploadHarness.profileLoading,
-        isError: false,
+        isError: uploadHarness.profileError,
+        refetch: uploadHarness.profileRefetch,
       };
     },
   };
@@ -277,6 +300,8 @@ beforeEach(() => {
   vi.mocked(writeWizardFlags).mockClear();
   uploadHarness.profile = null;
   uploadHarness.profileLoading = false;
+  uploadHarness.profileError = false;
+  uploadHarness.profileRefetch.mockClear();
   createSessionHarness.deferred = null;
   engagedAtCreateSessionStart.value = false;
   wizardRuntime.engaged = false;
@@ -742,6 +767,23 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     ).toBe('true');
   });
 
+  it('keeps a typed question in the field after Atrás back to step 3 (S17)', async () => {
+    await goToQuestion();
+    // Exactly a suggestion's text, so any value-only reading of "picked" would
+    // call this a pick the moment the step mounts again.
+    const typed = firstSuggestionQuestion();
+
+    fireEvent.change(ownInput(), { target: { value: typed } });
+    fireEvent.click(primary('Continuar'));
+    fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
+
+    // Step 3 mounted again: the field still shows what the user wrote, and the
+    // suggestion it happens to equal is not pressed, because nobody pressed it.
+    expect(ownInput().value).toBe(typed);
+    expect(suggestionButton(typed).getAttribute('aria-pressed')).toBe('false');
+    expect(echoQuestion()).toBe(typed);
+  });
+
   it('blocks the advance again when the field is emptied (S9/S12)', async () => {
     await goToQuestion();
 
@@ -824,5 +866,89 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     expect(document.querySelector('.d-wizard-summary-q')?.textContent).toBe(
       'mi propia pregunta',
     );
+  });
+
+  it('shows the profile failure and a Reintentar action on the rail card (S18/S13)', async () => {
+    uploadHarness.profileError = true;
+    await goToQuestion('ventas.csv');
+
+    const card = document.querySelector('.d-wizard-file-card') as HTMLElement;
+    // The file name stays visible.
+    expect(card.querySelector('.d-wizard-file-name')?.textContent).toBe(
+      'ventas.csv',
+    );
+    // The failure line replaces the counts.
+    expect(within(card).getByText('No pudimos leer el perfil')).toBeTruthy();
+    expect(
+      within(card).getByRole('button', { name: 'Reintentar' }),
+    ).toBeTruthy();
+    // Nothing invented: no counts and no `Perfil listo` while failed.
+    expect(card.querySelector('.d-wizard-file-meta')).toBeNull();
+    expect(within(card).queryByText('Perfil listo')).toBeNull();
+  });
+
+  it('shows the profile failure in the step-4 summary in place of the counts (S18/S11)', async () => {
+    uploadHarness.profileError = true;
+    await goToQuestion('ventas.csv');
+
+    fireEvent.click(suggestionButton(firstSuggestionQuestion()));
+    fireEvent.click(primary('Continuar'));
+
+    expect(screen.getByRole('heading', { name: 'Todo listo' })).toBeTruthy();
+    const summary = document.querySelector('.d-wizard-summary') as HTMLElement;
+    expect(within(summary).getByText('No pudimos leer el perfil')).toBeTruthy();
+    // The counts row is replaced, not accompanied.
+    expect(summary.querySelector('.d-wizard-summary-meta')).toBeNull();
+  });
+
+  it('calls the profile refetch once when Reintentar is pressed (S18)', async () => {
+    uploadHarness.profileError = true;
+    await goToQuestion('ventas.csv');
+
+    const card = document.querySelector('.d-wizard-file-card') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Reintentar' }));
+
+    expect(uploadHarness.profileRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the profile for the file it names, never the previous file (S18)', async () => {
+    uploadHarness.profile = PROFILE_FIVE_COLUMNS;
+    const rendered = await goToQuestion('primero.csv');
+
+    // The first file resolved: its counts are on the card.
+    const firstCard = document.querySelector('.d-wizard-file-card') as HTMLElement;
+    expect(firstCard.querySelector('.d-wizard-file-meta')?.textContent).toBe(
+      '12.480 filas · 5 columnas',
+    );
+
+    // A second file in the same session, with a new id whose profile has not
+    // resolved yet. Its card must show its own name and nothing from the first
+    // file's profile: a stale provider would keep the old counts.
+    fireEvent.click(screen.getByRole('button', { name: 'Atrás' }));
+    uploadHarness.profile = null;
+    uploadHarness.resolvedValue = { id: 43, row_count: 300 };
+    await act(async () => {
+      fireDrop(getDropzone(rendered.container), makeFile('segundo.csv'));
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: '¿Qué quieres saber?' }),
+      ).toBeTruthy(),
+    );
+
+    const secondCard = document.querySelector('.d-wizard-file-card') as HTMLElement;
+    expect(secondCard.querySelector('.d-wizard-file-name')?.textContent).toBe(
+      'segundo.csv',
+    );
+    // No counts from the first file, and no `Perfil listo` for unresolved data.
+    expect(secondCard.querySelector('.d-wizard-file-meta')).toBeNull();
+    expect(secondCard.textContent).not.toContain('12.480');
+    expect(within(secondCard).queryByText('Perfil listo')).toBeNull();
+    // The query was re-read for the new id, not left on the first file's.
+    expect(uploadHarness.profileCalls).toContain(42);
+    expect(uploadHarness.profileCalls).toContain(43);
+    expect(
+      uploadHarness.profileCalls[uploadHarness.profileCalls.length - 1],
+    ).toBe(43);
   });
 });

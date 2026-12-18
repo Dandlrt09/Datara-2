@@ -6,6 +6,13 @@ interface QuestionStepProps {
   fileId: number | null;
   /** The single chosen question (S9); null until one is picked or typed. */
   selectedQuestion: string | null;
+  /**
+   * Which suggestion the user actually pressed, or null when the value is the
+   * user's own. The parent owns it (S17) so it outlives this step unmounting:
+   * `Atrás` from a later step must not turn a typed question that happens to
+   * equal a suggestion into a pick.
+   */
+  pickedQuestion: string | null;
   /** Called with the picked suggestion; the parent owns the single value. */
   onSelect: (question: string) => void;
   /** Called with the raw field value on every keystroke (S9). */
@@ -24,6 +31,7 @@ interface QuestionStepProps {
 export function QuestionStep({
   fileId,
   selectedQuestion,
+  pickedQuestion,
   onSelect,
   onQuestionChange,
 }: QuestionStepProps) {
@@ -36,21 +44,27 @@ export function QuestionStep({
   // them unique without hardcoding one that a second mount would duplicate.
   const inputId = useId();
   const hintId = `${inputId}-hint`;
+  // S17: the origin of the single value is told explicitly, never inferred from
+  // string equality. `pickedQuestion` is the suggestion the user pressed and the
+  // parent keeps it, so a typed value that happens to equal a suggestion — at
+  // once, later when the profile resolves, or after `Atrás` mounts this step
+  // again — stays in the field, and a suggestion reads as pressed only when it
+  // was the press. The value must still be that suggestion: a pick can go stale
+  // when the set changes (S9 keeps one value).
+  const isPicked = pickedQuestion !== null && pickedQuestion === selectedQuestion;
   // The field carries only a question the user wrote. When the current value is
   // one of the suggestions, the pick is told by `aria-pressed` and by the echo,
   // so mirroring it here would print the same sentence twice on screen and hide
-  // the placeholder that invites writing your own.
-  const typedValue = suggestions.some(
-    (suggestion) => suggestion.question === selectedQuestion,
-  )
-    ? ''
-    : (selectedQuestion ?? '');
+  // the placeholder that invites writing your own (S9).
+  const typedValue = isPicked ? '' : (selectedQuestion ?? '');
+
+
 
   return (
     <>
       <div className="d-wizard-suggests" role="group" aria-label="Preguntas sugeridas">
         {suggestions.map((suggestion) => {
-          const selected = selectedQuestion === suggestion.question;
+          const selected = isPicked && suggestion.question === pickedQuestion;
           return (
             <button
               key={suggestion.question}
