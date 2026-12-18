@@ -214,8 +214,8 @@ export default function DataFolderScreen({
 
       {failure === "missing" && (
         <p className="d-entry-foot">
-          Si eliges una ruta que no existe, Datara la crea vacía: arrancaría un
-          perfil nuevo sin avisar.
+          Esa carpeta ya se creó vacía, así que un perfil nuevo empezaría ahí.
+          El aviso de arriba lo dice antes de confirmar.
         </p>
       )}
 

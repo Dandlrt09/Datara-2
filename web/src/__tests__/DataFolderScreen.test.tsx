@@ -315,11 +315,13 @@ describe("DataFolderScreen (S1/S6)", () => {
       /no encuentro la carpeta/i
     );
     expect(screen.getByText("no existe")).toBeTruthy();
-    expect(
-      screen.getByText(/arrancaría un perfil nuevo sin avisar/i)
-    ).toBeTruthy();
     // The endpoint does create a missing folder, so the screen must not
-    // promise the opposite.
+    // promise the opposite, and the footnote may not re-frame an already
+    // created folder as a future risk (R3-1).
+    expect(
+      screen.getByText(/Esa carpeta ya se creó vacía/i)
+    ).toBeTruthy();
+    expect(screen.queryByText(/arrancaría un perfil nuevo sin avisar/i)).toBeNull();
     expect(screen.queryByText(/no crea una carpeta vacía/i)).toBeNull();
   });
 });
