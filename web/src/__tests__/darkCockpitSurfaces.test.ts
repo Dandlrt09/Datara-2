@@ -46,6 +46,12 @@ const SURFACES = [
   "../components/DeleteAccountDialog.tsx",
   "../components/PendingDeletionScreen.tsx",
   "../components/profile/ProfileSectionIcon.tsx",
+  // The local entry family (entrada front, T1-T4): the welcome screen, the
+  // data-folder picker and the mandatory lock wall. They reached zero hex with
+  // the `.d-entry*` / `.d-wall*` classes, so the guard can hold them.
+  "../routes/FirstRunScreen.tsx",
+  "../routes/DataFolderScreen.tsx",
+  "../routes/LockStepScreen.tsx",
 ];
 
 /** The file the guard's own control case reads. It is the design system itself:
