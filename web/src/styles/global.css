@@ -4161,3 +4161,17 @@ already say which conversation is open. */
     min-width: 0;
   }
 }
+
+/* One centred block inside the door. The lost-key dead end sits between a
+   centred note and a centred foot, so leaving its heading and paragraph on the
+   left edge makes it read as a region that belongs to another screen. Only the
+   text centres: the lede's measure (46ch) keeps its left-aligned box width and
+   the block is centred with it, because a centred paragraph narrower than its
+   container must not hang off the left. */
+.d-entry-center {
+  text-align: center;
+}
+
+.d-entry-lede.d-entry-center {
+  margin-inline: auto;
+}

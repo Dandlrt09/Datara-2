@@ -432,10 +432,10 @@ export default function FirstRunScreen() {
         {/* The real dead end (S6): with neither the password nor the rescue key
             there is no way in, and Datara does not invent an email recovery. */}
         <hr className="d-entry-hairline" />
-        <h2 className="d-entry-title d-entry-title--sm">
+        <h2 className="d-entry-title d-entry-title--sm d-entry-center">
           Si perdiste las dos, no hay entrada
         </h2>
-        <p className="d-entry-lede">
+        <p className="d-entry-lede d-entry-center">
           La contraseña abre el perfil y la clave de rescate es la única copia de
           emergencia. Datara no guarda una versión legible de ninguna de las dos,
           así que no puede generar una nueva.
