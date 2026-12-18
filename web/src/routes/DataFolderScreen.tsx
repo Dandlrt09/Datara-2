@@ -58,8 +58,9 @@ function errorMessage(error: unknown): string {
   return "No se pudo guardar la carpeta. Prueba de nuevo.";
 }
 
-/** The well's state tag (board 06 / 08). */
-function wellTag(failure: FolderFailure | null): string {
+/** The well's state label (board 06 / 08): the good state is `vacía` too, so
+ * this names a state and not a failure. */
+function wellState(failure: FolderFailure | null): string {
   if (failure === "not_writable") return "solo lectura";
   if (failure === "missing") return "no existe";
   return "vacía";
@@ -185,7 +186,7 @@ export default function DataFolderScreen({
         <span className="d-pathbox-path" lang="en">
           {attempted}
         </span>
-        <span className="d-pathbox-tag">{wellTag(failure)}</span>
+        <span className="d-pathbox-tag">{wellState(failure)}</span>
       </div>
 
       {failure === "not_writable" && (
@@ -203,9 +204,8 @@ export default function DataFolderScreen({
       )}
 
       <p className="d-field-hint">
-        Carpeta recomendada: <strong>{defaultPath}</strong>. La carpeta se crea
-        si no existe; puedes cambiarla hoy y, después, solo desde Ajustes con un
-        reinicio.
+        Carpeta recomendada: <strong>{defaultPath}</strong>. Puedes cambiarla hoy
+        y, después, solo desde Ajustes con un reinicio.
       </p>
 
       <p className="d-entry-note">
@@ -214,7 +214,7 @@ export default function DataFolderScreen({
 
       {failure === "missing" && (
         <p className="d-entry-foot">
-          Datara no crea una carpeta vacía con el mismo nombre: eso arrancaría un
+          Si eliges una ruta que no existe, Datara la crea vacía: arrancaría un
           perfil nuevo sin avisar.
         </p>
       )}
@@ -244,6 +244,12 @@ export default function DataFolderScreen({
           )}
         </div>
         <div style={stackStyle}>
+          {/* The client cannot tell whether the typed path exists, so the
+              warning is unconditional and honest: the endpoint creates a
+              missing folder (T7, hallazgo 10). */}
+          <p className="d-field-hint">
+            Si la carpeta no existe, Datara la crea.
+          </p>
           <button
             type="submit"
             className="d-btn d-btn-primary d-btn-lg d-btn-block"

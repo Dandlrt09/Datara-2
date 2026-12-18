@@ -220,6 +220,63 @@ describe("DataFolderScreen (S1/S6)", () => {
     expect(screen.getByText("vacía")).toBeTruthy();
   });
 
+  it("warns that a missing folder is created before the analyst confirms", () => {
+    renderScreen();
+
+    expect(
+      screen.getByText("Si la carpeta no existe, Datara la crea.")
+    ).toBeTruthy();
+    expect(chooseMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the resolved path the server decided, not the typed one", async () => {
+    chooseMock.mockResolvedValue({
+      ...UNDECIDED,
+      decided: true,
+      path: "/datos/resuelta",
+      synced_client: null,
+    });
+    renderScreen();
+
+    fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
+      target: { value: "/datos/con/../resuelta" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+
+    expect(await screen.findByText("/datos/resuelta")).toBeTruthy();
+    expect(screen.queryByText("/datos/con/../resuelta")).toBeNull();
+  });
+
+  it("keeps describing the attempted folder while the analyst edits the path", async () => {
+    const error = new ApiError(422, {
+      detail: {
+        code: "path_not_writable",
+        message:
+          "No se puede escribir en la carpeta de datos: /primera/carpeta. Elige otra ruta.",
+      },
+    });
+    setDecisionError(error);
+    chooseMock.mockRejectedValue(error);
+    renderScreen();
+
+    const input = screen.getByLabelText("Carpeta de datos") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "/primera/carpeta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+    await waitFor(() =>
+      expect(chooseMock).toHaveBeenCalledWith("/primera/carpeta")
+    );
+
+    // The well names the folder that failed and its state...
+    expect(screen.getByText("/primera/carpeta")).toBeTruthy();
+    expect(screen.getByText("solo lectura")).toBeTruthy();
+
+    // ...while the field shows what the analyst is typing now.
+    fireEvent.change(input, { target: { value: "/segunda/carpeta" } });
+    expect(input.value).toBe("/segunda/carpeta");
+    expect(screen.getByText("/primera/carpeta")).toBeTruthy();
+    expect(screen.queryByText("/segunda/carpeta")).toBeNull();
+  });
+
   it("shows the not-writable error and still offers another folder", () => {
     setDecisionError(
       new ApiError(422, {
@@ -261,5 +318,8 @@ describe("DataFolderScreen (S1/S6)", () => {
     expect(
       screen.getByText(/arrancaría un perfil nuevo sin avisar/i)
     ).toBeTruthy();
+    // The endpoint does create a missing folder, so the screen must not
+    // promise the opposite.
+    expect(screen.queryByText(/no crea una carpeta vacía/i)).toBeNull();
   });
 });
