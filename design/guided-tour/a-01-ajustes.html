@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tour de bienvenida · A — 1/6 Ajustes</title>
+<style>
+  :root {
+    --bg-base: #0A0B0D;
+    --surface: #101216;
+    --surface-sunken: #0d0e10;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-focus-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --slow: 280ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+  .shell { display: flex; height: 100vh; overflow: hidden; position: relative; }
+  .nav {
+    width: 240px; flex: none; background: var(--surface);
+    border-right: 1px solid var(--border-subtle);
+    padding: 16px 12px; display: flex; flex-direction: column; gap: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; font-size: 15px; font-weight: 500; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+  .nav-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .nav-item {
+    display: flex; align-items: center; gap: 12px; padding: 8px 10px;
+    border-radius: 8px; color: var(--ink-dim); text-decoration: none; font-weight: 500;
+  }
+  .nav-item svg { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; }
+  .nav-item[aria-current="page"] { background: var(--accent-subtle); color: var(--accent-soft); }
+  .nav-foot {
+    margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 8px;
+    color: var(--ink); text-decoration: none; border-radius: 8px;
+    transition: background var(--fast) var(--ease);
+  }
+  .nav-foot:hover { background: var(--surface-raised); }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 9999px; background: var(--surface-raised);
+    border: 1px solid var(--border-hover); display: grid; place-items: center; font-size: 12px; font-weight: 500;
+  }
+  .user-lines { display: flex; flex-direction: column; font-size: 12px; line-height: 16px; }
+  .user-lines .sub { color: var(--ink-dim); }
+
+  /* ── chat de fondo ──────────────────────────────────────── */
+  .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .thread { flex: 1; min-height: 0; overflow: hidden; padding: 32px 0 8px; }
+  .column { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 24px; }
+  .msg { margin-bottom: 16px; }
+  .msg-user {
+    margin-left: auto; max-width: 78%; background: var(--accent); color: var(--on-accent);
+    border-radius: 12px; padding: 10px 14px; width: fit-content;
+  }
+  .msg-bot {
+    background: var(--surface); border: 1px solid var(--border-subtle);
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .msg-bot p { margin: 0 0 8px; }
+  .msg-bot p:last-child { margin: 0; }
+  .table {
+    border: 1px solid var(--border-subtle); border-radius: 8px; overflow: hidden;
+    font-family: var(--mono); font-size: 12px; line-height: 16px; margin: 10px 0 0;
+  }
+  .table .row { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--gridline); }
+  .table .row:last-child { border-bottom: 0; }
+  .table .row > span { padding: 6px 10px; }
+  .table .row > span:last-child { text-align: right; }
+  .table .head { color: var(--ink-dim); }
+
+  .composer { padding: 0 0 20px; }
+  .composer .column { display: flex; gap: 8px; align-items: center; }
+  .field {
+    flex: 1; background: var(--surface); border: 1px solid var(--border-subtle);
+    border-radius: 10px; padding: 12px 14px; color: var(--ink-dim);
+  }
+  .send {
+    width: 36px; height: 36px; border-radius: 8px; border: 0; background: var(--accent);
+    color: var(--on-accent); display: grid; place-items: center;
+  }
+  .send svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  /* ── la pantalla de este paso (detrás del velo) ─────────── */
+  .screen { flex: 1; min-height: 0; overflow: hidden; padding: 32px 24px; }
+  .screen-inner { max-width: 760px; margin: 0 auto; }
+  .screen h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .lede { color: var(--ink-dim); margin: 0 0 20px; }
+  .panel { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+  .panel-title { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim); margin: 0 0 10px; }
+  .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+  .kv-key { color: var(--ink-dim); }
+  .mono { font-family: var(--mono); font-size: 13px; line-height: 18px; }
+  .panel .btn { margin-top: 10px; }
+
+  /* ── el velo y el ancla ─────────────────────────────────── */
+  .scrim { position: absolute; inset: 0; background: rgba(6, 7, 9, 0.72); }
+
+  .anchor {
+    position: absolute; left: 12px; top: 190px; width: 216px; height: 38px;
+    display: flex; align-items: center; gap: 12px; padding: 8px 10px;
+    background: var(--surface-raised); border-radius: 8px; color: var(--ink); font-weight: 500;
+    box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px rgba(46, 125, 255, 0.16);
+  }
+  .anchor svg { width: 20px; height: 20px; flex: none; stroke: var(--accent-soft); fill: none; stroke-width: 1.7; }
+
+  /* ── la tarjeta ─────────────────────────────────────────── */
+  .card {
+    position: absolute; left: 242px; top: 164px; width: 340px;
+    background: var(--surface-raised); border: 1px solid var(--border-hover);
+    border-radius: 12px; box-shadow: var(--shadow-lg); padding: 16px;
+    animation: d-rise var(--slow) var(--ease) both;
+  }
+  @keyframes d-rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .card::before {
+    content: ""; position: absolute; left: -6px; top: 40px; width: 10px; height: 10px;
+    background: var(--surface-raised); border-left: 1px solid var(--border-hover);
+    border-bottom: 1px solid var(--border-hover); transform: rotate(45deg);
+  }
+  .eyebrow {
+    font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-dim); margin: 0 0 6px;
+  }
+  h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 4px; }
+  .body { color: var(--ink-dim); font-size: 13px; line-height: 20px; margin: 0 0 14px; }
+
+  .dots { display: flex; align-items: center; gap: 5px; margin: 0 0 14px; padding: 0; list-style: none; }
+  .dots li { height: 3px; flex: 1; border-radius: 9999px; background: var(--gridline); }
+  .dots li[data-state="done"] { background: var(--accent-soft); }
+  .dots li[data-state="current"] { background: var(--accent); }
+
+  .foot { display: flex; align-items: center; gap: 8px; }
+  .spacer { flex: 1; }
+  .btn {
+    font: inherit; font-size: 13px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 7px 14px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-primary { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: transparent; color: var(--ink); border-color: var(--border-subtle); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.04); color: var(--ink); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    .card { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="nav" aria-label="Navegación principal">
+    <div class="brand"><span class="dot"></span> Datara</div>
+    <ul class="nav-list">
+      <li><a class="nav-item" id="nav-chat" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6.5A8 8 0 0 1 11 4h2a8 8 0 0 1 8 8Z"/></svg>Chat</a></li>
+      <li><a class="nav-item" id="nav-files" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>Archivos</a></li>
+      <li><a class="nav-item" id="nav-archives" href="#">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 8v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8M4 8l2-4h12l2 4M10 12h4"/></svg>Historial</a></li>
+      <li><a class="nav-item" id="nav-settings" href="#" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>Ajustes</a></li>
+    </ul>
+    <a class="nav-foot" id="nav-profile" href="#" aria-label="Perfil de Daniel">
+      <span class="avatar" aria-hidden="true">D</span>
+      <span class="user-lines"><b>Daniel</b><span class="sub">Local</span></span>
+    </a>
+  </aside>
+
+  <div class="chat" aria-hidden="true">
+    <div class="screen">
+      <div class="screen-inner">
+        <h1>Ajustes</h1>
+        <p class="lede">Proveedor, modelo y privacidad de la app.</p>
+
+        <section class="panel">
+          <h2 class="panel-title">Proveedor</h2>
+          <div class="kv">
+            <span class="kv-key">OpenRouter</span>
+            <span class="mono">openai/gpt-4o-mini</span>
+          </div>
+          <button class="btn btn-secondary" type="button">Probar conexión</button>
+        </section>
+
+        <section class="panel">
+          <h2 class="panel-title">Apariencia</h2>
+          <div class="kv">
+            <span class="kv-key">Tema</span>
+            <span>Oscuro</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2 class="panel-title">Privacidad</h2>
+          <div class="kv">
+            <span class="kv-key">Modo local</span>
+            <span>Activo</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="scrim"></div>
+
+  <div class="anchor" aria-hidden="true">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>
+    Ajustes
+  </div>
+
+  <section class="card" role="dialog" aria-labelledby="tour-title">
+    <p class="eyebrow">Paso 1 de 6</p>
+    <h2 id="tour-title">Ajustes</h2>
+    <p class="body">Aquí configuras el proveedor, pegas tu API key y eliges el modelo por defecto: es lo primero que conviene dejar listo antes de preguntar.</p>
+
+    <ol class="dots" aria-hidden="true">
+      <li data-state="current"></li>
+      <li></li>
+      <li></li>
+      <li></li>
+      <li></li>
+      <li></li>
+    </ol>
+
+    <div class="foot">
+      <button class="btn btn-ghost">Omitir</button>
+      <span class="spacer"></span>
+      <button class="btn btn-secondary">Atrás</button>
+      <button class="btn btn-primary">Siguiente</button>
+    </div>
+  </section>
+</div>
+</body>
+</html>
