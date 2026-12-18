@@ -1,20 +1,27 @@
 /**
- * The guided first-boot tour, rendered as a rail (F4 / T4, S1–S6, direction B,
- * D1–D5).
+ * The guided first-boot tour, rendered as a rail (F4 / T4, S1–S6, S10, S11,
+ * direction B, D1–D8).
  *
- * It walks the app's tabs, not the chat: every step keeps the route to open and
- * the tour navigates there through the `onGoTo` prop the shell hands in, so the
- * real section shows behind the rail. The rail is pinned to the top-right of the
- * content area and its scrim covers only that area, so the sidebar stays legible
- * (S1): there is no spotlight hole cut over the anchor, and the sidebar entry
- * that leads to the current step is never highlighted.
+ * It opens with a welcome (D6/S10) that says what Datara is and how it works
+ * before any menu is shown, and that welcome navigates NOWHERE (D7): the screen
+ * the analyst was on stays behind the rail. From the second row on it walks the
+ * app's tabs: every later step keeps the route to open and the tour navigates
+ * there through the `onGoTo` prop the shell hands in, so the real section shows
+ * behind the rail. The rail is pinned to the top-right of the content area and
+ * its scrim covers only that area, so the sidebar stays legible (S1): there is
+ * no spotlight hole cut over the anchor.
  *
- * The rail is a list (D1): six rows, each a button, with the rows before the
+ * The rail is a list (D1): seven rows, each a button, with the rows before the
  * current one marked done, the current one expanded (only it shows its body,
  * S3/S4) and the rows after it dimmed. Jumping to a row makes it current and
  * navigates to its route, so the eyebrow, the current row and the screen on
  * display always agree (S6/D3). The closing step hands the analyst to the
  * provider wizard (`/app/setup`).
+ *
+ * Perfil is not a menu entry but the user block at the bottom of the sidebar, so
+ * the Perfil step rings that block instead of pointing at a nav item (S11/D8).
+ * The ring is a class toggled by an effect: nothing measures or positions
+ * anything, because the anchor-measurement code is gone and stays gone.
  *
  * Navigation is a prop, never an import: the component stays renderable without
  * a Router (the specs render it bare) and every DOM/imperative navigation still
@@ -60,14 +67,31 @@ export const useGuidedTourStore = create<GuidedTourUiState>((set) => ({
 }));
 
 interface TourStep {
-  /** Route the step opens so its own section shows behind the rail. */
-  route: string;
+  /**
+   * Route the step opens so its own section shows behind the rail, or `null`
+   * for a step that navigates nowhere -- the welcome (S10/D7).
+   */
+  route: string | null;
+  /**
+   * Optional `data-tour` anchor this step points at OUTSIDE the rail, e.g. the
+   * sidebar's user block for Perfil (S11). It is looked up by attribute and
+   * given the `.d-tour-focus` ring: no measurement, no positioning.
+   */
+  highlight?: string;
   title: string;
   body: string;
 }
 
 /** The walk, in order. The last step is the one that finishes the tour. */
 export const TOUR_STEPS: TourStep[] = [
+  // The welcome. No route on purpose: the walk starts walking the tabs on the
+  // second row, so the analyst reads what Datara is before the screen changes
+  // under the rail (S10/D7).
+  {
+    route: null,
+    title: "Empieza",
+    body: "Datara es tu analista: subes un archivo, le preguntas en tus palabras y te responde con tablas.",
+  },
   {
     route: "/app/settings",
     title: "Ajustes",
@@ -76,7 +100,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     route: "/app/chat",
     title: "Chat",
-    body: "Escribes tu pregunta, adjuntas un archivo y Datara responde con tablas.",
+    body: "Adjuntas un archivo, escribes tu pregunta y Datara responde con tablas.",
   },
   {
     route: "/app/files",
@@ -90,6 +114,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     route: "/app/profile",
+    highlight: "nav-profile",
     title: "Perfil",
     body: "Tu nombre, la contraseña y, en modo local, el bloqueo.",
   },
@@ -131,18 +156,29 @@ export function GuidedTour({
   }, [markTutorialSeen, onClose]);
 
   // Open the step's own section, so the walk shows the real tab behind the rail
-  // instead of merely talking about it. It also fires on mount: the first step
-  // is Ajustes, which is where the copy tells the analyst to start. Jumping to a
-  // row goes through here too, so the route and the current row never diverge.
+  // instead of merely talking about it. Jumping to a row goes through here too,
+  // so the route and the current row never diverge. The welcome has no route and
+  // navigates nowhere (S10/D7): the screen the analyst was on stays put.
   useEffect(() => {
-    onGoTo(step.route);
+    if (step.route) onGoTo(step.route);
   }, [onGoTo, step.route]);
+
+  // Point at what the rail cannot show (S11): while a step carries an anchor,
+  // that element wears the `.d-tour-focus` ring. It is a class toggled here and
+  // removed on cleanup -- a highlight, not the old spotlight, so nothing is
+  // measured, positioned or cut out (D8).
+  useEffect(() => {
+    if (!step.highlight) return;
+    const target = document.querySelector(`[data-tour="${step.highlight}"]`);
+    target?.classList.add("d-tour-focus");
+    return () => target?.classList.remove("d-tour-focus");
+  }, [step.highlight]);
 
   // The closing step leaves the analyst where its copy points: the provider
   // wizard, to configure the API key. This is the one close that navigates;
   // skip and Escape just close.
   const finish = useCallback(() => {
-    onGoTo(step.route);
+    if (step.route) onGoTo(step.route);
     close();
   }, [close, onGoTo, step.route]);
 
@@ -191,12 +227,17 @@ export function GuidedTour({
             const state =
               stepIndex < index ? "done" : stepIndex === index ? "current" : "next";
             return (
-              <li key={tourStep.route}>
+              <li key={tourStep.title}>
                 <button
                   type="button"
                   className="d-tour-step"
                   data-state={state}
                   aria-current={state === "current" ? "step" : undefined}
+                  // The current row marks itself when it points outside the
+                  // rail, so the ring on the sidebar has a visible source (S11).
+                  data-points-at={
+                    state === "current" ? tourStep.highlight : undefined
+                  }
                   onClick={() => setIndex(stepIndex)}
                 >
                   <span className="d-tour-step-row">

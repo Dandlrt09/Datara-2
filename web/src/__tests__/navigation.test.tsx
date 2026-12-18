@@ -228,12 +228,13 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
     skip.click();
 
     // The settings read never resolved, so the shell cannot know the analyst is
-    // unconfigured: it closes the tour without navigating. The tour's own step
-    // put the analyst on Ajustes; the hand-off to `/app/setup` must not happen.
+    // unconfigured: it closes the tour without navigating. The welcome step
+    // navigates nowhere, so the analyst is still on the chat they landed in;
+    // the hand-off to `/app/setup` must not happen.
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /recorrido guiado/i })).toBeNull(),
     );
-    expect(screen.getByTestId("settings-view")).toBeTruthy();
+    expect(screen.getByTestId("chat-view")).toBeTruthy();
     expect(screen.queryByTestId("setup-view")).toBeNull();
   });
 
@@ -262,11 +263,11 @@ describe("Ajustes — una sola pantalla y el aterrizaje de primer uso", () => {
     skip.click();
 
     // A definite "configured" answer is not a hand-off either: the analyst
-    // stays where the tour's own step put them, not in the provider wizard.
+    // stays on the chat they landed in, not in the provider wizard.
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: /recorrido guiado/i })).toBeNull(),
     );
-    expect(screen.getByTestId("settings-view")).toBeTruthy();
+    expect(screen.getByTestId("chat-view")).toBeTruthy();
     expect(screen.queryByTestId("setup-view")).toBeNull();
   });
 

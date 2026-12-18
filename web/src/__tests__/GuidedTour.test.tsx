@@ -1,13 +1,16 @@
-/* Guided first-boot tour (F4 / T4, S1–S6, D1–D5).
+/* Guided first-boot tour (F4 / T4, S1–S6, S10, S11, D1–D8).
  *
  * The behaviours pinned here are the ones the frente promised:
  *   - it shows on the first entry of a profile that never saw it (S3 flag false),
  *   - it never shows for a profile whose flag is true (S3),
  *   - it never shows while the lock step is pending (it sits behind that gate),
- *   - it is a rail with a header, six step rows and a footer; only the current
+ *   - it is a rail with a header, seven step rows and a footer; only the current
  *     row expands its body, and a row jump navigates to its route (S1–S4/S6),
- *   - it walks the sidebar tabs: every step opens its own section through the
- *     shell's `onGoTo`, and the closing step lands in the provider wizard (S2/S6),
+ *   - it opens on a welcome that explains Datara and navigates nowhere (S10),
+ *   - it walks the sidebar tabs from the second row on: every later step opens
+ *     its own section through the shell's `onGoTo`, and the closing step lands in
+ *     the provider wizard (S2/S6),
+ *   - the Perfil row rings the sidebar's user block and measures nothing (S11),
  *   - skip and the final step both mark it through the API and close it (S2/S3),
  *   - a failed mark closes it for THIS session anyway and does not fake the flag (D5).
  *
@@ -34,6 +37,7 @@ vi.mock("../routes/SettingsView", () => ({
   default: () => <div data-testid="settings-view">Settings</div>,
 }));
 vi.mock("../routes/ArchiveList", () => ({ default: () => <div>Archives</div> }));
+vi.mock("../routes/ProfileView", () => ({ default: () => <div>Profile</div> }));
 vi.mock("../routes/LockStepScreen", () => ({ default: () => <div>Lock step</div> }));
 
 const { useMeMock, useLocalProfileStatusMock } = vi.hoisted(() => ({
@@ -247,11 +251,17 @@ describe("guided tour gate", () => {
     renderShell();
 
     expect(await screen.findByRole("dialog", TOUR_DIALOG)).toBeTruthy();
-    expect(screen.getByText("Primera vez · paso 1 de 6")).toBeTruthy();
-    // The step points at the sidebar entry it opens, and the shell's navigator
-    // is wired in: the real Ajustes section shows behind the card.
+    expect(screen.getByText("Primera vez · paso 1 de 7")).toBeTruthy();
+    // The sidebar is still there for the analyst to read (S1), including the
+    // user block the Perfil step points at (S11).
     expect(document.querySelector('[data-tour="nav-settings"]')).toBeTruthy();
-    expect(await screen.findByTestId("settings-view")).toBeTruthy();
+    expect(document.querySelector('[data-tour="nav-profile"]')).toBeTruthy();
+    // The welcome navigates nowhere (S10): the screen the analyst was on -- the
+    // chat they landed in -- is still the one behind the rail, not Ajustes.
+    expect(
+      await screen.findByText("Nuevo chat", undefined, { timeout: 5000 }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId("settings-view")).toBeNull();
   });
 
   it("never shows for a profile whose flag is already true", async () => {
@@ -289,15 +299,32 @@ describe("guided tour gate", () => {
   // so the tour has no manual reopen from the UI: wizard 1 is one-pass.
 });
 
-/* S2 / the walk navigates the tabs. Each step opens its own section through the
- * `onGoTo` prop the shell hands in (a real `useNavigate`), and the closing step
- * returns the analyst to Ajustes to configure the API key. Navigation is a prop,
- * never an import: the component stays renderable bare, as these specs do. */
+/* S2/S6/S10 / the walk navigates the tabs, from the second row on. The first
+ * row is the welcome (S10): it says what Datara is and does NOT navigate, so the
+ * screen the analyst was on stays behind the rail. Every later step opens its own
+ * section through the `onGoTo` prop the shell hands in (a real `useNavigate`), and
+ * the closing step returns the analyst to the provider wizard. Navigation is a
+ * prop, never an import: the component stays renderable bare, as these specs do. */
 describe("guided tour navigation", () => {
-  it("opens Ajustes on the first step, so the section shows behind the card", () => {
+  it("opens on the welcome and navigates nowhere", () => {
     const { onGoTo } = renderTour();
 
-    expect(screen.getByText("Primera vez · paso 1 de 6")).toBeTruthy();
+    expect(screen.getByText("Primera vez · paso 1 de 7")).toBeTruthy();
+    // The welcome explains the app before any tab is walked (D7/S10).
+    expect(
+      screen.getByText(
+        "Datara es tu analista: subes un archivo, le preguntas en tus palabras y te responde con tablas.",
+      ),
+    ).toBeTruthy();
+    expect(onGoTo).not.toHaveBeenCalled();
+  });
+
+  it("starts walking the tabs only from the second row on", () => {
+    const { onGoTo } = renderTour();
+
+    expect(onGoTo).not.toHaveBeenCalled();
+    advance(1);
+
     expect(onGoTo).toHaveBeenCalledTimes(1);
     expect(onGoTo).toHaveBeenLastCalledWith("/app/settings");
   });
@@ -306,11 +333,11 @@ describe("guided tour navigation", () => {
     fetchMock.mockResolvedValue(answer204());
     const { onClose, onGoTo } = renderTour();
 
-    advance(5);
-    expect(screen.getByText("Primera vez · paso 6 de 6")).toBeTruthy();
+    advance(6);
+    expect(screen.getByText("Primera vez · paso 7 de 7")).toBeTruthy();
 
-    // One navigation per step change: Ajustes, Chat, Files, Archives, Perfil
-    // and the closing step into the provider wizard (L11).
+    // One navigation per step change AFTER the welcome: Ajustes, Chat, Files,
+    // Archives, Perfil and the closing step into the provider wizard (L11).
     expect(onGoTo.mock.calls.map(([route]) => route)).toEqual([
       "/app/settings",
       "/app/chat",
@@ -326,13 +353,16 @@ describe("guided tour navigation", () => {
   });
 });
 
-/* S1-S6 / the rail. The floating card is gone: the tour is a fixed rail with a
- * header, six step rows -- only the current one expands its body -- and a
- * footer whose primary action closes on the last step. A rail row is a button,
- * so jumping to one makes it current and navigates to its route, and the
- * eyebrow, the current row and the screen always agree (D3). */
+/* S1-S6/S10/S11 / the rail. The floating card is gone: the tour is a fixed rail
+ * with a header, seven step rows -- the welcome first, then the tabs -- only the
+ * current one expanding its body, and a footer whose primary action closes on the
+ * last step. A rail row is a button, so jumping to one makes it current and
+ * navigates to its route, and the eyebrow, the current row and the screen always
+ * agree (D3). The Perfil row rings the sidebar's user block, because Perfil is not
+ * a menu entry but the user block itself (S11). */
 describe("guided tour rail", () => {
   const TITLES = [
+    "Empieza",
     "Ajustes",
     "Chat",
     "Archivos",
@@ -341,17 +371,19 @@ describe("guided tour rail", () => {
     "Configura tu proveedor",
   ];
   const BODIES = [
+    "Datara es tu analista: subes un archivo, le preguntas en tus palabras y te responde con tablas.",
     "Proveedor, clave y modelo. Conviene dejarlo listo antes de preguntar.",
-    "Escribes tu pregunta, adjuntas un archivo y Datara responde con tablas.",
+    "Adjuntas un archivo, escribes tu pregunta y Datara responde con tablas.",
     "Subes y ordenas los archivos que después analizas desde el Chat.",
     "Los análisis que guardas, listos para volver a consultarlos.",
     "Tu nombre, la contraseña y, en modo local, el bloqueo.",
     "Te dejo en el asistente: proveedor, clave y prueba de conexión.",
   ];
 
-  /** The six step buttons, in order, from the rail's own list. */
+  /** The seven step buttons, in order, from the rail's own list. Scoped to the
+   * dialog: the shell around it renders lists of its own (sessions, files). */
   const stepRows = () => {
-    const list = screen.getByRole("list");
+    const list = within(screen.getByRole("dialog", TOUR_DIALOG)).getByRole("list");
     return within(list)
       .getAllByRole("listitem")
       .map((item) => within(item).getByRole("button"));
@@ -365,11 +397,11 @@ describe("guided tour rail", () => {
     ).toBeTruthy();
   });
 
-  it("lists six rows with their number and title, in order", () => {
+  it("lists the seven rows with their number and title, in order", () => {
     renderTour();
 
     const rows = stepRows();
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     TITLES.forEach((title, index) => {
       expect(within(rows[index]).getByText(title)).toBeTruthy();
       expect(within(rows[index]).getByText(String(index + 1))).toBeTruthy();
@@ -379,7 +411,15 @@ describe("guided tour rail", () => {
   it("names the position in the eyebrow", () => {
     renderTour();
 
-    expect(screen.getByText("Primera vez · paso 1 de 6")).toBeTruthy();
+    expect(screen.getByText("Primera vez · paso 1 de 7")).toBeTruthy();
+  });
+
+  it("keeps the total in the eyebrow on the last row", () => {
+    renderTour();
+
+    advance(6);
+
+    expect(screen.getByText("Primera vez · paso 7 de 7")).toBeTruthy();
   });
 
   it("expands only the current step's body", () => {
@@ -391,13 +431,27 @@ describe("guided tour rail", () => {
     });
   });
 
+  // L4.2: the analyst attaches first and asks afterwards, so the Chat body says
+  // it in that order (S4).
+  it("tells the Chat step to attach before asking", () => {
+    renderTour();
+
+    fireEvent.click(stepRows()[2]);
+
+    expect(
+      within(stepRows()[2]).getByText(
+        "Adjuntas un archivo, escribes tu pregunta y Datara responde con tablas.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("makes a clicked row current and navigates to its route", () => {
     const { onGoTo } = renderTour();
 
     fireEvent.click(stepRows()[3]);
 
-    expect(onGoTo).toHaveBeenLastCalledWith("/app/archives");
-    expect(screen.getByText("Primera vez · paso 4 de 6")).toBeTruthy();
+    expect(onGoTo).toHaveBeenLastCalledWith("/app/files");
+    expect(screen.getByText("Primera vez · paso 4 de 7")).toBeTruthy();
     expect(stepRows()[3].getAttribute("aria-current")).toBe("step");
     expect(screen.getByText(BODIES[3])).toBeTruthy();
   });
@@ -408,10 +462,42 @@ describe("guided tour rail", () => {
     expect(screen.getByRole("button", { name: "Siguiente" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Terminar" })).toBeNull();
 
-    advance(5);
+    advance(6);
 
     expect(screen.getByRole("button", { name: "Terminar" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Siguiente" })).toBeNull();
+  });
+
+  // S11: Perfil is the user block at the bottom of the sidebar, not a menu
+  // entry, so the rail rings that block -- a class, no measurement. The shell
+  // renders the real `data-tour="nav-profile"` anchor here.
+  it("rings the profile block only while the Perfil row is current", async () => {
+    useMeMock.mockReturnValue(me(false));
+    const hasRing = () =>
+      Boolean(
+        document
+          .querySelector('[data-tour="nav-profile"]')
+          ?.classList.contains("d-tour-focus"),
+      );
+
+    renderShell();
+
+    expect(await screen.findByRole("dialog", TOUR_DIALOG)).toBeTruthy();
+    // The welcome is current and points at nothing: no ring yet.
+    expect(hasRing()).toBe(false);
+
+    fireEvent.click(stepRows()[5]);
+
+    expect(screen.getByText("Primera vez · paso 6 de 7")).toBeTruthy();
+    expect(hasRing()).toBe(true);
+    // ...and the row marks itself as the one pointing outside the rail.
+    expect(stepRows()[5].getAttribute("data-points-at")).toBe("nav-profile");
+
+    // Leaving Perfil takes the ring off again: it is a highlight, not a state.
+    fireEvent.click(stepRows()[0]);
+
+    expect(hasRing()).toBe(false);
+    expect(stepRows()[0].getAttribute("data-points-at")).toBeNull();
   });
 });
 
@@ -436,8 +522,8 @@ describe("guided tour completion", () => {
     fetchMock.mockResolvedValue(answer204());
     const { onClose } = renderTour();
 
-    advance(5);
-    expect(screen.getByText("Primera vez · paso 6 de 6")).toBeTruthy();
+    advance(6);
+    expect(screen.getByText("Primera vez · paso 7 de 7")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Terminar" }));
 

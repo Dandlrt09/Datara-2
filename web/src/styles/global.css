@@ -3729,6 +3729,23 @@ already say which conversation is open. */
   opacity: 0.6;
 }
 
+/* The current row marks itself when it points at something outside the rail
+   (S11): the ring below lands on the sidebar, so the rail has to say where it
+   came from. An inner bar, not a new box. */
+.d-tour-step[data-points-at] {
+  box-shadow: inset 3px 0 0 var(--d-accent);
+}
+
+/* S11/D8: the focus ring on the element a step points at -- today the sidebar's
+   user block, because Perfil is not a menu entry. It is a HIGHLIGHT: an outline
+   and a soft glow, so nothing is measured, positioned or cut out of the scrim.
+   Neither property touches a line box, so the layout guard of S8 still holds. */
+.d-tour-focus {
+  outline: 2px solid var(--d-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px rgba(46, 125, 255, 0.22);
+}
+
 .d-tour-step-body {
   display: block;
   margin: 6px 0 0 30px;
