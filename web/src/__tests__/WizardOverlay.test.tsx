@@ -103,6 +103,13 @@ const uploadHarness = vi.hoisted(() => ({
       row_count?: number | null;
     }>;
   },
+  // What the mocked sheet switch resolves with (S15): the picker hands the
+  // chosen sheet's file id to `onUploaded`, not the upload's.
+  selectSheetResult: null as null | {
+    file_id: number;
+    sheet_name: string | null;
+    row_count: number | null;
+  },
   profileCalls: [] as Array<number | null>,
   // Profile the mocked `useProfile` hands back. `null` with `profileLoading`
   // false is "no profile"; `profileLoading` true is the in-flight window. T3
@@ -140,7 +147,7 @@ vi.mock('../queries/useFiles', async () => {
       return { mutateAsync, isPending, isError: false, error: null };
     },
     useSelectFileSheet: () => ({
-      mutateAsync: vi.fn(),
+      mutateAsync: vi.fn(() => Promise.resolve(uploadHarness.selectSheetResult)),
       isPending: false,
       isError: false,
     }),
@@ -160,6 +167,7 @@ vi.mock('../queries/useFiles', async () => {
 
 // Import after mocking
 import { WizardOverlay } from '../components/WizardOverlay';
+import { writeWizardFlags } from '../lib/wizardStorage';
 
 function makeFile(name = 'data.csv') {
   return new File(['a,b\n1,2'], name, { type: 'text/csv' });
@@ -264,7 +272,9 @@ beforeEach(() => {
   uploadHarness.calls = 0;
   uploadHarness.resolvedValue = null;
   uploadHarness.deferred = null;
+  uploadHarness.selectSheetResult = null;
   uploadHarness.profileCalls.length = 0;
+  vi.mocked(writeWizardFlags).mockClear();
   uploadHarness.profile = null;
   uploadHarness.profileLoading = false;
   createSessionHarness.deferred = null;
@@ -493,6 +503,77 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     ).toBeNull();
 
     rendered.unmount();
+  });
+
+  it('holds step 2 for a multi-sheet workbook until a sheet is picked (S15)', async () => {
+    uploadHarness.resolvedValue = {
+      id: 7,
+      sheets: ['Enero', 'Febrero'],
+      sheet_name: 'Enero',
+      row_count: 90,
+    };
+    const rendered = renderWithProviders(<WizardOverlay />);
+    fireEvent.click(primary('Empezar'));
+    const dropzone = getDropzone(rendered.container);
+
+    await act(async () => {
+      fireDrop(dropzone, makeFile('anual.xlsx'));
+    });
+
+    // The first sheet must never win silently: the sheet stays on step 2 with
+    // the picker on screen until the user chooses.
+    await waitFor(() =>
+      expect(screen.getByText('Este libro tiene 2 hojas')).toBeTruthy(),
+    );
+    expect(
+      screen.getByRole('heading', { name: 'Sube tu archivo' }),
+    ).toBeTruthy();
+
+    uploadHarness.selectSheetResult = {
+      file_id: 8,
+      sheet_name: 'Febrero',
+      row_count: 120,
+    };
+    fireEvent.change(screen.getByLabelText(/Hoja/), {
+      target: { value: 'Febrero' },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Analizar esta hoja' }),
+      );
+    });
+
+    // Picking advances, and it carries the chosen sheet's file id — the profile
+    // is then read for 8, never for the upload's 7.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: '¿Qué quieres saber?' }),
+      ).toBeTruthy(),
+    );
+    expect(uploadHarness.profileCalls).toContain(8);
+    expect(uploadHarness.profileCalls).not.toContain(7);
+  });
+
+  it('writes the skipped flag when the sheet is omitted (S15)', async () => {
+    await goToUpload();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Omitir' }));
+
+    expect(vi.mocked(writeWizardFlags)).toHaveBeenCalledWith({
+      wizardSkipped: true,
+    });
+  });
+
+  it('writes the completed flag when the sheet finishes (S15)', async () => {
+    await goToQuestion();
+
+    fireEvent.click(suggestionButton(firstSuggestionQuestion()));
+    fireEvent.click(primary('Continuar'));
+    fireEvent.click(primary('Ir al chat'));
+
+    expect(vi.mocked(writeWizardFlags)).toHaveBeenCalledWith({
+      wizardComplete: true,
+    });
   });
 
   it('ignores a second drop while an upload is pending', async () => {

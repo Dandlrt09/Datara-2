@@ -23,6 +23,13 @@ type WizardStep = 'welcome' | 'upload' | 'question' | 'finish';
  * `N filas · M columnas` from the values we actually hold. Only the parts that
  * exist are printed; a null row count leaves `M columnas` alone rather than
  * inventing a number (S11/S13).
+ *
+ * Known gap (recorded as T4 in the feature document): these counts use
+ * `formatNumberEs`, not the `numberFormat` preference every other surface
+ * honours through `formatNumber` (`web/src/lib/formatNumbers.ts`). The sheet is a
+ * four-step first-run flow, so a count reads the same until the analyst picks a
+ * different format elsewhere; closing it means reading `usePreferences` here and
+ * threading the format down to the rail card and the step-4 summary.
  */
 function formatFileCounts(
   rowCount: number | null,
