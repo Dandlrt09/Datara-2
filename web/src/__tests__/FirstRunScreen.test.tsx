@@ -590,4 +590,82 @@ describe("FirstRunScreen entry states (S1 / S5 / S6)", () => {
     expect(field).not.toBeNull();
     expect(field?.contains(alert)).toBe(true);
   });
+
+  it("does not pin a server failure on the name field (R3-002)", async () => {
+    postMock.mockRejectedValueOnce(new ApiError(500, { detail: "boom" }));
+
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Crear perfil" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.className).toContain("d-alert-error");
+    const field = screen.getByLabelText("Nombre").closest(".d-field");
+    expect(field?.contains(alert)).toBe(false);
+  });
+
+  it("puts a too-short new password under the password field (R3-001)", async () => {
+    net.exists = true;
+    net.locked = true;
+    postMock.mockRejectedValue(
+      new ApiError(422, { detail: "Password must be at least 8 characters" }),
+    );
+
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Usar la clave de rescate" }),
+    );
+    fireEvent.change(screen.getByLabelText("Clave de rescate"), {
+      target: { value: "CLAVE-VIEJA" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña nueva"), {
+      target: { value: "corta" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar clave de rescate" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    const field = screen
+      .getByLabelText("Contraseña nueva")
+      .closest(".d-field");
+    expect(field?.contains(alert)).toBe(true);
+    expect(
+      screen.getByLabelText("Clave de rescate").closest(".d-field")
+        ?.contains(alert),
+    ).toBe(false);
+  });
+
+  it("puts a schema 422 under the rescue key, not the password (R3-001)", async () => {
+    net.exists = true;
+    net.locked = true;
+    postMock.mockRejectedValue(
+      new ApiError(422, { detail: [{ loc: ["body", "rescue_key"], msg: "string required" }] }),
+    );
+
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Usar la clave de rescate" }),
+    );
+    fireEvent.change(screen.getByLabelText("Clave de rescate"), {
+      target: { value: "CLAVE-VIEJA" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña nueva"), {
+      target: { value: "otra-clave-123" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar clave de rescate" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      screen.getByLabelText("Clave de rescate").closest(".d-field")
+        ?.contains(alert),
+    ).toBe(true);
+    expect(
+      screen.getByLabelText("Contraseña nueva").closest(".d-field")
+        ?.contains(alert),
+    ).toBe(false);
+  });
 });

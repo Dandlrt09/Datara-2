@@ -100,10 +100,27 @@ function rescueErrorMessage(error: unknown): string {
   return "No se pudo usar la clave de rescate. Vuelve a intentarlo.";
 }
 
-/** The field an error belongs under (S6): a 422 is the new password being too
- * short, every other rescue rejection is the rescue key itself. */
+/** The `detail` string of an error body, when it carries one. FastAPI sends a
+ * list of schema errors for a malformed body, and that shape has no single
+ * sentence to match. */
+function apiErrorDetail(body: unknown): string {
+  if (typeof body === "object" && body !== null && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+  }
+  return "";
+}
+
+/** The field an error belongs under (S6). `/local-profile/rescue` answers 401
+ * for a bad key and 422 only for a new password under eight characters
+ * (`server/api/routers/auth.py`), but a malformed request body answers 422 too
+ * — with a schema detail — and that one is the key's fault, not the
+ * password's. The contract is the detail, never the bare status. */
 function rescueErrorField(error: unknown): "key" | "password" {
-  return error instanceof ApiError && error.status === 422 ? "password" : "key";
+  if (!(error instanceof ApiError) || error.status !== 422) return "key";
+  return /password must be at least/i.test(apiErrorDetail(error.body))
+    ? "password"
+    : "key";
 }
 
 /** Turn a failed start-over into the line the analyst reads (S2/S3). The
@@ -556,6 +573,14 @@ export default function FirstRunScreen() {
     );
   }
 
+  // A 422 is the server rejecting the submitted name; anything else — a 500, or
+  // a race where another surface already created the profile — is not the
+  // name's fault and must not be pinned on that field.
+  const nameFieldRejected =
+    profile.error instanceof ApiError && profile.error.status === 422;
+  const nameFieldError = profile.error != null && nameFieldRejected;
+  const formLevelError = profile.error != null && !nameFieldRejected;
+
   return (
     <Door>
       <p className="d-entry-eyebrow">Te damos la bienvenida</p>
@@ -586,13 +611,26 @@ export default function FirstRunScreen() {
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Tu nombre"
+            aria-invalid={nameFieldError ? "true" : undefined}
+            aria-describedby={
+              nameFieldError ? "local-profile-name-error" : undefined
+            }
           />
-          {profile.error != null && (
-            <p className="d-field-error" role="alert">
+          {nameFieldError && (
+            <p
+              className="d-field-error"
+              id="local-profile-name-error"
+              role="alert"
+            >
               {localProfileErrorMessage(profile.error)}
             </p>
           )}
         </div>
+        {formLevelError && (
+          <p className="d-alert d-alert-error" role="alert">
+            {localProfileErrorMessage(profile.error)}
+          </p>
+        )}
         <button
           type="submit"
           className="d-btn d-btn-primary d-btn-lg d-btn-block"
