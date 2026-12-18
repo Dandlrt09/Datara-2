@@ -28,6 +28,11 @@ function makeProfile(columns: ColumnSpec[], fileId = 1): ProfileSummary {
   };
 }
 
+/** Just the question strings, in order: most assertions only care about those. */
+function questions(profile: ProfileSummary | null): string[] {
+  return buildSuggestions(profile).map((suggestion) => suggestion.question);
+}
+
 describe('buildSuggestions', () => {
   it('returns the generic fallbacks when the profile is null', () => {
     expect(buildSuggestions(null)).toEqual(FALLBACK_SUGGESTIONS);
@@ -42,6 +47,21 @@ describe('buildSuggestions', () => {
     expect(buildSuggestions(profile)).toEqual(FALLBACK_SUGGESTIONS);
   });
 
+  it('asks the generic questions in neutral Spanish (S7/S16)', () => {
+    expect(questions(null)).toEqual([
+      'Resume este archivo',
+      '¿Cuántas filas y columnas tiene este archivo?',
+      '¿Qué columnas tiene este archivo?',
+    ]);
+  });
+
+  it('never writes a hint on a generic fallback (S7b)', () => {
+    // Nothing profile-derived to name, so nothing quieter to say.
+    for (const suggestion of [...FALLBACK_SUGGESTIONS, ...buildSuggestions(null)]) {
+      expect(suggestion.hint).toBeUndefined();
+    }
+  });
+
   it('derives a time-series question from numeric + datetime columns', () => {
     const profile = makeProfile([
       { name: 'temperature', dtype: 'float64', mean: 18.5 },
@@ -51,8 +71,12 @@ describe('buildSuggestions', () => {
     const suggestions = buildSuggestions(profile);
 
     expect(suggestions).toHaveLength(3);
-    expect(suggestions[0]).toBe('How has temperature changed over observed_at?');
-    expect(suggestions).toContain('What is the average temperature?');
+    expect(suggestions[0].question).toBe(
+      '¿Cómo evoluciona temperature a lo largo de observed_at?',
+    );
+    // S7b: the hint names the two real columns the question is built from.
+    expect(suggestions[0].hint).toBe('Serie de temperature por observed_at');
+    expect(questions(profile)).toContain('¿Cuál es el promedio de temperature?');
   });
 
   it('derives the full ladder from numeric + categorical + datetime columns', () => {
@@ -64,11 +88,14 @@ describe('buildSuggestions', () => {
 
     const suggestions = buildSuggestions(profile);
 
-    expect(suggestions).toEqual([
-      'How has revenue changed over sold_at?',
-      'What are the top product by total revenue?',
-      'What is the average revenue?',
+    expect(questions(profile)).toEqual([
+      '¿Cómo evoluciona revenue a lo largo de sold_at?',
+      '¿Qué product tiene más revenue?',
+      '¿Cuál es el promedio de revenue?',
     ]);
+    expect(suggestions[0].hint).toBe('Serie de revenue por sold_at');
+    expect(suggestions[1].hint).toBe('Agrupado por la columna product');
+    expect(suggestions[2].hint).toBe('Promedio de la columna revenue');
   });
 
   it('derives a grouping question from a numeric + categorical pair', () => {
@@ -77,10 +104,8 @@ describe('buildSuggestions', () => {
       { name: 'product', dtype: 'object', uniqueCount: 5 },
     ]);
 
-    const suggestions = buildSuggestions(profile);
-
-    expect(suggestions[0]).toBe('What are the top product by total revenue?');
-    expect(suggestions).toContain('What is the average revenue?');
+    expect(questions(profile)[0]).toBe('¿Qué product tiene más revenue?');
+    expect(questions(profile)).toContain('¿Cuál es el promedio de revenue?');
   });
 
   it('derives an average question from a numeric column with a mean', () => {
@@ -88,9 +113,10 @@ describe('buildSuggestions', () => {
 
     const suggestions = buildSuggestions(profile);
 
-    expect(suggestions[0]).toBe('What is the average score?');
+    expect(suggestions[0].question).toBe('¿Cuál es el promedio de score?');
+    expect(suggestions[0].hint).toBe('Promedio de la columna score');
     expect(suggestions).toHaveLength(3);
-    expect(new Set(suggestions).size).toBe(3);
+    expect(new Set(questions(profile)).size).toBe(3);
   });
 
   it('falls back when a numeric column has no mean and nothing else is usable', () => {
@@ -103,9 +129,11 @@ describe('buildSuggestions', () => {
 
     const suggestions = buildSuggestions(profile);
 
-    expect(suggestions[0]).toBe('How many records are there per city?');
+    expect(suggestions[0].question).toBe('¿Cuántos registros hay por city?');
+    // S7b: the hint quotes the real cardinality the profile reports.
+    expect(suggestions[0].hint).toBe('8 valores distintos en city');
     expect(suggestions).toHaveLength(3);
-    expect(new Set(suggestions).size).toBe(3);
+    expect(new Set(questions(profile)).size).toBe(3);
   });
 
   it('ignores high-cardinality object columns (not plausible grouping keys)', () => {
@@ -116,9 +144,7 @@ describe('buildSuggestions', () => {
   it('treats booleans as categorical, never numeric', () => {
     const profile = makeProfile([{ name: 'is_active', dtype: 'bool', uniqueCount: 2 }]);
 
-    const suggestions = buildSuggestions(profile);
-
-    expect(suggestions[0]).toBe('How many records are there per is_active?');
+    expect(questions(profile)[0]).toBe('¿Cuántos registros hay por is_active?');
   });
 
   it('prefers the numeric column that exposes a mean', () => {
@@ -127,7 +153,7 @@ describe('buildSuggestions', () => {
       { name: 'amount', dtype: 'float64', mean: 4.2 },
     ]);
 
-    expect(buildSuggestions(profile)[0]).toBe('What is the average amount?');
+    expect(questions(profile)[0]).toBe('¿Cuál es el promedio de amount?');
   });
 
   it('picks the lowest-cardinality categorical column', () => {
@@ -136,10 +162,10 @@ describe('buildSuggestions', () => {
       { name: 'segment', dtype: 'string', uniqueCount: 3 },
     ]);
 
-    expect(buildSuggestions(profile)[0]).toBe('How many records are there per segment?');
+    expect(questions(profile)[0]).toBe('¿Cuántos registros hay por segment?');
   });
 
-  it('always returns exactly three unique strings across varied profiles', () => {
+  it('always returns exactly three unique questions across varied profiles', () => {
     const profiles: Array<ProfileSummary> = [
       makeProfile([]),
       makeProfile([{ name: 'a', dtype: 'object', uniqueCount: 2 }]),
@@ -154,11 +180,28 @@ describe('buildSuggestions', () => {
     for (const profile of profiles) {
       const suggestions = buildSuggestions(profile);
       expect(suggestions).toHaveLength(3);
-      expect(new Set(suggestions).size).toBe(3);
+      expect(new Set(questions(profile)).size).toBe(3);
       for (const suggestion of suggestions) {
-        expect(typeof suggestion).toBe('string');
-        expect(suggestion.length).toBeGreaterThan(0);
+        expect(typeof suggestion.question).toBe('string');
+        expect(suggestion.question.length).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('only ever writes a hint that names a real column or a real count (S7b)', () => {
+    const profile = makeProfile([
+      { name: 'revenue', dtype: 'float64', mean: 1200.5 },
+      { name: 'product', dtype: 'object', uniqueCount: 5 },
+      { name: 'sold_at', dtype: 'date' },
+    ]);
+
+    for (const suggestion of buildSuggestions(profile)) {
+      if (suggestion.hint === undefined) continue;
+      const namesSomethingReal =
+        suggestion.hint.includes('revenue') ||
+        suggestion.hint.includes('product') ||
+        suggestion.hint.includes('sold_at');
+      expect(namesSomethingReal).toBe(true);
     }
   });
 

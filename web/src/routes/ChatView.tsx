@@ -33,6 +33,10 @@ import { useShellDrawer } from "./AppShell";
 // F5 (S5): the crossing panel of the open session. It renders nothing until
 // the session holds at least two files, and owns its own reads.
 import CrossingPanel from "../components/CrossingPanel";
+// Direction A (S14): the analysis onboarding is an inline sheet inside the Chat
+// route, not a modal. The shell still decides *when* it opens; the sheet renders
+// here, in the chat route's main area.
+import { WizardOverlay } from "../components/WizardOverlay";
 
 /**
  * Maps a failed create-archive request to user-facing neutral Spanish copy.
@@ -109,6 +113,12 @@ export default function ChatView() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const store = useChatStore();
+  // The sheet takes over this route's main area while the onboarding is open
+  // (S14). Closing it (or finishing) restores the chat below. Read the whole
+  // state (no selector): the store is a singleton this screen only observes,
+  // and the selector-free read keeps the naive test doubles (which return the
+  // state object regardless of a selector) honest.
+  const wizardOpen = useWizardStore().open;
   const [question, setQuestion] = useState("");
   const [chatError, setChatError] = useState<{
     type: string;
@@ -650,6 +660,10 @@ export default function ChatView() {
         : chatError.message
       : `${chatError.type}: ${chatError.message}`
     : undefined;
+
+  // The analysis onboarding sheet (direction A) replaces the chat layout while
+  // it is open: same main area, no overlay and no scrim (S14).
+  if (wizardOpen) return <WizardOverlay />;
 
   return (
     <div className="d-chat-layout">

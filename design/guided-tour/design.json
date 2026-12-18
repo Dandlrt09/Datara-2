@@ -1,0 +1,111 @@
+{
+  "title": "Tour de bienvenida — primera vez",
+  "brief": "Rediseño del GuidedTour de primer arranque: la tarjeta blanca de seis pasos que hoy se ancla a cada pestaña, con botones nativos y sin estilo de acción principal. El conjunto es el recorrido completo, una fila por paso y una columna por dirección, así que leer una columna de arriba abajo recorre todo el tour. La dirección C es más corta a propósito: enseña tres tareas en vez de seis pestañas. Cada paso ahora renderiza su propia pantalla de Datara detrás del velo, no siempre el chat, y la dirección B usa líneas cortas porque una fila de riel es una lista, no una tarjeta. Copy en español neutro con tuteo, el que ya usa el producto.",
+  "artboards": [
+    {
+      "file": "a-01-ajustes.html",
+      "title": "A · 1/6 Ajustes",
+      "tradeoff": "Conserva el anclaje, que es lo único que hace útil un tour, y arregla el espolón de la izquierda con un velo más parejo y un anillo de acento. La tarjeta sigue peleando por lugar al lado de una barra lateral de altura completa.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-01-ajustes.html",
+      "title": "B · 1/6 Ajustes",
+      "tradeoff": "Se ve el mapa completo, se puede saltar de parada y desaparece el cálculo de posición que hoy deja la tarjeta fuera de pantalla. Pierde la flecha que señala el botón exacto y el menú queda legible, así que guía menos.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-01-sube-un-archivo.html",
+      "title": "C · 1/3 Sube un archivo",
+      "tradeoff": "Enseña un trabajo de tres pasos en vez de seis pestañas, y se cierra sola cuando la persona hace las cosas. Exige enganchar eventos reales del producto y deja de ser solo CSS: es un cambio de producto, no de piel.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-02-chat.html",
+      "title": "A · 2/6 Chat",
+      "tradeoff": "El mismo anclaje sobre Chat: la tarjeta sube al segundo ítem y la flecha lo señala.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-02-chat.html",
+      "title": "B · 2/6 Chat",
+      "tradeoff": "El riel marca Chat como paso actual y despliega su copy; Ajustes queda tachado como hecho.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-02-haz-una-pregunta.html",
+      "title": "C · 2/3 Haz una pregunta",
+      "tradeoff": "La tarjeta ancla el campo del compositor: la tarea 1 queda hecha y la 2 es la actual.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-03-archivos.html",
+      "title": "A · 3/6 Archivos",
+      "tradeoff": "El anclaje sigue a Archivos: la tarjeta corre un escalón más abajo, sobre el tercer ítem.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-03-archivos.html",
+      "title": "B · 3/6 Archivos",
+      "tradeoff": "El riel marca Archivos: dos pasos hechos arriba y el cuerpo desplegado en el medio.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "c-03-guarda-el-analisis.html",
+      "title": "C · 3/3 Guarda el análisis",
+      "tradeoff": "La tarjeta ancla la fila Guardar análisis bajo la respuesta: tareas 1 y 2 hechas, la 3 actual.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-04-historial.html",
+      "title": "A · 4/6 Historial",
+      "tradeoff": "El anclaje sigue a Historial: mismo patrón, cuarto ítem resaltado y tarjeta a su altura.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-04-historial.html",
+      "title": "B · 4/6 Historial",
+      "tradeoff": "El riel marca Historial: el mapa de seis se lee de arriba abajo con el paso actual resaltado.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-05-perfil.html",
+      "title": "A · 5/6 Perfil",
+      "tradeoff": "El anclaje baja al bloque de usuario: el resaltado cubre Perfil y la flecha lo señala desde lejos.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-05-perfil.html",
+      "title": "B · 5/6 Perfil",
+      "tradeoff": "El riel marca Perfil, el bloque de usuario; el resto de las pestañas queda como pendiente.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "a-06-proveedor.html",
+      "title": "A · 6/6 Configura tu proveedor",
+      "tradeoff": "Sin anclaje: la tarjeta se centra y el velo tapa el asistente de proveedor, último destino del recorrido.",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "b-06-proveedor.html",
+      "title": "B · 6/6 Configura tu proveedor",
+      "tradeoff": "El riel marca el cierre, Configura tu proveedor, sin pestaña activa en el menú.",
+      "width": 1440,
+      "height": 900
+    }
+  ]
+}

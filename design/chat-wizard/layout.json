@@ -1,0 +1,57 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "system": {
+      "x": 0,
+      "y": 0
+    },
+    "a-01-empieza.html": {
+      "x": 1520,
+      "y": 0
+    },
+    "b-01-empieza.html": {
+      "x": 3040,
+      "y": 0
+    },
+    "c-01-empieza.html": {
+      "x": 4560,
+      "y": 0
+    },
+    "a-02-sube-tu-archivo.html": {
+      "x": 1576,
+      "y": 1051
+    },
+    "b-02-sube-tu-archivo.html": {
+      "x": 3167,
+      "y": 1094
+    },
+    "c-02-sube-tu-archivo.html": {
+      "x": 4744,
+      "y": 1123
+    },
+    "a-03-que-quieres-saber.html": {
+      "x": 1574,
+      "y": 2217
+    },
+    "b-03-que-quieres-saber.html": {
+      "x": 3208,
+      "y": 2259
+    },
+    "c-03-que-quieres-saber.html": {
+      "x": 4799,
+      "y": 2259
+    },
+    "a-04-todo-listo.html": {
+      "x": 1602,
+      "y": 3382
+    },
+    "b-04-todo-listo.html": {
+      "x": 3278,
+      "y": 3424
+    },
+    "c-04-todo-listo.html": {
+      "x": 4897,
+      "y": 3368
+    }
+  }
+}

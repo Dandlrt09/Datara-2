@@ -3,13 +3,25 @@ import { render, screen, waitFor, fireEvent, cleanup, act } from "@testing-libra
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import AppShell from "../routes/AppShell";
+import { WizardOverlay } from "../components/WizardOverlay";
 import { useWizardStore } from "../stores/useWizardStore";
 import { useChatStore } from "../stores/useChatStore";
 import { useGuidedTourStore } from "../components/GuidedTour";
 import { clearWizardFlags } from "../lib/wizardStorage";
 
-// Mocks
-vi.mock("../routes/ChatView", () => ({ default: () => <div>Chat</div> }));
+// Direction A renders the analysis onboarding as a sheet INSIDE the Chat view,
+// not as a shell-level modal. This holder lets the synchronous `vi.mock` factory
+// (which cannot reach the test's imports) render the real wiring, assigned right
+// after the imports below: the sheet when the store is open, the chat otherwise.
+const chatViewMock = vi.hoisted(() => ({
+  component: null as null | (() => JSX.Element),
+}));
+vi.mock("../routes/ChatView", () => ({
+  default: () => {
+    const Comp = chatViewMock.component;
+    return Comp ? <Comp /> : <div>Chat</div>;
+  },
+}));
 vi.mock("../routes/FilesView", () => ({ default: () => <div>Files</div> }));
 vi.mock("../routes/SettingsView", () => ({ default: () => <div>Settings</div> }));
 vi.mock("../routes/ArchiveList", () => ({ default: () => <div>Archives</div> }));
@@ -36,7 +48,12 @@ const { useSessionsMock, useFilesGlobalMock, useSettingsMock } = vi.hoisted(() =
 }));
 
 vi.mock("../queries/useSessions", () => ({ useSessions: () => useSessionsMock() }));
-vi.mock("../queries/useFiles", () => ({ useFilesGlobal: () => useFilesGlobalMock() }));
+vi.mock("../queries/useFiles", () => ({
+  useFilesGlobal: () => useFilesGlobalMock(),
+  // The sheet reads the profile for its rail card / step-4 summary; these
+  // shell specs never upload, so an empty query keeps it inert.
+  useProfile: () => ({ data: null, isLoading: false, isError: false }),
+}));
 // The shell reads the same cached `["settings"]` query to decide whether a
 // provider and a model are configured (S4). An unmocked query would always be
 // unconfigured, which would make the "no provider" spec pass for the wrong
@@ -49,6 +66,18 @@ vi.mock("../lib/useSessionEvents", () => ({ useSessionEvents: () => {} }));
 
 // Provider + model stored: the auto-open precondition the fresh-user specs
 // start from.
+/**
+ * The Chat-view stand-in: the real shell mounts the sheet here while the store
+ * says the onboarding is open. It keeps these shell specs able to observe and
+ * dismiss the flow without importing the full ChatView.
+ */
+function MockChatView() {
+  const open = useWizardStore((s) => s.open);
+  return open ? <WizardOverlay /> : <div>Chat</div>;
+}
+
+chatViewMock.component = MockChatView;
+
 const CONFIGURED_SETTINGS = {
   data: {
     user_id: 1,
@@ -136,10 +165,14 @@ describe("AppShell first-run wizard auto-open (S4)", () => {
 
   afterEach(() => cleanup());
 
+  // The sheet is a labeled region, not a dialog (S14): these specs pin whether
+  // the flow is on the empty chat, not the old modal chrome.
   const expectWizardVisible = async (visible: boolean) => {
     const expectation = visible ? "toBeTruthy" : "toBeNull";
     const query = visible ? "getByRole" : "queryByRole";
-    await waitFor(() => expect(screen[query]("dialog", { name: /first-run wizard/i }))[expectation]());
+    await waitFor(() =>
+      expect(screen[query]("region", { name: "Análisis nuevo" }))[expectation](),
+    );
   };
 
   it("auto-opens for a fresh configured user with no sessions and no files", async () => {
@@ -205,13 +238,13 @@ describe("AppShell first-run wizard auto-open (S4)", () => {
   it("does not auto-open while sessions loading", () => {
     useSessionsMock.mockReturnValue({ data: undefined, isLoading: true, isSuccess: false });
     renderAppShell();
-    expect(screen.queryByRole("dialog", { name: /first-run wizard/i })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Análisis nuevo" })).toBeNull();
   });
 
   it("does not auto-open while files loading", () => {
     useFilesGlobalMock.mockReturnValue({ data: undefined, isLoading: true, isSuccess: false, hasMore: false, loadMore: vi.fn(), isLoadingMore: false });
     renderAppShell();
-    expect(screen.queryByRole("dialog", { name: /first-run wizard/i })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Análisis nuevo" })).toBeNull();
   });
 
   it("does not auto-open while streaming", async () => {
@@ -292,7 +325,7 @@ describe("AppShell first-run wizard auto-open (S4)", () => {
     });
     await expectWizardVisible(true);
 
-    fireEvent.click(screen.getByText("Skip"));
+    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
     await expectWizardVisible(false);
 
     // An automatic open (no `manual` flag) is still latched off by the stored
@@ -314,7 +347,7 @@ describe("AppShell first-run wizard auto-open (S4)", () => {
     });
     await expectWizardVisible(true);
 
-    fireEvent.click(screen.getByText("Skip"));
+    fireEvent.click(screen.getByRole("button", { name: "Omitir" }));
     await expectWizardVisible(false);
 
     // The manual reopen path is intact, so a restored entry point still works.
