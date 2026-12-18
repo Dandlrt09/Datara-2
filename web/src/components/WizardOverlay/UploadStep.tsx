@@ -9,12 +9,25 @@ import { UPLOAD_ACCEPT_MAP } from '../../lib/uploadFormats';
 interface UploadStepProps {
   /**
    * Advance the sheet once the upload resolves (S6): step 2 has no primary
-   * action, so this is the only way out of the step. `label` feeds the rail's
-   * step-2 subtitle: the chosen sheet name, falling back to the file name.
+   * action, so this is the only way out of the step. It carries everything the
+   * rail card and the step-4 summary need, so neither re-fetches or invents a
+   * value (S11/S13).
    */
-  onUploaded: (sessionId: string, fileId: number, label: string | null) => void;
+  onUploaded: (details: UploadedFileDetails) => void;
   /** Shared abort channel owned by the parent sheet. */
   abortRef: MutableRefObject<AbortController | null>;
+}
+
+/** Everything the sheet needs once an upload resolves. */
+export interface UploadedFileDetails {
+  sessionId: string;
+  fileId: number;
+  /** Rail subtitle for step 2: the chosen sheet name, else the file name. */
+  label: string | null;
+  /** Uploaded file name, from the browser `File` this step received. */
+  fileName: string;
+  /** Row count the upload response reported, or null when it did not. */
+  rowCount: number | null;
 }
 
 /**
@@ -31,6 +44,7 @@ export function UploadStep({ onUploaded, abortRef }: UploadStepProps) {
     fileId: number;
     sheets: string[];
     sheetName: string | null;
+    fileName: string;
   } | null>(null);
 
   const createSessionMut = useCreateSession();
@@ -93,10 +107,17 @@ export function UploadStep({ onUploaded, abortRef }: UploadStepProps) {
                 fileId: result.id,
                 sheets: result.sheets,
                 sheetName: result.sheet_name ?? null,
+                fileName: file.name,
               });
             } else {
               // Success - move to the next step and let the rail name the sheet.
-              onUploaded(sessionId, result.id, result.sheet_name ?? file.name);
+              onUploaded({
+                sessionId,
+                fileId: result.id,
+                label: result.sheet_name ?? file.name,
+                fileName: file.name,
+                rowCount: result.row_count ?? null,
+              });
             }
           } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') {
@@ -192,9 +213,17 @@ export function UploadStep({ onUploaded, abortRef }: UploadStepProps) {
           currentSheet={pendingSheets.sheetName}
           onSelected={(result) => {
             const selectedFileId = result.file_id;
+            // The browser `File` this step received, kept across the picker.
+            const fileName = pendingSheets.fileName;
             setPendingSheets(null);
             if (createdSessionId) {
-              onUploaded(createdSessionId, selectedFileId, result.sheet_name);
+              onUploaded({
+                sessionId: createdSessionId,
+                fileId: selectedFileId,
+                label: result.sheet_name,
+                fileName,
+                rowCount: result.row_count ?? null,
+              });
             }
           }}
         />

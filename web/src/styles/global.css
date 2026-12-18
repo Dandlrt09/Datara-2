@@ -3086,6 +3086,51 @@ already say which conversation is open. */
   color: var(--d-ink-dim);
 }
 
+/* Rail file card (S13): replaces the note once a file exists. It sits at the
+   bottom of the rail, like the note it displaces. */
+.d-wizard-file-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: auto 0 0;
+  padding: 10px 12px;
+  background: var(--d-surface);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+}
+
+.d-wizard-file-name {
+  font-family: var(--d-font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.d-wizard-file-meta {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-wizard-file-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-success);
+}
+
+.d-wizard-file-ok svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.4;
+}
+
 /* Body ------------------------------------------------------------------ */
 
 .d-wizard-body {
@@ -3420,13 +3465,52 @@ already say which conversation is open. */
   color: var(--d-ink);
 }
 
-/* Step 4 — note (the summary block arrives in T3) ----------------------- */
+/* Step 4 — summary (S11) ----------------------------------------------- */
 
-.d-wizard-note {
+.d-wizard-summary {
   margin: 0 0 20px;
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.d-wizard-summary-row {
+  padding: 12px 14px;
+}
+
+.d-wizard-summary-row + .d-wizard-summary-row {
+  border-top: 1px solid var(--d-border-subtle);
+}
+
+.d-wizard-summary-k {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--d-ink-dim);
+}
+
+.d-wizard-summary-file {
+  display: block;
+  font-family: var(--d-font-mono);
   font-size: 13px;
-  line-height: 20px;
+  line-height: 18px;
+}
+
+.d-wizard-summary-meta {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-ink-dim);
+}
+
+.d-wizard-summary-q {
+  margin: 0;
+  font-family: var(--d-font-mono);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 @media (max-width: 900px) {

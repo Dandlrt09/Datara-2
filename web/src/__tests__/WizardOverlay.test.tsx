@@ -91,8 +91,19 @@ const uploadHarness = vi.hoisted(() => ({
     id: number;
     sheets?: string[] | null;
     sheet_name?: string | null;
+    row_count?: number | null;
   },
   profileCalls: [] as Array<number | null>,
+  // Profile the mocked `useProfile` hands back. `null` with `profileLoading`
+  // false is "no profile"; `profileLoading` true is the in-flight window. T3
+  // reads both the rail card and the step-4 summary from this same query.
+  profile: null as null | {
+    file_id: number;
+    schema: { columns: Array<{ name: string; dtype: string }> };
+    stats: Record<string, unknown>;
+    sample: unknown[];
+  },
+  profileLoading: false,
 }));
 
 vi.mock('../queries/useFiles', async () => {
@@ -119,10 +130,16 @@ vi.mock('../queries/useFiles', async () => {
       isPending: false,
       isError: false,
     }),
-    // QuestionStep calls useProfile once the sheet reaches the Question step.
+    // Both the sheet (rail card / step-4 summary) and QuestionStep read the
+    // same `useProfile`; the harness records every id and serves the profile
+    // the current test configured.
     useProfile: (fileId: number | null) => {
       uploadHarness.profileCalls.push(fileId);
-      return { data: null, isLoading: false, isError: false };
+      return {
+        data: uploadHarness.profile,
+        isLoading: uploadHarness.profileLoading,
+        isError: false,
+      };
     },
   };
 });
@@ -133,6 +150,23 @@ import { WizardOverlay } from '../components/WizardOverlay';
 function makeFile(name = 'data.csv') {
   return new File(['a,b\n1,2'], name, { type: 'text/csv' });
 }
+
+/** A resolved five-column profile: the rail card's `5 columnas` and the
+ * step-4 summary's counts read from here, never from a hardcoded example. */
+const PROFILE_FIVE_COLUMNS = {
+  file_id: 42,
+  schema: {
+    columns: [
+      { name: 'fecha', dtype: 'datetime64[ns]' },
+      { name: 'sucursal', dtype: 'object' },
+      { name: 'producto', dtype: 'object' },
+      { name: 'unidades', dtype: 'int64' },
+      { name: 'total', dtype: 'float64' },
+    ],
+  },
+  stats: {},
+  sample: [],
+};
 
 function getSheet(): HTMLElement {
   return screen.getByRole('region', { name: 'Análisis nuevo' });
@@ -159,6 +193,12 @@ function suggestionButton(question: string): HTMLButtonElement {
   return within(suggestionsGroup())
     .getByText(question)
     .closest('button') as HTMLButtonElement;
+}
+
+/** The first suggestion's question text, without assuming which one it is. */
+function firstSuggestionQuestion(): string {
+  const button = suggestionsGroup().querySelector('button') as HTMLButtonElement;
+  return button.querySelector('.d-wizard-sug-q')?.textContent ?? '';
 }
 
 /** The free-text field, found the way a person does: through its label (S8). */
@@ -192,7 +232,7 @@ async function goToUploadWithPendingUpload() {
 
 /** Drive a resolved upload all the way to the Question step. */
 async function goToQuestion(fileName = 'data.csv') {
-  uploadHarness.resolvedValue = { id: 42, sheets: undefined };
+  uploadHarness.resolvedValue = { id: 42, sheets: undefined, row_count: 12480 };
   const rendered = renderWithProviders(<WizardOverlay />);
   fireEvent.click(primary('Empezar'));
   const dropzone = getDropzone(rendered.container);
@@ -210,6 +250,8 @@ beforeEach(() => {
   uploadHarness.calls = 0;
   uploadHarness.resolvedValue = null;
   uploadHarness.profileCalls.length = 0;
+  uploadHarness.profile = null;
+  uploadHarness.profileLoading = false;
   createSessionHarness.deferred = null;
   engagedAtCreateSessionStart.value = false;
   wizardRuntime.engaged = false;
@@ -454,8 +496,9 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     await goToQuestion();
 
     // Discriminating assertion: the id threaded through the upload must reach
-    // useProfile. A regression passing fileId={null} would make this list
-    // `[null]` and fail both expectations.
+    // useProfile. The profile provider only mounts once a file exists, so a
+    // regression passing fileId={null} would make this list `[null]` and fail
+    // both expectations.
     expect(uploadHarness.profileCalls).toContain(42);
     expect(uploadHarness.profileCalls).not.toContain(null);
   });
@@ -570,5 +613,74 @@ describe('WizardOverlay (the analysis sheet, direction A)', () => {
     expect(primary('Continuar').disabled).toBe(true);
     expect(screen.getByText('Eligiendo pregunta')).toBeTruthy();
     expect(document.querySelector('.d-wizard-echo')).toBeNull();
+  });
+
+  it('replaces the rail note with a file card once a file exists (S13)', async () => {
+    await goToQuestion('ventas.csv');
+
+    expect(document.querySelector('.d-wizard-file-card')).toBeTruthy();
+    expect(
+      screen.queryByText('El archivo aparece aquí apenas termine de subir.'),
+    ).toBeNull();
+    expect(document.querySelector('.d-wizard-file-name')?.textContent).toBe(
+      'ventas.csv',
+    );
+  });
+
+  it('shows only the file name in the rail card while the profile loads (S13)', async () => {
+    uploadHarness.profileLoading = true;
+    await goToQuestion('ventas.csv');
+
+    const card = document.querySelector('.d-wizard-file-card') as HTMLElement;
+    expect(card.querySelector('.d-wizard-file-name')?.textContent).toBe('ventas.csv');
+    // Nothing we do not have yet: no counts, and no `Perfil listo`.
+    expect(card.querySelector('.d-wizard-file-meta')).toBeNull();
+    expect(screen.queryByText('Perfil listo')).toBeNull();
+  });
+
+  it('fills the rail card with the real counts and Perfil listo once the profile resolves (S13)', async () => {
+    uploadHarness.profile = PROFILE_FIVE_COLUMNS;
+    await goToQuestion('ventas-2026-q1.xlsx');
+
+    const card = document.querySelector('.d-wizard-file-card') as HTMLElement;
+    expect(card.querySelector('.d-wizard-file-name')?.textContent).toBe(
+      'ventas-2026-q1.xlsx',
+    );
+    expect(card.querySelector('.d-wizard-file-meta')?.textContent).toBe(
+      '12.480 filas · 5 columnas',
+    );
+    expect(within(card).getByText('Perfil listo')).toBeTruthy();
+  });
+
+  it('summarizes the real file and the chosen question on step 4 (S11)', async () => {
+    uploadHarness.profile = PROFILE_FIVE_COLUMNS;
+    await goToQuestion('ventas-2026-q1.xlsx');
+
+    const chosen = firstSuggestionQuestion();
+    fireEvent.click(suggestionButton(chosen));
+    fireEvent.click(primary('Continuar'));
+
+    expect(screen.getByRole('heading', { name: 'Todo listo' })).toBeTruthy();
+    expect(document.querySelector('.d-wizard-summary-file')?.textContent).toBe(
+      'ventas-2026-q1.xlsx',
+    );
+    expect(document.querySelector('.d-wizard-summary-meta')?.textContent).toBe(
+      '12.480 filas · 5 columnas',
+    );
+    expect(document.querySelector('.d-wizard-summary-q')?.textContent).toBe(chosen);
+    // The step-4 placeholder note is gone: the summary is the real content.
+    expect(screen.queryByText(/Puedes volver a abrir este asistente/)).toBeNull();
+  });
+
+  it('writes the typed question into the step-4 summary (S9/S11)', async () => {
+    uploadHarness.profile = PROFILE_FIVE_COLUMNS;
+    await goToQuestion('ventas.csv');
+
+    fireEvent.change(ownInput(), { target: { value: 'mi propia pregunta' } });
+    fireEvent.click(primary('Continuar'));
+
+    expect(document.querySelector('.d-wizard-summary-q')?.textContent).toBe(
+      'mi propia pregunta',
+    );
   });
 });

@@ -1,13 +1,112 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWizardStore } from '../../stores/useWizardStore';
 import { writeWizardFlags } from '../../lib/wizardStorage';
+import { formatNumberEs } from '../../lib/formatNumbers';
+import { useProfile, type ProfileSummary } from '../../queries/useFiles';
 import { WelcomeStep } from './WelcomeStep';
-import { UploadStep } from './UploadStep';
+import { UploadStep, type UploadedFileDetails } from './UploadStep';
 import { QuestionStep } from './QuestionStep';
 import { FinishStep } from './FinishStep';
 
 type WizardStep = 'welcome' | 'upload' | 'question' | 'finish';
+
+/**
+ * `N filas · M columnas` from the values we actually hold. Only the parts that
+ * exist are printed; a null row count leaves `M columnas` alone rather than
+ * inventing a number (S11/S13).
+ */
+function formatFileCounts(
+  rowCount: number | null,
+  columnCount: number | null,
+): string | null {
+  const parts: string[] = [];
+  if (rowCount !== null) parts.push(`${formatNumberEs(rowCount)} filas`);
+  if (columnCount !== null) parts.push(`${formatNumberEs(columnCount)} columnas`);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * The file profile reaches both consumers (the rail card and the step-4
+ * summary) through this context, and its provider is mounted only once a file
+ * exists. That keeps the query single and, more importantly, keeps the sheet
+ * from calling `useProfile` before there is anything to profile.
+ */
+const FileProfileContext = createContext<ProfileSummary | null>(null);
+
+function FileProfileProvider({
+  fileId,
+  children,
+}: {
+  fileId: number;
+  children: ReactNode;
+}) {
+  const { data } = useProfile(fileId);
+  return (
+    <FileProfileContext.Provider value={data ?? null}>
+      {children}
+    </FileProfileContext.Provider>
+  );
+}
+
+/** `N filas · M columnas` for the current file, or null while the profile has
+ * not resolved — no surface prints a count it does not have (S11/S13). */
+function useFileCounts(rowCount: number | null): string | null {
+  const profile = useContext(FileProfileContext);
+  if (profile == null) return null;
+  return formatFileCounts(rowCount, profile.schema?.columns?.length ?? null);
+}
+
+/** The rail's file card (S13): the name plus, once the profile resolved, the
+ * real counts and `Perfil listo`. While it loads the card shows the name only. */
+function RailFileCard({
+  fileName,
+  rowCount,
+}: {
+  fileName: string | null;
+  rowCount: number | null;
+}) {
+  const profileResolved = useContext(FileProfileContext) != null;
+  const fileMeta = useFileCounts(rowCount);
+  return (
+    <div className="d-wizard-file-card">
+      <span className="d-wizard-file-name">{fileName}</span>
+      {fileMeta && <span className="d-wizard-file-meta">{fileMeta}</span>}
+      {profileResolved && (
+        <span className="d-wizard-file-ok">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m5 13 4 4L19 7" />
+          </svg>
+          Perfil listo
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Step 4 body with the profile-derived counts filled in (S11). */
+function FinishBody({
+  fileName,
+  rowCount,
+  question,
+}: {
+  fileName: string | null;
+  rowCount: number | null;
+  question: string | null;
+}) {
+  const fileMeta = useFileCounts(rowCount);
+  return (
+    <FinishStep fileName={fileName} fileMeta={fileMeta} question={question} />
+  );
+}
 
 const STEP_ORDER: WizardStep[] = ['welcome', 'upload', 'question', 'finish'];
 
@@ -73,6 +172,10 @@ export function WizardOverlay() {
   // Rail label for step 2 once a file exists: the chosen sheet name (preferred)
   // or the uploaded file name. Null while there is no file (S2).
   const [fileLabel, setFileLabel] = useState<string | null>(null);
+  // S11/S13: the file name and row count threaded from the upload response,
+  // so neither the rail card nor the summary fetches or invents them.
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [rowCount, setRowCount] = useState<number | null>(null);
   const [selectedQuestion, setSelectedQuestion] = useState<string | null>(null);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -102,10 +205,12 @@ export function WizardOverlay() {
   }, [currentStep]);
 
   const handleUploaded = useCallback(
-    (newSessionId: string, newFileId: number, label: string | null) => {
-      setSessionId(newSessionId);
-      setFileId(newFileId);
-      setFileLabel(label);
+    (details: UploadedFileDetails) => {
+      setSessionId(details.sessionId);
+      setFileId(details.fileId);
+      setFileLabel(details.label);
+      setFileName(details.fileName);
+      setRowCount(details.rowCount);
       setCurrentStep('question');
     },
     [],
@@ -202,7 +307,13 @@ export function WizardOverlay() {
           />
         );
       case 'finish':
-        return <FinishStep />;
+        return (
+          <FinishBody
+            fileName={fileName}
+            rowCount={rowCount}
+            question={selectedQuestion}
+          />
+        );
     }
   };
 
@@ -217,8 +328,7 @@ export function WizardOverlay() {
       : STEP_PRIMARY[currentStep];
   const primaryDisabled = currentStep === 'question' && !selectedQuestion;
 
-  return (
-    <div className="d-wizard-frame">
+  const sheet = (
       <section
         className="d-wizard"
         aria-label="Análisis nuevo"
@@ -254,7 +364,9 @@ export function WizardOverlay() {
               );
             })}
           </ol>
-          {!fileId && (
+          {fileId ? (
+            <RailFileCard fileName={fileName} rowCount={rowCount} />
+          ) : (
             <p className="d-wizard-rail-note">
               El archivo aparece aquí apenas termine de subir.
             </p>
@@ -304,6 +416,15 @@ export function WizardOverlay() {
           </div>
         </div>
       </section>
+  );
+
+  return (
+    <div className="d-wizard-frame">
+      {fileId != null ? (
+        <FileProfileProvider fileId={fileId}>{sheet}</FileProfileProvider>
+      ) : (
+        sheet
+      )}
     </div>
   );
 }

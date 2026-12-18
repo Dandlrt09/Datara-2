@@ -48,7 +48,12 @@ const { useSessionsMock, useFilesGlobalMock, useSettingsMock } = vi.hoisted(() =
 }));
 
 vi.mock("../queries/useSessions", () => ({ useSessions: () => useSessionsMock() }));
-vi.mock("../queries/useFiles", () => ({ useFilesGlobal: () => useFilesGlobalMock() }));
+vi.mock("../queries/useFiles", () => ({
+  useFilesGlobal: () => useFilesGlobalMock(),
+  // The sheet reads the profile for its rail card / step-4 summary; these
+  // shell specs never upload, so an empty query keeps it inert.
+  useProfile: () => ({ data: null, isLoading: false, isError: false }),
+}));
 // The shell reads the same cached `["settings"]` query to decide whether a
 // provider and a model are configured (S4). An unmocked query would always be
 // unconfigured, which would make the "no provider" spec pass for the wrong
