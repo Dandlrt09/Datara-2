@@ -211,4 +211,55 @@ describe("DataFolderScreen (S1/S6)", () => {
 
     expect(screen.getByRole("alert").textContent).toMatch(expected);
   });
+
+  it("renders the chosen folder in the path well with its state tag", () => {
+    renderScreen();
+
+    const path = screen.getByText(UNDECIDED.path);
+    expect(path.className).toContain("d-pathbox-path");
+    expect(screen.getByText("vacía")).toBeTruthy();
+  });
+
+  it("shows the not-writable error and still offers another folder", () => {
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_not_writable",
+          message:
+            "No se puede escribir en la carpeta de datos: /datos. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByRole("alert").textContent).toMatch(/no se puede escribir/i);
+    expect(screen.getByText("solo lectura")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Elegir otra carpeta" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Usar esta carpeta" })
+    ).toBeTruthy();
+  });
+
+  it("warns that a disconnected folder would silently start a new profile", () => {
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_not_writable",
+          message:
+            "No se pudo crear la carpeta de datos: /mnt/disco/Datara. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /no encuentro la carpeta/i
+    );
+    expect(screen.getByText("no existe")).toBeTruthy();
+    expect(
+      screen.getByText(/arrancaría un perfil nuevo sin avisar/i)
+    ).toBeTruthy();
+  });
 });

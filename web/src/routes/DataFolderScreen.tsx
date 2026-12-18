@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../lib/api";
 import { useChooseDataFolder } from "../queries/useDataFolder";
 
@@ -15,14 +15,36 @@ interface DataFolderScreenProps {
  *
  * These codes belong to this screen, so the mapping lives here and not in the
  * shared provider-setup hook. A code the taxonomy does not know falls back to
- * the server's own Spanish message.
+ * the server's own Spanish message. `path_not_writable` is deliberately absent:
+ * the endpoint reuses it for both failure states, so `folderFailure` routes it
+ * to the well copy instead of a single generic line.
  */
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_path:
     "La ruta tiene que ser absoluta. Escribe la ruta completa de la carpeta en este equipo.",
-  path_not_writable: "No se puede escribir en esa carpeta. Elige otra ruta.",
   already_decided: "La carpeta de datos ya fue decidida en este equipo.",
 };
+
+/** The two ways the chosen folder can be unusable (S6, board 06 / 08): it
+ * exists but rejects writes, or it is gone and its drive cannot be reached.
+ * The endpoint answers both under one code (`path_not_writable`), so the
+ * sentence is the only signal that tells them apart. */
+type FolderFailure = "not_writable" | "missing";
+
+function folderFailure(error: unknown): FolderFailure | null {
+  if (!(error instanceof ApiError)) return null;
+  const detail = error.body as
+    | { detail?: { code?: string; message?: string } }
+    | undefined;
+  if (detail?.detail?.code !== "path_not_writable") return null;
+  const message = detail.detail.message ?? "";
+  // "No se pudo crear" is the parent folder missing or the drive disconnected;
+  // anything else that carries this code is a folder that exists but rejects
+  // writes.
+  return /no se pudo crear|no encuentro/i.test(message)
+    ? "missing"
+    : "not_writable";
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -34,6 +56,48 @@ function errorMessage(error: unknown): string {
     if (detail?.detail?.message) return detail.detail.message;
   }
   return "No se pudo guardar la carpeta. Prueba de nuevo.";
+}
+
+/** The well's state tag (board 06 / 08). */
+function wellTag(failure: FolderFailure | null): string {
+  if (failure === "not_writable") return "solo lectura";
+  if (failure === "missing") return "no existe";
+  return "vacía";
+}
+
+/** Stacked actions: geometry no `.d-*` class owns, so the values stay
+ * token-valued and colourless. */
+const stackStyle = { display: "grid", gap: 8 } as const;
+
+function FolderIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      aria-hidden="true"
+    >
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+    </svg>
+  );
+}
+
+/** The door shell shared by both states (S5): the brand, one centred column on
+ * `bg-base`, and the width the entry family draws. The legacy 400px card is
+ * gone; the states only fill the column. */
+function Door({ children }: { children: ReactNode }) {
+  return (
+    <div className="d-entry">
+      <div className="d-entry-door d-entry-door--wide">
+        <div className="d-entry-brand">
+          <span className="d-entry-brand-dot" aria-hidden="true" />
+          <span>Datara</span>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -50,6 +114,10 @@ export default function DataFolderScreen({
   onContinue,
 }: DataFolderScreenProps) {
   const [typed, setTyped] = useState(currentPath);
+  // The folder the well names: the one the server proposes until an attempt
+  // fails, then the one that failed (board 06 / 08).
+  const [attempted, setAttempted] = useState(currentPath);
+  const inputRef = useRef<HTMLInputElement>(null);
   const choose = useChooseDataFolder();
   const [decision, setDecision] = useState<{
     path: string;
@@ -57,6 +125,7 @@ export default function DataFolderScreen({
   } | null>(null);
 
   const submit = async (path: string) => {
+    setAttempted(path);
     try {
       const result = await choose.mutateAsync(path);
       setDecision({ path: result.path, syncedClient: result.synced_client });
@@ -67,86 +136,140 @@ export default function DataFolderScreen({
 
   if (decision) {
     return (
-      <div style={{ maxWidth: 560, margin: "80px auto", padding: 24 }}>
-        <h1>Carpeta de datos elegida</h1>
-        <p role="status">
+      <Door>
+        <p className="d-entry-eyebrow">Paso 2 de 3</p>
+        <h1 className="d-entry-title d-entry-title--sm">
+          Carpeta de datos elegida
+        </h1>
+        <p className="d-entry-lede" role="status">
           Guardamos <strong>{decision.path}</strong>. Cierra y vuelve a abrir
           Datara para usar la carpeta nueva.
         </p>
         {decision.syncedClient && (
-          <p
-            role="alert"
-            style={{
-              background: "#fff8f7",
-              border: "1px solid #f2b8b5",
-              color: "#c62828",
-              padding: 12,
-              borderRadius: 6,
-            }}
-          >
+          <p className="d-alert d-alert-error" role="alert">
             Aviso: la carpeta que elegiste la sincroniza {decision.syncedClient}.
             Ese cliente puede copiar la base de Datara mientras la escribimos y
             replicar a la nube los datasets que subas. Puedes continuar igual:
             solo tenlo en cuenta.
           </p>
         )}
-        <button type="button" onClick={onContinue} style={{ padding: 10 }}>
+        <button
+          type="button"
+          className="d-btn d-btn-primary d-btn-lg d-btn-block"
+          onClick={onContinue}
+        >
           Continuar
         </button>
-      </div>
+      </Door>
     );
   }
 
+  const failure = folderFailure(choose.error);
+  const fieldError = choose.error != null && failure === null;
+
   return (
-    <div style={{ maxWidth: 560, margin: "80px auto", padding: 24 }}>
-      <h1>¿Dónde guardamos tus datos?</h1>
-      <p>
-        Ahí viven la base de Datara y los datasets que subas. Elige una carpeta
-        de este equipo.
+    <Door>
+      <p className="d-entry-eyebrow">Paso 2 de 3</p>
+      <h1 className="d-entry-title d-entry-title--sm">
+        ¿Dónde guardamos tus datos?
+      </h1>
+      <p className="d-entry-lede">
+        Datara crea una carpeta con la base de datos y los archivos que subas.
+        Elige una carpeta de este equipo.
       </p>
-      <p>
-        Carpeta actual: <strong>{currentPath}</strong>
+
+      {/* The chosen folder is a value the person reads, not one they type: it
+          is a well, not an input (board 06). */}
+      <div className={failure ? "d-pathbox d-pathbox--bad" : "d-pathbox"}>
+        <FolderIcon />
+        <span className="d-pathbox-path" lang="en">
+          {attempted}
+        </span>
+        <span className="d-pathbox-tag">{wellTag(failure)}</span>
+      </div>
+
+      {failure === "not_writable" && (
+        <p className="d-alert d-alert-error" role="alert">
+          No se puede escribir ahí. Elige otra carpeta o dale permiso de
+          escritura a esta.
+        </p>
+      )}
+      {failure === "missing" && (
+        <p className="d-alert d-alert-error" role="alert">
+          No encuentro la carpeta: puede ser una unidad de red desconectada, un
+          disco externo que no montaste, o una carpeta que moviste. Conecta la
+          unidad y vuelve a intentarlo, o elige otra carpeta.
+        </p>
+      )}
+
+      <p className="d-field-hint">
+        Carpeta recomendada: <strong>{defaultPath}</strong>. La carpeta se crea
+        si no existe; puedes cambiarla hoy y, después, solo desde Ajustes con un
+        reinicio.
       </p>
-      <p>
-        Carpeta recomendada: <strong>{defaultPath}</strong>
+
+      <p className="d-entry-note">
+        Adentro van a vivir <b>datara.db</b> y <b>uploads/</b>.
       </p>
+
+      {failure === "missing" && (
+        <p className="d-entry-foot">
+          Datara no crea una carpeta vacía con el mismo nombre: eso arrancaría un
+          perfil nuevo sin avisar.
+        </p>
+      )}
+
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void submit(typed);
         }}
       >
-        <div style={{ marginBottom: 16 }}>
-          <label htmlFor="data-folder-path" style={{ display: "block", marginBottom: 4 }}>
+        <div className="d-field">
+          <label className="d-field-label" htmlFor="data-folder-path">
             Carpeta de datos
           </label>
           <input
+            className="d-input d-input-lg"
             id="data-folder-path"
+            ref={inputRef}
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
             placeholder={defaultPath}
-            style={{ width: "100%", padding: 8 }}
           />
+          {fieldError && (
+            <p className="d-field-error" role="alert">
+              {errorMessage(choose.error)}
+            </p>
+          )}
         </div>
-        {choose.error != null && (
-          <p role="alert" style={{ color: "red" }}>
-            {errorMessage(choose.error)}
-          </p>
-        )}
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit" disabled={choose.isPending} style={{ padding: 10 }}>
+        <div style={stackStyle}>
+          <button
+            type="submit"
+            className="d-btn d-btn-primary d-btn-lg d-btn-block"
+            disabled={choose.isPending}
+          >
             Usar esta carpeta
           </button>
           <button
             type="button"
+            className="d-btn d-btn-secondary d-btn-lg d-btn-block"
             disabled={choose.isPending}
             onClick={() => void submit(defaultPath)}
-            style={{ padding: 10 }}
           >
             Usar la carpeta recomendada
           </button>
+          {failure !== null && (
+            <button
+              type="button"
+              className="d-btn d-btn-ghost d-btn-lg d-btn-block"
+              onClick={() => inputRef.current?.focus()}
+            >
+              Elegir otra carpeta
+            </button>
+          )}
         </div>
       </form>
-    </div>
+    </Door>
   );
 }
