@@ -150,6 +150,7 @@ class TestPutDataFolder:
         assert not (isolated_os_dir / POINTER_NAME).exists()
 
     def test_put_rejects_a_folder_that_cannot_be_created(self, client, tmp_path):
+        """A parent that is a file leaves no folder there: `path_missing`."""
         blocker = tmp_path / "blocker"
         blocker.write_text("not a directory", encoding="utf-8")
 
@@ -159,18 +160,43 @@ class TestPutDataFolder:
 
         assert response.status_code == 422
         detail = response.json()["detail"]
-        assert detail["code"] == "path_not_writable"
+        assert detail["code"] == "path_missing"
         assert str(blocker) in detail["message"]
         assert db_path.read_data_location() is None
 
     def test_put_rejects_a_path_that_is_not_a_folder(self, client, tmp_path):
+        """A file occupying the path is `path_missing`, not a write problem."""
         plain_file = tmp_path / "plain.txt"
         plain_file.write_text("not a directory", encoding="utf-8")
 
         response = client.put("/api/data-folder", json={"path": str(plain_file)})
 
         assert response.status_code == 422
-        assert response.json()["detail"]["code"] == "path_not_writable"
+        detail = response.json()["detail"]
+        assert detail["code"] == "path_missing"
+        assert "no es una carpeta" in detail["message"]
+        assert db_path.read_data_location() is None
+
+    @pytest.mark.skipif(_IS_ROOT, reason="root ignores directory permissions")
+    def test_put_reports_an_unwritable_parent_as_not_writable(
+        self, client, tmp_path
+    ):
+        """A parent that refuses the creation is a write refusal, not a gap."""
+        readonly_parent = tmp_path / "readonly-parent"
+        readonly_parent.mkdir()
+        readonly_parent.chmod(0o500)
+        try:
+            response = client.put(
+                "/api/data-folder",
+                json={"path": str(readonly_parent / "datara-data")},
+            )
+        finally:
+            readonly_parent.chmod(0o700)
+
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert detail["code"] == "path_not_writable"
+        assert str(readonly_parent / "datara-data") in detail["message"]
         assert db_path.read_data_location() is None
 
     @pytest.mark.skipif(_IS_ROOT, reason="root ignores directory permissions")

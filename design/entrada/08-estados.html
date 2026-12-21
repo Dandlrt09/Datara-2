@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrada · Catálogo de estados locales</title>
+<style>
+  /* === SHARED CSS (injected into every board of this front) === */
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --success-surface: rgba(63, 182, 139, 0.10);
+    --warning: #D9A03F;
+    --warning-text: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --base: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent-soft); text-decoration: none; }
+  a:hover { color: var(--accent); text-decoration: underline; }
+
+  /* The door: no shell, one centred column on bg-base. */
+  .entry { min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; }
+  .door { width: 100%; max-width: 440px; }
+  .door--wide { max-width: 480px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); flex: none; }
+  .eyebrow {
+    margin: 0; font-size: 12px; line-height: 16px; font-weight: 500;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim);
+  }
+  h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 8px 0 8px; }
+  h1.sm { font-size: 24px; line-height: 32px; }
+  h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .lede { color: var(--ink-dim); margin: 0 0 28px; max-width: 46ch; }
+  .lede strong { color: var(--ink); font-weight: 500; }
+
+  /* Fields */
+  .field { margin: 0 0 16px; }
+  .field-label { display: block; font-size: 13px; line-height: 20px; color: var(--ink-dim); margin-bottom: 6px; }
+  .field-label .opt { color: var(--ink-faint); }
+  .input {
+    width: 100%; height: 44px; padding: 0 12px; background: var(--surface-raised);
+    border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input::placeholder { color: var(--ink-faint); }
+  .input:hover { border-color: var(--border-hover); }
+  .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[aria-invalid="true"] { border-color: var(--error); }
+  .input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px var(--error-surface); }
+  .input[disabled] { background: var(--surface); color: var(--ink-dim); border-color: var(--gridline); cursor: not-allowed; }
+  .hint { margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--ink-dim); }
+  .err {
+    display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0;
+    font-size: 12px; line-height: 18px; color: var(--error-text);
+  }
+  .err svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent;
+    font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-block { width: 100%; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn[disabled] { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink-dim); cursor: not-allowed; }
+  .btn[aria-busy="true"] { color: var(--ink-dim); background: var(--surface-raised); }
+
+  .after { margin: 20px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .after a { color: var(--accent-soft); }
+  .hairline { height: 1px; background: var(--gridline); margin: 24px 0; border: 0; }
+  .foot {
+    margin: 28px 0 0; text-align: center;
+    font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint);
+  }
+
+  /* Alerts — monochrome family from the system, never a new red. */
+  .alert { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid; font-size: 13px; line-height: 20px; margin: 0 0 16px; }
+  .alert svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+  .alert-error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .alert-warning { background: var(--warning-surface); border-color: var(--warning); color: var(--warning-text); }
+  .alert-success { background: var(--success-surface); border-color: var(--success); color: var(--success); }
+
+  .seal {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent-subtle); border: 1px solid var(--accent-ring); color: var(--accent); margin: 0 0 18px;
+  }
+  .seal svg { width: 20px; height: 20px; }
+  .seal--error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .mono { font-family: var(--mono); }
+
+  /* Two-panel boards: states side by side on the wide canvas. */
+  .panels { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
+  .panel { display: grid; place-items: center; padding: 40px 32px; min-width: 0; }
+  .panel + .panel { border-left: 1px solid var(--gridline); }
+  .panel-tag {
+    position: absolute; top: 16px; left: 16px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em; color: var(--ink-faint);
+  }
+  .panel { position: relative; }
+  /* === END SHARED CSS === */
+  .states {
+    min-height: 100vh; display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .cell {
+    position: relative; padding: 44px 32px 32px; min-width: 0;
+    border-right: 1px solid var(--gridline); border-bottom: 1px solid var(--gridline);
+    display: flex; flex-direction: column; justify-content: flex-start;
+  }
+  .cell:nth-child(3n) { border-right: 0; }
+  .cell:nth-child(n+4) { border-bottom: 0; }
+  .cell .tag {
+    position: absolute; top: 12px; left: 16px;
+    font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint);
+  }
+  .cell h1 { font-size: 20px; line-height: 28px; margin: 0 0 8px; }
+  .cell .copy { margin: 0 0 16px; font-size: 13px; line-height: 20px; color: var(--ink-dim); max-width: 40ch; }
+  .cell .copy b { color: var(--ink); font-weight: 500; }
+  .cell .field { margin-bottom: 12px; }
+  .cell .input { height: 40px; }
+  .cell .btn { height: 40px; }
+  .cell .seal { width: 32px; height: 32px; border-radius: 9px; margin-bottom: 12px; }
+  .cell .seal svg { width: 16px; height: 16px; }
+  .cell .foot { margin-top: 12px; text-align: left; }
+  .countdown { font-family: var(--mono); color: var(--ink); }
+  .pathbox {
+    display: flex; align-items: center; gap: 12px; padding: 12px;
+    background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 10px; margin: 0 0 12px;
+  }
+  .pathbox > svg { width: 18px; height: 18px; flex: none; color: var(--ink-dim); }
+  .pathbox .path {
+    flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pathbox--bad { background: var(--error-surface); border-color: var(--error); }
+  .pathbox--bad > svg, .pathbox--bad .path { color: var(--error-text); }
+  .pathbox .tag-st { font-family: var(--mono); font-size: 10px; line-height: 15px; color: var(--ink-faint); flex: none; }
+  .btn-danger { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .btn-danger:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+</style>
+</head>
+<body>
+  <main class="states">
+
+    <section class="cell">
+      <span class="tag">bloqueo · clave incorrecta</span>
+      <h1>Esa clave no abre el perfil</h1>
+      <p class="copy">La clave de rescate no coincide. Después de cinco intentos, Datara deja de aceptar claves por 15 minutos.</p>
+      <div class="field">
+        <label class="field-label" for="s1">Clave de rescate</label>
+        <input class="input mono" id="s1" type="text" value="k7m2-q4xd-9ftb-rz3h" aria-invalid="true" aria-describedby="s1e">
+        <p class="err" id="s1e" role="alert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>
+          Van 2 de 5 intentos.
+        </p>
+      </div>
+      <button class="btn btn-primary btn-block" type="button">Probar la clave</button>
+      <p class="foot">Sin clave no hay entrada: el archivo del perfil no se abre sin ella.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">bloqueo · clave perdida</span>
+      <div class="seal seal--error">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M17 3h3v3"/></svg>
+      </div>
+      <h1>Si perdiste las dos, no hay entrada</h1>
+      <p class="copy">La contraseña abre el perfil y la clave de rescate es la única copia de emergencia. Datara no guarda una versión legible de ninguna de las dos, así que no puede generar una nueva.</p>
+      <button class="btn btn-secondary btn-block" type="button" style="margin-bottom: 8px">Ver dónde suele quedar la clave</button>
+      <button class="btn btn-danger btn-block" type="button">Empezar de cero con otro perfil</button>
+      <p class="foot">Empezar de cero <b style="color: var(--error-text)">borra</b> el perfil y todo lo que subiste: no hay vuelta atrás.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">cualquiera · trabajando</span>
+      <h1>Entrando</h1>
+      <p class="copy">El botón dice qué está pasando y los campos se cierran, así nadie cambia nada a mitad del pedido.</p>
+      <div class="field">
+        <label class="field-label" for="s3">Contraseña</label>
+        <input class="input" id="s3" type="password" value="............" disabled>
+      </div>
+      <button class="btn btn-primary btn-block" type="button" aria-busy="true" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>
+        Desbloqueando…
+      </button>
+      <p class="foot">Es una espera, no una pantalla nueva: nada queda en blanco.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">arranque · base ilegible</span>
+      <div class="seal seal--error">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="m9 13 6 6M15 13l-6 6"/></svg>
+      </div>
+      <h1>No se pudo abrir la base</h1>
+      <p class="copy">La carpeta elegida tiene un <b>datara.db</b> que Datara no puede leer: está dañado o lo escribió otra versión.</p>
+      <button class="btn btn-secondary btn-block" type="button" style="margin-bottom: 8px">Elegir otra carpeta</button>
+      <button class="btn btn-ghost btn-block" type="button">Ver el detalle técnico</button>
+      <p class="foot">Nunca se sobrescribe una base ilegible: perderías datos sin saber qué había.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">arranque · carpeta desconectada</span>
+      <h1>No encuentro la carpeta</h1>
+      <p class="copy">La carpeta que elegiste no está: puede ser una unidad de red desconectada, un disco externo que no montaste, o una carpeta que moviste.</p>
+      <div class="pathbox pathbox--bad">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+        <span class="path" lang="en">E:\Datara</span>
+        <span class="tag-st">no existe</span>
+      </div>
+      <button class="btn btn-primary btn-block" type="button" style="margin-bottom: 8px">Conectar la unidad y reintentar</button>
+      <button class="btn btn-ghost btn-block" type="button">Elegir otra carpeta</button>
+      <p class="foot">Nunca crea una carpeta vacía con el mismo nombre: eso arrancaría un perfil nuevo sin avisar.</p>
+    </section>
+
+    <section class="cell">
+      <span class="tag">arranque · perfil ya creado</span>
+      <div class="seal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+      </div>
+      <h1>Ya hay un perfil en este equipo</h1>
+      <p class="copy">El perfil <b>Lucía</b> se creó el 12/12 en esta carpeta y tiene contraseña. No hace falta crear otro: se desbloquea.</p>
+      <button class="btn btn-primary btn-block" type="button">Desbloquear el perfil</button>
+      <p class="foot">El arranque no se repite solo: si ya hay perfil, el camino es la contraseña.</p>
+    </section>
+
+  </main>
+</body>
+</html>

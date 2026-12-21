@@ -22,13 +22,21 @@ import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SaveAnalysisDialog } from "./components/SaveAnalysisDialog";
 import { PrivacyPanel } from "./components/PrivacyPanel";
+import { NameDialog } from "./components/NameDialog";
+import { ChangePasswordDialog } from "./components/ChangePasswordDialog";
 import FilesView from "./routes/FilesView";
 // The document defaults, the `.d-*` classes and the `d-fade-in`/`d-rise`
 // keyframes the dialogs animate with all live here.
 import "./styles/global.css";
 
 /** The surfaces the harness can mount, keyed by the `?surface=` value. */
-const SURFACES = ["save-analysis", "privacy", "files"] as const;
+const SURFACES = [
+  "save-analysis",
+  "privacy",
+  "files",
+  "name-dialog",
+  "change-password",
+] as const;
 type Surface = (typeof SURFACES)[number];
 
 function readSurface(): Surface {
@@ -47,6 +55,17 @@ function Harness({ surface }: { surface: Surface }) {
     // the Playwright `page.route` fixtures in `files.e2e.ts`, same as the
     // privacy surface above. No test-only code path lives here.
     return <FilesView />;
+  }
+  if (surface === "name-dialog") {
+    // T7b.7c: the two profile dialogs that used to be light-theme islands. The
+    // mutations behind them are never fired here: the harness only needs their
+    // chrome laid out.
+    return (
+      <NameDialog open initialName="Daniel" onSuccess={noop} onCancel={noop} />
+    );
+  }
+  if (surface === "change-password") {
+    return <ChangePasswordDialog open onSuccess={noop} onCancel={noop} />;
   }
   return (
     <SaveAnalysisDialog

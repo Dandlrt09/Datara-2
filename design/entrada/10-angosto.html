@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrada · Angosto (390)</title>
+<style>
+  /* === SHARED CSS (injected into every board of this front) === */
+  :root {
+    --bg-base: #0A0B0D;
+    --surface-sunken: #0d0e10;
+    --surface: #101216;
+    --surface-raised: #16181D;
+    --ink: #E6E8EC;
+    --ink-dim: #9AA0AA;
+    --ink-faint: #6B7280;
+    --accent: #2E7DFF;
+    --on-accent: #FFFFFF;
+    --accent-soft: #afc6ff;
+    --accent-subtle: rgba(46, 125, 255, 0.08);
+    --accent-ring: rgba(46, 125, 255, 0.25);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.12);
+    --gridline: rgba(255, 255, 255, 0.06);
+    --success: #3FB68B;
+    --success-surface: rgba(63, 182, 139, 0.10);
+    --warning: #D9A03F;
+    --warning-text: #D9A03F;
+    --warning-surface: rgba(217, 160, 63, 0.10);
+    --error: #E5625E;
+    --error-text: #ffb4ab;
+    --error-surface: rgba(229, 98, 94, 0.10);
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    --fast: 120ms;
+    --base: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg-base); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+  a { color: var(--accent-soft); text-decoration: none; }
+  a:hover { color: var(--accent); text-decoration: underline; }
+
+  /* The door: no shell, one centred column on bg-base. */
+  .entry { min-height: 100vh; display: grid; place-items: center; padding: 48px 24px; }
+  .door { width: 100%; max-width: 440px; }
+  .door--wide { max-width: 480px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); flex: none; }
+  .eyebrow {
+    margin: 0; font-size: 12px; line-height: 16px; font-weight: 500;
+    letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-dim);
+  }
+  h1 { font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.02em; margin: 8px 0 8px; }
+  h1.sm { font-size: 24px; line-height: 32px; }
+  h2 { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 6px; }
+  .lede { color: var(--ink-dim); margin: 0 0 28px; max-width: 46ch; }
+  .lede strong { color: var(--ink); font-weight: 500; }
+
+  /* Fields */
+  .field { margin: 0 0 16px; }
+  .field-label { display: block; font-size: 13px; line-height: 20px; color: var(--ink-dim); margin-bottom: 6px; }
+  .field-label .opt { color: var(--ink-faint); }
+  .input {
+    width: 100%; height: 44px; padding: 0 12px; background: var(--surface-raised);
+    border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 22.4px;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .input::placeholder { color: var(--ink-faint); }
+  .input:hover { border-color: var(--border-hover); }
+  .input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-ring); }
+  .input[aria-invalid="true"] { border-color: var(--error); }
+  .input[aria-invalid="true"]:focus { box-shadow: 0 0 0 2px var(--error-surface); }
+  .input[disabled] { background: var(--surface); color: var(--ink-dim); border-color: var(--gridline); cursor: not-allowed; }
+  .hint { margin: 6px 0 0; font-size: 12px; line-height: 18px; color: var(--ink-dim); }
+  .err {
+    display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 0;
+    font-size: 12px; line-height: 18px; color: var(--error-text);
+  }
+  .err svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 20px; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .check input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent;
+    font-family: var(--sans); font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .btn-block { width: 100%; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { box-shadow: inset 0 0 0 999px var(--border-subtle); }
+  .btn-secondary { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink); }
+  .btn-secondary:hover { border-color: var(--border-hover); }
+  .btn-ghost { background: transparent; color: var(--ink-dim); }
+  .btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+  .btn[disabled] { background: var(--surface-raised); border-color: var(--border-subtle); color: var(--ink-dim); cursor: not-allowed; }
+  .btn[aria-busy="true"] { color: var(--ink-dim); background: var(--surface-raised); }
+
+  .after { margin: 20px 0 0; text-align: center; font-size: 13px; line-height: 20px; color: var(--ink-dim); }
+  .after a { color: var(--accent-soft); }
+  .hairline { height: 1px; background: var(--gridline); margin: 24px 0; border: 0; }
+  .foot {
+    margin: 28px 0 0; text-align: center;
+    font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint);
+  }
+
+  /* Alerts — monochrome family from the system, never a new red. */
+  .alert { display: flex; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid; font-size: 13px; line-height: 20px; margin: 0 0 16px; }
+  .alert svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+  .alert-error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .alert-warning { background: var(--warning-surface); border-color: var(--warning); color: var(--warning-text); }
+  .alert-success { background: var(--success-surface); border-color: var(--success); color: var(--success); }
+
+  .seal {
+    width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent-subtle); border: 1px solid var(--accent-ring); color: var(--accent); margin: 0 0 18px;
+  }
+  .seal svg { width: 20px; height: 20px; }
+  .seal--error { background: var(--error-surface); border-color: var(--error); color: var(--error-text); }
+  .mono { font-family: var(--mono); }
+
+  /* Two-panel boards: states side by side on the wide canvas. */
+  .panels { min-height: 100vh; display: grid; grid-template-columns: 1fr 1fr; }
+  .panel { display: grid; place-items: center; padding: 40px 32px; min-width: 0; }
+  .panel + .panel { border-left: 1px solid var(--gridline); }
+  .panel-tag {
+    position: absolute; top: 16px; left: 16px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.02em; color: var(--ink-faint);
+  }
+  .panel { position: relative; }
+  /* === END SHARED CSS === */
+  .frames { min-height: 100vh; display: flex; gap: 32px; justify-content: center; align-items: flex-start; padding: 56px 24px; }
+  .frame-wrap { display: flex; flex-direction: column; gap: 12px; }
+  .frame-tag { font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--ink-faint); padding-left: 2px; }
+  .frame {
+    width: 390px; height: 780px; border: 1px solid var(--border-subtle); border-radius: 16px;
+    background: var(--bg-base); overflow: hidden; position: relative;
+  }
+  .inner { height: 100%; padding: 28px 20px 24px; display: flex; flex-direction: column; }
+  .m-brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; margin-bottom: 28px; }
+  .m-brand .dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--accent); }
+  .inner h1 { font-size: 24px; line-height: 32px; margin: 6px 0 8px; }
+  .inner .lede { font-size: 14px; line-height: 22px; margin-bottom: 24px; }
+  .inner .field { margin-bottom: 14px; }
+  .inner .input { height: 46px; }
+  .inner .btn { height: 46px; }
+  .push { margin-top: auto; }
+  .m-steps { display: flex; gap: 6px; margin-bottom: 20px; }
+  .m-steps span { height: 2px; flex: 1; border-radius: 9999px; background: var(--gridline); }
+  .m-steps span.on { background: var(--accent); }
+  .wall-mini { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+  .keybox-mini {
+    font-family: var(--mono); font-size: 13px; line-height: 20px; letter-spacing: 0.03em;
+    background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 10px;
+    padding: 12px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .seal-s { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; margin-bottom: 14px;
+    background: var(--warning-surface); border: 1px solid var(--warning); color: var(--warning-text); }
+  .seal-s svg { width: 18px; height: 18px; }
+  .pb {
+    display: flex; align-items: center; gap: 10px; padding: 12px; margin: 0 0 8px;
+    background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 10px;
+  }
+  .pb > svg { width: 18px; height: 18px; flex: none; color: var(--ink-dim); }
+  .pb-path {
+    min-width: 0; font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+  <main class="frames">
+
+    <div class="frame-wrap">
+      <span class="frame-tag">bienvenida · 390 · sin tarjeta, a sangre</span>
+      <div class="frame">
+        <div class="inner">
+          <div class="m-brand"><span class="dot"></span>Datara</div>
+          <div class="m-steps"><span class="on"></span><span></span><span></span></div>
+          <p class="eyebrow">Te damos la bienvenida</p>
+          <h1>Tu espacio de análisis</h1>
+          <p class="lede">Datara analiza tus archivos <strong style="color: var(--ink)">en este equipo</strong>. No hay cuenta, no hay servidor.</p>
+
+          <div class="field">
+            <label class="field-label" for="m1">¿Cómo te llamas?</label>
+            <input class="input" id="m1" type="text" value="Lucía Ferrer" autocomplete="name">
+            <p class="hint">Puedes cambiarlo en Perfil.</p>
+          </div>
+
+          <button class="btn btn-primary btn-block" type="button">Empezar</button>
+          <p class="after" style="margin-top: 14px">¿Ya creaste tu perfil? <a href="#">Desbloquéalo</a></p>
+
+          <div class="push">
+            <p class="foot" style="margin: 0">Paso 1 de 3 · carpeta y proveedor después</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="frame-wrap">
+      <span class="frame-tag">carpeta de datos · 390 · el path se recorta, no se sale</span>
+      <div class="frame">
+        <div class="inner">
+          <div class="m-brand"><span class="dot"></span>Datara</div>
+          <div class="m-steps"><span class="on"></span><span class="on"></span><span></span></div>
+          <p class="eyebrow">Paso 2 de 3</p>
+          <h1>Elige dónde guardar</h1>
+          <p class="lede">Datara crea una carpeta con la base y los archivos que subas.</p>
+
+          <div class="pb">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            <span class="pb-path" lang="en">C:\Users\lucia\Documents\Datara</span>
+          </div>
+          <p class="hint" style="margin-bottom: 18px">La carpeta se crea si no existe.</p>
+
+          <button class="btn btn-secondary btn-block" type="button" style="margin-bottom: 10px">Elegir otra carpeta</button>
+          <button class="btn btn-primary btn-block" type="button">Usar esta carpeta</button>
+
+          <div class="push">
+            <p class="foot" style="margin: 0">El path largo se recorta con puntos suspensivos: el botón nunca se sale del borde.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="frame-wrap">
+      <span class="frame-tag">bloqueo · 390 · la clave primero</span>
+      <div class="frame">
+        <div class="inner">
+          <div class="wall-mini">
+            <div class="seal-s">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M17 3h3v3"/></svg>
+            </div>
+            <p class="eyebrow">Anótala antes de seguir</p>
+            <h1>Esta es tu clave de rescate</h1>
+            <p class="lede">Si olvidas la contraseña, esta clave te deja entrar y elegir otra. No la mostramos de nuevo.</p>
+
+            <div class="keybox-mini">
+              <span lang="en">k7m2-q4xd-9ftb-rz3h</span>
+              <span style="font-family: var(--sans); font-size: 12px; color: var(--ink-dim)">Copiar</span>
+            </div>
+
+            <div class="alert alert-warning" style="margin-bottom: 16px; font-size: 12px; line-height: 18px">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17v.5"/><path d="M10.3 3.9 2.5 18a2 2 0 0 0 1.8 3h15.4a2 2 0 0 0 1.8-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+              <span>Guárdala fuera de este equipo.</span>
+            </div>
+
+            <label class="check" style="margin-bottom: 14px">
+              <input type="checkbox">
+              <span>Ya guardé la clave en otro lugar.</span>
+            </label>
+            <button class="btn btn-primary btn-block" type="button" disabled>Continuar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</body>
+</html>

@@ -80,8 +80,23 @@ def _invalid_path(message: str) -> HTTPException:
     )
 
 
-def _unusable_folder(message: str) -> HTTPException:
-    """Build the 422 rejection for a folder that cannot hold the data."""
+def _path_missing(message: str) -> HTTPException:
+    """Build the 422 rejection for a path where no usable folder exists.
+
+    Deliberately distinct from :func:`_not_writable`: there is nothing to write
+    *into* here (a file occupies the path, a parent is gone, or the drive is
+    not reachable), while ``path_not_writable`` means a folder exists and the
+    system refuses the write. The screen names the state from these codes and
+    never from the Spanish sentence.
+    """
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail={"code": "path_missing", "message": message},
+    )
+
+
+def _not_writable(message: str) -> HTTPException:
+    """Build the 422 rejection for a folder the system refuses to write to."""
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         detail={"code": "path_not_writable", "message": message},
@@ -113,27 +128,42 @@ def _prepare_folder(folder: Path) -> None:
     A folder that exists but rejects writes fails on the first chat, long after
     the analyst has moved on, so the write is probed here with an empty file the
     function removes before returning.
+
+    The rejection code names the *state*, not the wording: a permission
+    refusal — from the parent that must hold the new folder, or from the folder
+    itself — is ``path_not_writable``; every other way of ending up with no
+    folder (a file in the way, a parent that is not a directory, a drive that
+    is not there) is ``path_missing``. The OS sentence travels in the message,
+    so the analyst still sees the real cause.
     """
     try:
         folder.mkdir(parents=True, exist_ok=True)
+    except PermissionError as exc:
+        raise _not_writable(
+            f"No se puede escribir en la carpeta de datos: {folder} "
+            f"(el sistema respondió: {exc.strerror}). Revisa los permisos de la "
+            "carpeta que la contiene, o elige otra ruta."
+        ) from exc
     except FileExistsError as exc:
-        raise _unusable_folder(
+        raise _path_missing(
             f"La ruta elegida no es una carpeta: {folder}. Elige otra ruta."
         ) from exc
     except OSError as exc:
-        raise _unusable_folder(
-            f"No se pudo crear la carpeta de datos: {folder}. Elige otra ruta."
+        raise _path_missing(
+            f"No se pudo crear la carpeta de datos: {folder} "
+            f"(el sistema respondió: {exc.strerror}). Elige otra ruta."
         ) from exc
     if not folder.is_dir():
-        raise _unusable_folder(
+        raise _path_missing(
             f"La ruta elegida no es una carpeta: {folder}. Elige otra ruta."
         )
     try:
         fd, probe = tempfile.mkstemp(prefix=".datara-write-probe-", dir=folder)
     except OSError as exc:
-        raise _unusable_folder(
-            f"No se puede escribir en la carpeta de datos: {folder}. "
-            "Elige otra ruta."
+        raise _not_writable(
+            f"No se puede escribir en la carpeta de datos: {folder} "
+            f"(el sistema respondió: {exc.strerror}). Elige otra ruta o dale "
+            "permiso de escritura a esta."
         ) from exc
     os.close(fd)
     try:

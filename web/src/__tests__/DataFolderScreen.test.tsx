@@ -211,4 +211,150 @@ describe("DataFolderScreen (S1/S6)", () => {
 
     expect(screen.getByRole("alert").textContent).toMatch(expected);
   });
+
+  it("renders the chosen folder in the path well with its state tag", () => {
+    renderScreen();
+
+    const path = screen.getByText(UNDECIDED.path);
+    expect(path.className).toContain("d-pathbox-path");
+    expect(screen.getByText("vacía")).toBeTruthy();
+  });
+
+  it("warns that a missing folder is created before the analyst confirms", () => {
+    renderScreen();
+
+    expect(
+      screen.getByText("Si la carpeta no existe, Datara la crea.")
+    ).toBeTruthy();
+    expect(chooseMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the resolved path the server decided, not the typed one", async () => {
+    chooseMock.mockResolvedValue({
+      ...UNDECIDED,
+      decided: true,
+      path: "/datos/resuelta",
+      synced_client: null,
+    });
+    renderScreen();
+
+    fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
+      target: { value: "/datos/con/../resuelta" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+
+    expect(await screen.findByText("/datos/resuelta")).toBeTruthy();
+    expect(screen.queryByText("/datos/con/../resuelta")).toBeNull();
+  });
+
+  it("keeps describing the attempted folder while the analyst edits the path", async () => {
+    const error = new ApiError(422, {
+      detail: {
+        code: "path_not_writable",
+        message:
+          "No se puede escribir en la carpeta de datos: /primera/carpeta. Elige otra ruta.",
+      },
+    });
+    setDecisionError(error);
+    chooseMock.mockRejectedValue(error);
+    renderScreen();
+
+    const input = screen.getByLabelText("Carpeta de datos") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "/primera/carpeta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+    await waitFor(() =>
+      expect(chooseMock).toHaveBeenCalledWith("/primera/carpeta")
+    );
+
+    // The well names the folder that failed and its state...
+    expect(screen.getByText("/primera/carpeta")).toBeTruthy();
+    expect(screen.getByText("solo lectura")).toBeTruthy();
+
+    // ...while the field shows what the analyst is typing now.
+    fireEvent.change(input, { target: { value: "/segunda/carpeta" } });
+    expect(input.value).toBe("/segunda/carpeta");
+    expect(screen.getByText("/primera/carpeta")).toBeTruthy();
+    expect(screen.queryByText("/segunda/carpeta")).toBeNull();
+  });
+
+  it("shows the not-writable error and still offers another folder", () => {
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_not_writable",
+          message:
+            "No se puede escribir en la carpeta de datos: /datos. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByRole("alert").textContent).toMatch(/no se puede escribir/i);
+    expect(screen.getByText("solo lectura")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Elegir otra carpeta" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Usar esta carpeta" })
+    ).toBeTruthy();
+  });
+
+  it("warns that a disconnected folder would silently start a new profile", () => {
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_missing",
+          message:
+            "No se pudo crear la carpeta de datos: /mnt/disco/Datara. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /no encuentro la carpeta/i
+    );
+    expect(screen.getByText("no existe")).toBeTruthy();
+    // Nothing was created in this state, so the footnote may not claim it was;
+    // it may only warn that a creatable path becomes an empty folder.
+    expect(screen.getByText(/no se creó la carpeta/i)).toBeTruthy();
+    expect(screen.queryByText(/Datara creó esa carpeta vacía/i)).toBeNull();
+    expect(screen.queryByText(/arrancaría un perfil nuevo sin avisar/i)).toBeNull();
+    expect(screen.queryByText(/no crea una carpeta vacía/i)).toBeNull();
+  });
+
+  it("reads the failure code, not the server prose", () => {
+    // The endpoint once answered three different situations under one code and
+    // the screen guessed by matching Spanish wording. The same sentence with
+    // the other code must now land on the other state.
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_not_writable",
+          message:
+            "No se pudo crear la carpeta de datos: /datos. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByText("solo lectura")).toBeTruthy();
+    expect(screen.queryByText("no existe")).toBeNull();
+  });
+
+  it("names a path that is not a folder as missing, not as read-only", () => {
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_missing",
+          message:
+            "La ruta elegida no es una carpeta: /datos/plain.txt. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByText("no existe")).toBeTruthy();
+    expect(screen.queryByText("solo lectura")).toBeNull();
+  });
 });

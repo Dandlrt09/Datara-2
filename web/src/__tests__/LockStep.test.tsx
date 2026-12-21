@@ -143,6 +143,64 @@ describe("LockStepScreen (F1 / T3)", () => {
     );
     expect(onAnswered).toHaveBeenCalledTimes(1);
   });
+
+  it("marks the wall as the last step and never as a first time", () => {
+    renderWithProviders(<LockStepScreen />);
+
+    // S1: the step counter replaces the retired "Primera vez" label.
+    expect(screen.getByText("Paso 3 de 3")).toBeTruthy();
+    expect(screen.queryByText(/primera vez/i)).toBeNull();
+  });
+
+  it("renders a mismatched confirmation inside the wall with role=alert", () => {
+    renderWithProviders(<LockStepScreen />);
+
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.change(screen.getByLabelText("Repite la contraseña"), {
+      target: { value: "otra-clave" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Activar el bloqueo" }));
+
+    const alert = screen.getByRole("alert");
+    // The copy is kept verbatim: the mismatch is the only failure this step
+    // can show (see the entry front's `## Divergencias conocidas`).
+    expect(alert.textContent).toBe("Las contraseñas no coinciden.");
+    // It lives inside the wall as `.d-wall-error`, not as a banner elsewhere.
+    expect(alert.className).toContain("d-wall-error");
+    expect(alert.closest(".d-wall-panel")).not.toBeNull();
+    // Client-side validation stopped the request.
+    expect(lockState.mutate).not.toHaveBeenCalled();
+  });
+
+  it("tells the analyst to keep the rescue key outside this machine", async () => {
+    lockState.mutate.mockImplementation(
+      (
+        _body: unknown,
+        options: { onSuccess: (data: { rescue_key: string }) => void },
+      ) => options.onSuccess({ rescue_key: "RESCATE-123" }),
+    );
+
+    renderWithProviders(<LockStepScreen />);
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.change(screen.getByLabelText("Repite la contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Activar el bloqueo" }));
+
+    // Shown once, and a copy on the same disk saves nobody (S6).
+    expect(
+      await screen.findByText(
+        /fuera de este equipo: en un gestor de contraseñas o en papel/i,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/en el mismo disco no te salva de nada/i),
+    ).toBeTruthy();
+  });
 });
 
 describe("LockStep gate (F1 / T3)", () => {

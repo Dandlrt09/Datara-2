@@ -3822,3 +3822,356 @@ already say which conversation is open. */
     max-height: calc(100vh - var(--d-topbar-height) - 24px);
   }
 }
+
+/* ---------------------------------------------------------------------- *
+ * Entry surfaces (entrada front, T1)                                     *
+ * ---------------------------------------------------------------------- */
+
+/**
+ * The family that renders before a shell exists: first run, the data-folder
+ * picker and the mandatory lock. No sidebar, no top bar — one centred column
+ * on `bg-base`, which is the calm the system asks for while there is still no
+ * data to be the protagonist.
+ *
+ * These rules are harvested from `design/entrada/01-bienvenida.html` (the
+ * board's `:root` is the token mirror, its class names carry no `d-` prefix).
+ * Controls reuse `.d-input` and `.d-btn`, which already own the cockpit chrome;
+ * the `-lg` modifiers only take them to the entry family's 44px height, and
+ * `.d-btn-block` is the full-width action the door shows.
+ */
+.d-entry {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 48px 24px;
+  background: var(--d-bg-base);
+}
+
+.d-entry-door {
+  width: 100%;
+  max-width: 440px;
+}
+
+.d-entry-door--wide {
+  max-width: 480px;
+}
+
+.d-entry-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 40px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.d-entry-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--d-accent);
+  flex: none;
+}
+
+.d-entry-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--d-ink-dim);
+}
+
+.d-entry-title {
+  margin: 8px 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--d-ink);
+}
+
+.d-entry-title--sm {
+  font-size: 24px;
+  line-height: 32px;
+}
+
+.d-entry-lede {
+  margin: 0 0 28px;
+  max-width: 46ch;
+  color: var(--d-ink-dim);
+}
+
+.d-entry-lede strong {
+  color: var(--d-ink);
+  font-weight: 500;
+}
+
+.d-entry-hairline {
+  height: 1px;
+  margin: 24px 0;
+  border: 0;
+  background: var(--d-gridline);
+}
+
+.d-entry-note {
+  margin: 20px 0 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-ink-dim);
+}
+
+.d-entry-foot {
+  margin: 28px 0 0;
+  text-align: center;
+  font-family: var(--d-font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--d-ink-faint);
+}
+
+/* Fields ---------------------------------------------------------------- */
+
+.d-field {
+  margin: 0 0 16px;
+}
+
+.d-field-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.d-field-row .d-field-label {
+  margin: 0;
+}
+
+.d-field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--d-ink-dim);
+}
+
+.d-field-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--d-ink-dim);
+}
+
+.d-field-error {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--d-error-text);
+}
+
+.d-field-error svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 2px;
+}
+
+.d-input-lg {
+  height: 44px;
+  padding: 0 12px;
+}
+
+.d-btn-lg {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  justify-content: center;
+}
+
+.d-btn-block {
+  width: 100%;
+}
+
+/* Steps rail ------------------------------------------------------------ */
+
+.d-entry-steps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.d-entry-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--d-ink-faint);
+}
+
+.d-entry-steps .d-entry-step-num {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  display: grid;
+  place-items: center;
+  font-family: var(--d-font-mono);
+  font-size: 10px;
+  border: 1px solid var(--d-gridline);
+  color: var(--d-ink-faint);
+}
+
+.d-entry-steps li[aria-current="step"] {
+  color: var(--d-ink);
+}
+
+.d-entry-steps li[aria-current="step"] .d-entry-step-num {
+  border-color: var(--d-accent);
+  color: var(--d-accent);
+  background: var(--d-accent-subtle);
+}
+
+.d-entry-step-sep {
+  width: 12px;
+  height: 1px;
+  background: var(--d-gridline);
+}
+
+/* Seal, path well, lock key --------------------------------------------- */
+
+.d-seal {
+  width: 40px;
+  height: 40px;
+  margin: 0 0 18px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--d-accent-subtle);
+  border: 1px solid var(--d-accent-focus-ring);
+  color: var(--d-accent);
+}
+
+.d-seal svg {
+  width: 20px;
+  height: 20px;
+}
+
+.d-seal--error {
+  background: var(--d-error-surface);
+  border-color: var(--d-error);
+  color: var(--d-error-text);
+}
+
+.d-pathbox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 12px;
+  background: var(--d-surface-sunken);
+  border: 1px solid var(--d-border-subtle);
+  border-radius: 10px;
+}
+
+.d-pathbox > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--d-ink-dim);
+}
+
+.d-pathbox-path {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--d-font-mono);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--d-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.d-pathbox-tag {
+  flex: none;
+  font-family: var(--d-font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--d-ink-faint);
+}
+
+.d-pathbox--bad {
+  background: var(--d-error-surface);
+  border-color: var(--d-error);
+}
+
+.d-pathbox--bad > svg,
+.d-pathbox--bad .d-pathbox-path {
+  color: var(--d-error-text);
+}
+
+/* Narrow (board 10) ----------------------------------------------------- */
+
+@media (max-width: 767px) {
+  .d-entry {
+    padding: 28px 20px 24px;
+    place-items: start center;
+  }
+
+  /* Below 768 the card stops being a card: the content goes edge to edge with
+     a 20px margin, because a door does not need a frame to read as a door. */
+  .d-entry-door,
+  .d-entry-door--wide {
+    max-width: 100%;
+  }
+
+  .d-entry-title {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .d-input-lg,
+  .d-btn-lg {
+    height: 46px;
+  }
+
+  .d-entry-steps {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .d-entry-step-sep {
+    display: none;
+  }
+
+  .d-entry-steps li {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* One centred block inside the door. The lost-key dead end sits between a
+   centred note and a centred foot, so leaving its heading and paragraph on the
+   left edge makes it read as a region that belongs to another screen. Only the
+   text centres: the lede's measure (46ch) keeps its left-aligned box width and
+   the block is centred with it, because a centred paragraph narrower than its
+   container must not hang off the left. */
+.d-entry-center {
+  text-align: center;
+}
+
+.d-entry-lede.d-entry-center {
+  margin-inline: auto;
+}
