@@ -7,6 +7,46 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-21
+
+### Added
+
+- La entrada local completa en una familia de pantallas: bienvenida, crear cuenta,
+  revisa tu correo, recuperar y elección de la carpeta de datos, con el cromo de la
+  cabina oscura (`.d-entry*`, `.d-wall*`).
+- Elegir dónde viven los datos es una decisión del primer arranque: el puntero de
+  una línea que el store lee al abrir, una prueba de escritura antes de decidir y
+  un aviso cuando la carpeta la sincroniza un cliente de nube (se informa, no se
+  rechaza).
+- El bloqueo del perfil local deja de ser opcional y lo cobra el servidor: sin
+  contraseña, las rutas de datos responden 403 con el código `lock_required`. El
+  muro ya no ofrece «Ahora no» y sus tests exigen su ausencia.
+- La clave de rescate tiene contador visible: «Van N de M intentos» antes de
+  escribir, lo que queda después de un fallo, y un freno en la apertura del perfil
+  y en el rescate.
+
+### Changed
+
+- Los fallos de la carpeta de datos se nombran por código (`path_missing` y
+  `path_not_writable`) y la pantalla decide por ese código, no por el texto del
+  servidor: se fue el último regex sobre la prosa.
+- Los diálogos de editar nombre y cambiar contraseña usan la familia compartida
+  `.d-dialog*` y entraron al guardia de superficies: dejaron de ser islas claras
+  dentro de un perfil oscuro.
+- El freno del rescate se cobra por quien llama y por perfil, y un rescate exitoso
+  lo limpia: un tercero ya no puede gastar los intentos del analista y dejarlo
+  afuera con la contraseña correcta.
+
+### Removed
+
+- El endpoint `POST /api/auth/local-profile/lock-step/decline` y su método del
+  store: con el bloqueo obligatorio no abría nada.
+
+### Fixed
+
+- El pie del estado «no existe» del selector de carpeta decía que Datara había
+  creado la carpeta, justo en el estado donde la creación falla.
+
 ## [0.2.7] - 2026-12-18
 
 ### Added
