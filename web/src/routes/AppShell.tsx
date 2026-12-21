@@ -248,12 +248,14 @@ export default function AppShell() {
 }
 
 /**
- * The lock-step gate (F1 / T3, S3, D1).
+ * The lock-step gate (F1 / T3, S1, S3, D1).
  *
- * The optional lock is mandatory on the path: a signed-in local analyst whose
- * step is still pending is sent to /app/lock-step and cannot reach the rest of
- * the app until they answer. The step stays optional (D4): answering means
- * turning the lock on or declining explicitly.
+ * A local profile cannot reach the app's data without a password (S1), so a
+ * signed-in local analyst whose profile still has no password is sent to
+ * /app/lock-step and cannot reach the rest of the app until they turn the lock
+ * on. The decision is the server's `lock_required` alone: the onboarding
+ * wizard's `lock_step_pending` flag is navigation state and no longer grants
+ * access (S3).
  *
  * The gate is split in two so a hosted account never queries the local-only
  * status: a local profile has no email, so the already-known user payload is
@@ -268,17 +270,17 @@ function LockStepGate({ user }: { user: User }) {
 function LocalLockStepGate({ user }: { user: User }) {
   const status = useLocalProfileStatus();
   const location = useLocation();
-  // The step was seen pending in this mount. It keeps the screen on the path
+  // The lock was seen required in this mount. It keeps the screen on the path
   // even if a refetch stops reporting it, so the rescue key cannot disappear
   // between the lock being turned on and the analyst keeping it. The latch is
   // written in an effect, never during render: a render-phase write can be
   // thrown away with the render that carried it (concurrent rendering), and
   // then the latch would never have flipped.
-  const stepWasPending = useRef(false);
+  const lockWasRequired = useRef(false);
   useEffect(() => {
-    if (status.data?.lock_step_pending) stepWasPending.current = true;
+    if (status.data?.lock_required) lockWasRequired.current = true;
   }, [status.data]);
-  // The step was answered in this mount. It releases the gate without waiting
+  // The lock was turned on in this mount. It releases the gate without waiting
   // for the status query to refetch, so an answered step cannot loop.
   const [answered, setAnswered] = useState(false);
   // The lock-step screen is code-split too; bind its `onAnswered` here so it
@@ -296,20 +298,20 @@ function LocalLockStepGate({ user }: { user: User }) {
   // The effect that latches the ref runs after the first commit, so the data
   // itself is read here too: this is what keeps the very first render from
   // leaking the app before the latch flips.
-  const knownPending =
-    status.data?.lock_step_pending === true || stepWasPending.current;
+  const lockRequired =
+    status.data?.lock_required === true || lockWasRequired.current;
 
   // Unlike `DataFolderGate`, which fails open because the folder picker is a
-  // first-run convenience, this gate fails CLOSED: the lock step is mandatory
-  // on the path (D1), so a status read that failed must not release the app.
-  // The panel has no route into the app and only offers a retry; once the
-  // retry succeeds the gate resolves normally, so a later refetch can never
-  // yank the analyst out of a task they were never allowed to start.
-  if (status.isError && !knownPending) {
+  // first-run convenience, this gate fails CLOSED: the lock is mandatory
+  // (S1), so a status read that failed must not release the app. The panel has
+  // no route into the app and only offers a retry; once the retry succeeds the
+  // gate resolves normally, so a later refetch can never yank the analyst out
+  // of a task they were never allowed to start.
+  if (status.isError && !lockRequired) {
     return <LockStepStatusError onRetry={() => void status.refetch()} />;
   }
 
-  const showStep = knownPending && !answered;
+  const showStep = lockRequired && !answered;
   if (showStep) {
     if (location.pathname !== "/app/lock-step") {
       return <Navigate to="/app/lock-step" replace />;

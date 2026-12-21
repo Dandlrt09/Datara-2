@@ -56,12 +56,16 @@ export function useMe() {
 export interface LocalProfileStatus {
   exists: boolean;
   hosted_accounts: boolean;
-  /** The optional lock (T4/D4) is on: the profile has a password and must not
-   * be opened silently. */
+  /** The lock (T4/D4) is on: the profile has a password and must not be opened
+   * silently. */
   locked: boolean;
-  /** The optional lock step on the onboarding path (T3/D1) still needs an
-   * answer: true for an unlocked profile that neither turned the lock on nor
-   * declined. */
+  /** The server's truth for the mandatory lock (S1/S2): true exactly when a
+   * local profile exists and has no password. This is the only field that
+   * decides whether the lock wall is shown. */
+  lock_required: boolean;
+  /** The onboarding wizard's own navigation state (T3/D1): whether the lock
+   * step still needs an answer. It no longer decides access — the server guard
+   * reads the absence of a password, and the wall reads `lock_required`. */
   lock_step_pending: boolean;
 }
 
@@ -97,27 +101,8 @@ export function useLocalProfileLock() {
     mutationFn: (data: { password: string }) =>
       api.post<LocalRescueKey>("/api/auth/local-profile/lock", data),
     onSuccess: () => {
-      // Turning the lock on answers the optional step (T3/D1), so the status
-      // that decides whether the step is still pending must be refetched.
-      qc.invalidateQueries({ queryKey: ["auth", "local-profile"] });
-    },
-  });
-}
-
-/**
- * Decline the optional lock step on the onboarding path (F1/T3, D1).
- *
- * Declining is an explicit answer: the server persists it so the step does not
- * come back, and the profile stays without a lock (D4). The status query is
- * invalidated so the gate that decides whether the step is still pending reads
- * the new answer.
- */
-export function useDeclineLockStep() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () =>
-      api.post<undefined>("/api/auth/local-profile/lock-step/decline"),
-    onSuccess: () => {
+      // Turning the lock on clears `lock_required` (S1/S2), so the status that
+      // decides whether the wall is shown must be refetched.
       qc.invalidateQueries({ queryKey: ["auth", "local-profile"] });
     },
   });
