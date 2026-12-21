@@ -303,7 +303,7 @@ describe("DataFolderScreen (S1/S6)", () => {
     setDecisionError(
       new ApiError(422, {
         detail: {
-          code: "path_not_writable",
+          code: "path_missing",
           message:
             "No se pudo crear la carpeta de datos: /mnt/disco/Datara. Elige otra ruta.",
         },
@@ -315,13 +315,46 @@ describe("DataFolderScreen (S1/S6)", () => {
       /no encuentro la carpeta/i
     );
     expect(screen.getByText("no existe")).toBeTruthy();
-    // The endpoint does create a missing folder, so the screen must not
-    // promise the opposite, and the footnote may not re-frame an already
-    // created folder as a future risk.
-    expect(
-      screen.getByText(/Datara creó esa carpeta vacía/i)
-    ).toBeTruthy();
+    // Nothing was created in this state, so the footnote may not claim it was;
+    // it may only warn that a creatable path becomes an empty folder.
+    expect(screen.getByText(/no se creó la carpeta/i)).toBeTruthy();
+    expect(screen.queryByText(/Datara creó esa carpeta vacía/i)).toBeNull();
     expect(screen.queryByText(/arrancaría un perfil nuevo sin avisar/i)).toBeNull();
     expect(screen.queryByText(/no crea una carpeta vacía/i)).toBeNull();
+  });
+
+  it("reads the failure code, not the server prose", () => {
+    // The endpoint once answered three different situations under one code and
+    // the screen guessed by matching Spanish wording. The same sentence with
+    // the other code must now land on the other state.
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_not_writable",
+          message:
+            "No se pudo crear la carpeta de datos: /datos. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByText("solo lectura")).toBeTruthy();
+    expect(screen.queryByText("no existe")).toBeNull();
+  });
+
+  it("names a path that is not a folder as missing, not as read-only", () => {
+    setDecisionError(
+      new ApiError(422, {
+        detail: {
+          code: "path_missing",
+          message:
+            "La ruta elegida no es una carpeta: /datos/plain.txt. Elige otra ruta.",
+        },
+      })
+    );
+    renderScreen();
+
+    expect(screen.getByText("no existe")).toBeTruthy();
+    expect(screen.queryByText("solo lectura")).toBeNull();
   });
 });

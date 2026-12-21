@@ -15,9 +15,10 @@ interface DataFolderScreenProps {
  *
  * These codes belong to this screen, so the mapping lives here and not in the
  * shared provider-setup hook. A code the taxonomy does not know falls back to
- * the server's own Spanish message. `path_not_writable` is deliberately absent:
- * the endpoint reuses it for both failure states, so `folderFailure` routes it
- * to the well copy instead of a single generic line.
+ * the server's own Spanish message. `path_missing` and `path_not_writable` are
+ * deliberately absent: they name the two states of the path well, so
+ * `folderFailure` routes them to the well copy instead of a single generic
+ * line.
  */
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_path:
@@ -26,24 +27,23 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 /** The two ways the chosen folder can be unusable (S6, board 06 / 08): it
- * exists but rejects writes, or it is gone and its drive cannot be reached.
- * The endpoint answers both under one code (`path_not_writable`), so the
- * sentence is the only signal that tells them apart. */
+ * exists but rejects writes, or there is no folder at that path — the drive is
+ * gone, a file occupies the name, or a parent is missing.
+ *
+ * The endpoint answers each one with its own code, so the state comes from the
+ * code and never from the wording of the Spanish sentence. */
 type FolderFailure = "not_writable" | "missing";
+
+const FAILURE_BY_CODE: Record<string, FolderFailure> = {
+  path_not_writable: "not_writable",
+  path_missing: "missing",
+};
 
 function folderFailure(error: unknown): FolderFailure | null {
   if (!(error instanceof ApiError)) return null;
-  const detail = error.body as
-    | { detail?: { code?: string; message?: string } }
-    | undefined;
-  if (detail?.detail?.code !== "path_not_writable") return null;
-  const message = detail.detail.message ?? "";
-  // "No se pudo crear" is the parent folder missing or the drive disconnected;
-  // anything else that carries this code is a folder that exists but rejects
-  // writes.
-  return /no se pudo crear|no encuentro/i.test(message)
-    ? "missing"
-    : "not_writable";
+  const detail = error.body as { detail?: { code?: string } } | undefined;
+  const code = detail?.detail?.code;
+  return code ? FAILURE_BY_CODE[code] ?? null : null;
 }
 
 function errorMessage(error: unknown): string {
@@ -198,8 +198,9 @@ export default function DataFolderScreen({
       {failure === "missing" && (
         <p className="d-alert d-alert-error" role="alert">
           No encuentro la carpeta: puede ser una unidad de red desconectada, un
-          disco externo que no montaste, o una carpeta que moviste. Conecta la
-          unidad y vuelve a intentarlo, o elige otra carpeta.
+          disco externo que no montaste, una carpeta que moviste, o un archivo
+          que ocupa ese nombre. Conecta la unidad y vuelve a intentarlo, o elige
+          otra carpeta.
         </p>
       )}
 
@@ -214,8 +215,9 @@ export default function DataFolderScreen({
 
       {failure === "missing" && (
         <p className="d-entry-foot">
-          Datara creó esa carpeta vacía, así que un perfil nuevo empezaría ahí.
-          Si no era lo que buscabas, elige otra ruta antes de continuar.
+          No se creó la carpeta ni se guardó la elección: puedes corregir la ruta
+          y reintentar. Si eliges una ruta que Datara sí puede crear, la crea
+          vacía y un perfil nuevo empezaría ahí.
         </p>
       )}
 
