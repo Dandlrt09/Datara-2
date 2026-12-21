@@ -217,6 +217,8 @@ class TestStatus:
             "hosted_accounts": False,
             "locked": False,
             "lock_step_pending": True,
+            # The lock is mandatory: no password means the data routes refuse.
+            "lock_required": True,
         }
         assert "rescue_key" not in before.json()
 
@@ -229,6 +231,8 @@ class TestStatus:
             "hosted_accounts": False,
             "locked": True,
             "lock_step_pending": False,
+            # The password is the only fact that releases the data routes.
+            "lock_required": False,
         }
         assert "rescue_key" not in after.json()
 

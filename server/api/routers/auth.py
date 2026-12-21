@@ -105,7 +105,12 @@ class LocalProfileStatus(BaseModel):
     password instead of opening silently. ``lock_step_pending`` reports whether
     the optional lock step on the onboarding path (T3/D1) still needs an
     answer: true for an unlocked profile that neither turned the lock on nor
-    declined, false once either answer was persisted.
+    declined, false once either answer was persisted. ``lock_required`` reports
+    whether the server is currently refusing the data routes (S2): true exactly
+    when a local profile exists with no password, which is the state the lock
+    step has to resolve. It is derived from the password column and never from
+    ``lock_step_answered`` (S3), so a profile that already declined still reads
+    ``lock_required: true`` while ``lock_step_pending`` reads false.
 
     This signal lives on the auth surface, not in ``/api/app-config``: the mode
     there is a deployment property (D2), while "is there a local profile / are
@@ -118,6 +123,7 @@ class LocalProfileStatus(BaseModel):
     hosted_accounts: bool
     locked: bool
     lock_step_pending: bool
+    lock_required: bool
 
 
 class LocalLockRequest(BaseModel):
@@ -847,6 +853,11 @@ async def get_local_profile_status(
         lock_step_pending=(
             local is not None and not locked and not local["lock_step_answered"]
         ),
+        # S3: the wall is the ABSENCE of a password, not the wizard's flag. An
+        # install that already answered "not now" kept the flag and never got
+        # a password, so this reads true for it -- which is the whole point:
+        # without touching a row, it lands on the wall at the next boot.
+        lock_required=local is not None and local["password_hash"] is None,
     )
 
 

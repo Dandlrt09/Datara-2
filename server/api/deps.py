@@ -18,6 +18,14 @@ from server.services.sqlite_store import SqliteStore
 
 logger = logging.getLogger(__name__)
 
+# Machine code and copy for the mandatory-lock refusal (S2). The 403 alone
+# cannot say WHY: the mode gate and the CSRF guard answer 403 too, so the body
+# carries a code the client switches on and a sentence it never parses.
+LOCK_REQUIRED_CODE = "lock_required"
+LOCK_REQUIRED_DETAIL = (
+    "Tu perfil necesita una contraseña antes de poder ver los datos."
+)
+
 
 async def get_store() -> SqliteStore:
     """Return the global SqliteStore instance.
@@ -80,3 +88,44 @@ async def current_user(
         logger.warning("Failed to record session activity", exc_info=True)
 
     return user
+
+
+async def require_local_lock(
+    user: dict[str, Any] = Depends(current_user),
+    store: SqliteStore = Depends(get_store),
+) -> None:
+    """Refuse the data routers while the local profile has no password (S1/S2).
+
+    The local lock stopped being optional: a local profile that has not set a
+    password yet must not be served the app's data, and the refusal has to come
+    from the server -- a screen that hides a route is not access control.
+
+    Wraps ``current_user``, so an unauthenticated call is still answered with
+    401 before this runs; only an authenticated LOCAL request becomes a 403.
+    The body carries the machine code ``lock_required`` because the status
+    alone cannot say why (the mode gate and the CSRF guard also answer 403).
+
+    Two things this guard deliberately does NOT do:
+
+    * It never reads ``lock_step_answered``. That column is the onboarding
+      wizard's navigation state ("the step was offered and answered"), so a
+      profile that chose "not now" before this rule existed would still be let
+      through -- exactly the hole the rule closes (S3). The absence of
+      ``password_hash`` is the only fact that means "unlocked".
+    * It never touches a hosted account. ``kind`` is deliberately absent from
+      ``get_user_by_id``'s column list, so the machine's single local row is
+      the discriminator: when the session's user is not that row, there is
+      nothing to gate and the request continues untouched.
+    """
+    local = await store.get_local_user()
+    if local is None or local["id"] != user["id"]:
+        return
+
+    if user["password_hash"] is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": LOCK_REQUIRED_CODE,
+                "message": LOCK_REQUIRED_DETAIL,
+            },
+        )

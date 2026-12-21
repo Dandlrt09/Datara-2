@@ -359,6 +359,8 @@ class TestLocalProfileStatus:
             "hosted_accounts": False,
             "locked": False,
             "lock_step_pending": False,
+            # No profile, so nothing to lock: the data routes are open (S2).
+            "lock_required": False,
         }
 
         created = client.post("/api/auth/local-profile", json={"name": "Ana"})
@@ -371,6 +373,8 @@ class TestLocalProfileStatus:
             "hosted_accounts": False,
             "locked": False,
             "lock_step_pending": True,
+            # S1/S2: an unlocked local profile IS the wall's trigger.
+            "lock_required": True,
         }
 
     def test_hosted_accounts_is_true_after_a_hosted_account_is_registered(
@@ -389,6 +393,9 @@ class TestLocalProfileStatus:
             "hosted_accounts": True,
             "locked": False,
             "lock_step_pending": False,
+            # A hosted account never pays the local lock, even when no local
+            # profile exists at all (S2).
+            "lock_required": False,
         }
 
     def test_hosted_accounts_counts_a_row_scheduled_for_deletion(
@@ -414,6 +421,7 @@ class TestLocalProfileStatus:
             "hosted_accounts": True,
             "locked": False,
             "lock_step_pending": False,
+            "lock_required": False,
         }
 
     def test_a_local_profile_and_hosted_accounts_are_reported_together(
@@ -433,6 +441,7 @@ class TestLocalProfileStatus:
             "hosted_accounts": True,
             "locked": False,
             "lock_step_pending": True,
+            "lock_required": True,
         }
 
     def test_hosted_mode_refuses_the_status(self, client, store, monkeypatch):
