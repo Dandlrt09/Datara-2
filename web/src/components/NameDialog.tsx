@@ -44,6 +44,10 @@ export interface NameDialogProps {
  * display only (D5). Emptying the field is refused with an inline warning (D3
  * rewritten): there is no way back to "no name" from the profile, so the input
  * carries no `required` but a blank submit never reaches the mutation.
+ *
+ * The chrome comes from the shared `.d-dialog*` family (T7b.7c): this dialog is
+ * opened from an already repainted profile, so it may not be an island of the
+ * old light shell.
  */
 export function NameDialog({ open, ...props }: NameDialogProps) {
   if (!open) return null;
@@ -94,86 +98,54 @@ function NameDialogContent({
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.5)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
+    <div className="d-dialog-scrim">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        style={{
-          background: "white",
-          borderRadius: 8,
-          boxShadow: "0 4px 20px rgba(0, 0, 0, 0.15)",
-          maxWidth: 420,
-          width: "90%",
-          padding: 24,
-          position: "relative",
-        }}
+        className="d-dialog"
+        style={{ maxWidth: 420 }}
       >
-        <h2 id={titleId} style={{ margin: "0 0 16px" }}>
+        <h2 id={titleId} className="d-dialog-title">
           Editar nombre
         </h2>
         <form onSubmit={handleSubmit}>
-          <label
-            htmlFor={inputId}
-            style={{ display: "block", marginBottom: 6, color: "#444" }}
-          >
+          <label htmlFor={inputId} className="d-dialog-label">
             Nombre
           </label>
           <input
             id={inputId}
+            className="d-input"
             type="text"
             value={name}
             maxLength={MAX_NAME_LENGTH}
             onChange={(e) => setName(e.target.value)}
             disabled={pending}
-            style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
           />
-          <p style={{ margin: "8px 0 0", fontSize: "0.85em", color: "#666" }}>
+          <p className="d-field-hint">
             {`Hasta ${MAX_NAME_LENGTH} caracteres.`}
           </p>
           {error && (
-            <p
-              role="alert"
-              style={{ color: "#c62828", margin: "8px 0 0", fontSize: "0.9em" }}
-            >
+            <p role="alert" className="d-dialog-error" style={{ marginTop: 8 }}>
               {error}
             </p>
           )}
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              gap: 8,
-              marginTop: 24,
-            }}
-          >
-            <button ref={cancelRef} type="button" onClick={onCancel} disabled={pending}>
+          <div className="d-dialog-actions" style={{ marginTop: 24 }}>
+            <button
+              ref={cancelRef}
+              type="button"
+              onClick={onCancel}
+              disabled={pending}
+              className="d-btn d-btn-secondary"
+            >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={pending}
-              style={{
-                background: "#007bff",
-                color: "white",
-                border: "none",
-                borderRadius: 4,
-                padding: "6px 12px",
-                cursor: pending ? "not-allowed" : "pointer",
-                opacity: pending ? 0.6 : 1,
-              }}
+              className="d-btn d-btn-primary"
             >
               {pending ? "Guardando…" : "Guardar"}
             </button>
