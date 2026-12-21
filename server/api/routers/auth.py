@@ -554,26 +554,23 @@ def _ip_attempt_key(scope: str, request: Request) -> str:
     return f"{scope}:ip:{_client_ip(request)}"
 
 
-def _profile_attempt_key(scope: str, profile_id: int) -> str:
-    """The profile-scoped key for one local profile (S5).
+def _open_attempt_key(scope: str, request: Request, profile_id: int) -> str:
+    """The caller-and-profile key one local open attempt is counted against (S5).
 
-    Built here once so the open route clears exactly the key it recorded; a
-    second format string would be a silent mismatch waiting to happen.
+    Caller AND profile, never the profile alone (R4-002): a profile-only key
+    would let anyone able to reach the API spend the legitimate analyst's five
+    attempts from any origin, and the analyst would then be refused the correct
+    password for the rest of the window. It is also a single key on purpose
+    (R3-001): two brakes -- the origin and the profile -- meant the 401 could
+    report a counter that was not the one that refused the attempt, so the
+    reported numbers and the 429 could disagree.
+
+    Built here once so ``open`` and ``rescue`` clear exactly the key the open
+    route recorded; a second format string would be a silent mismatch waiting
+    to happen. It goes through the same digest path as every other limiter key,
+    so the address is never written in clear (S4).
     """
-    return f"{scope}:profile:{profile_id}"
-
-
-def _profile_attempt_keys(scope: str, request: Request, profile_id: int) -> list[str]:
-    """The origin and profile keys one open attempt is counted against (S5).
-
-    The IP brakes an attacker from a single origin; the profile key brakes an
-    attack aimed at one local profile. Both must be free for the attempt to go
-    through, mirroring ``_attempt_keys`` for the email flow.
-    """
-    return [
-        f"{scope}:ip:{_client_ip(request)}",
-        _profile_attempt_key(scope, profile_id),
-    ]
+    return f"{scope}:ip:{_client_ip(request)}:user:{profile_id}"
 
 
 def _attempt_scope(key: str) -> str:
@@ -1016,10 +1013,11 @@ async def open_local_profile(
     whose body now includes the attempt counters (S5): the code
     ``invalid_password`` and a neutral-Spanish message, in the same shape the
     rescue 401 uses. The persistent attempt limiter is enforced BEFORE the
-    password check -- keyed by the caller's IP and the profile id -- so once
-    the window is full even the correct password is refused with 429 until it
-    drains. A failed verification is recorded; a successful one clears both
-    counters. On success it mints a session exactly like ``login`` does
+    password check -- on the single caller-and-profile key -- so once the
+    window is full even the correct password is refused with 429 until it
+    drains, and the counters in the 401 always describe that same one key
+    (R3-001). A failed verification is recorded; a successful one clears the
+    counter. On success it mints a session exactly like ``login`` does
     (cookie + ``Set-Cookie``) and returns the ``UserResponse``.
 
     This is NOT the email ``login``: ``login`` is by email, and a local profile
@@ -1041,27 +1039,28 @@ async def open_local_profile(
         )
 
     limiter = PersistentAttemptLimiter(store)
-    keys = _profile_attempt_keys("profile-open", request, user["id"])
+    # One key, caller-scoped: the enforced brake and the reported counters are
+    # the same counter, so the 401 can never advertise a limit the 429 does not
+    # use (R3-001), and one caller cannot spend another's attempts (R4-002).
+    attempt_key = _open_attempt_key("profile-open", request, user["id"])
     # S5: the brake runs before the password is touched, so the attempt after
     # the window is full is refused instead of compared.
-    await _enforce_attempt_limit(limiter, keys)
+    await _enforce_attempt_limit(limiter, [attempt_key])
 
     password_hash = user["password_hash"]
     if password_hash is None or not verify_password(body.password, password_hash):
-        for key in keys:
-            await limiter.record(key)
+        await limiter.record(attempt_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=await _attempt_limit_detail(
                 limiter,
-                _profile_attempt_key("profile-open", user["id"]),
+                attempt_key,
                 code="invalid_password",
                 message="La contraseña no es correcta.",
             ),
         )
 
-    for key in keys:
-        await limiter.clear(key)
+    await limiter.clear(attempt_key)
 
     _raw_token, cookie, _session = await _mint_session(
         store, user["id"], request.headers.get("user-agent")
@@ -1095,7 +1094,9 @@ async def rescue_local_profile(
     keyed by the caller's IP (the route is unauthenticated and has no profile
     id to key on) and enforced BEFORE the key comparison, so the attempt after
     the window is full is refused with 429 instead of being compared. Every
-    failed verification is recorded; a successful rescue clears the counter.
+    failed verification is recorded; a successful rescue clears the counter,
+    and also this caller's open brake for the profile, so a rescued analyst is
+    not handed a brake already full of old password failures (R4-001).
     On success the new password is hashed, the rescue key is ROTATED
     -- the key just used stops working, deliberately (D4) -- and a session is
     minted exactly like ``login``, returning the NEW raw key. It is the same
@@ -1149,8 +1150,12 @@ async def rescue_local_profile(
     await store.set_local_password(user["id"], hash_password(body.new_password))
     await store.set_local_rescue_hash(user["id"], hash_token(new_rescue_key))
 
-    # A successful rescue proves the key, so its failures stop counting.
+    # A successful rescue proves the key, so its failures stop counting. It
+    # also clears the open brake for this caller and profile (R4-001): an
+    # analyst who exhausted the five open attempts before rescuing would
+    # otherwise be refused the NEW password until the old window drained.
     await limiter.clear(rescue_key)
+    await limiter.clear(_open_attempt_key("profile-open", request, user["id"]))
 
     _raw_token, cookie, _session = await _mint_session(
         store, user["id"], request.headers.get("user-agent")

@@ -87,6 +87,11 @@ def _open(client, password: str):
     return client.post("/api/auth/local-profile/open", json={"password": password})
 
 
+def _other_caller(app, ip: str) -> TestClient:
+    """A second caller reaching the API from a different source address."""
+    return TestClient(app, client=(ip, 50000))
+
+
 def _status(client):
     return client.get("/api/auth/local-profile")
 
@@ -319,3 +324,62 @@ class TestOpenAttemptCounter:
         resp = _open(client, WRONG)
         assert resp.status_code == 401
         assert resp.json() == {"detail": _password_detail(1)}
+
+    def test_wrong_opens_from_one_caller_do_not_refuse_another_callers_open(
+        self, client, app, store, monkeypatch
+    ):
+        """The brake is keyed by the caller, never by the profile alone (R4-002)."""
+        self._locked(client, monkeypatch)
+        other = _other_caller(app, "203.0.113.9")
+
+        for _ in range(MAX_ATTEMPTS):
+            assert _open(client, WRONG).status_code == 401
+
+        # A third party spent every attempt of its own key, not the owner's.
+        opened = _open(other, PASSWORD)
+
+        assert opened.status_code == 200
+        assert opened.json()["name"] == "Ana"
+
+    def test_the_401_reports_the_one_key_the_429_refuses(
+        self, client, app, store, monkeypatch
+    ):
+        """The counters describe the enforced key, so the two can never disagree."""
+        self._locked(client, monkeypatch)
+        other = _other_caller(app, "203.0.113.10")
+
+        for used in range(1, MAX_ATTEMPTS + 1):
+            resp = _open(client, WRONG)
+            assert resp.status_code == 401
+            assert resp.json() == {"detail": _password_detail(used)}
+
+        # Another caller's failure counts against its own key, not this one.
+        foreign = _open(other, WRONG)
+        assert foreign.status_code == 401
+        assert foreign.json() == {"detail": _password_detail(1)}
+
+        # The ceiling the last 401 reported is the one the refusal uses.
+        refused = _open(client, WRONG)
+        assert refused.status_code == 429
+        assert refused.json()["detail"] == "Too many attempts, try again later"
+        assert int(refused.headers["Retry-After"]) >= 1
+
+    def test_a_successful_rescue_clears_the_open_brake(
+        self, client, store, monkeypatch
+    ):
+        """A rescued analyst is never handed a poisoned brake (R4-001)."""
+        _create_local(client, monkeypatch)
+        rescue_key = _lock(client)
+        client.cookies.clear()
+
+        for _ in range(MAX_ATTEMPTS):
+            assert _open(client, WRONG).status_code == 401
+        # The brake is real: the old password is already refused.
+        assert _open(client, PASSWORD).status_code == 429
+
+        assert _rescue(client, rescue_key).status_code == 200
+
+        # The rescue rotated the password; the new one must not be refused.
+        reopened = _open(client, NEW_PASSWORD)
+        assert reopened.status_code == 200
+        assert reopened.json()["name"] == "Ana"
