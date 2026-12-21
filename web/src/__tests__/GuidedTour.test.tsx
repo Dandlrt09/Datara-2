@@ -283,7 +283,7 @@ describe("guided tour gate", () => {
   it("does not show while the lock step is pending", async () => {
     useMeMock.mockReturnValue(me(false, { email: null }));
     useLocalProfileStatusMock.mockReturnValue({
-      data: { exists: true, hosted_accounts: false, locked: false, lock_step_pending: true },
+      data: { exists: true, hosted_accounts: false, locked: false, lock_required: true, lock_step_pending: true },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),

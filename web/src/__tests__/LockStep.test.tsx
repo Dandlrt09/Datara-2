@@ -2,16 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 
-/* F1 / T3: the optional lock is offered on the onboarding path. The screen and
+/* F1 / T3: the lock is mandatory on the onboarding path (S1/S4). The screen and
  * the gate talk to the network through the shared hooks, so these tests mock
  * `useAuth` (like `ProfileLock.test.tsx`) and let the real components render:
- * the offer, the one-time rescue key, the explicit decline, and the redirect
- * that puts the step on the path are what is under test. */
-const { useMeMock, statusMock, lockState, declineState } = vi.hoisted(() => ({
+ * the wall with no way to postpone, the one-time rescue key, and the gate that
+ * keys on the server's `lock_required` are what is under test. */
+const { useMeMock, statusMock, lockState } = vi.hoisted(() => ({
   useMeMock: vi.fn(),
   statusMock: vi.fn(),
   lockState: { mutate: vi.fn(), isPending: false },
-  declineState: { mutate: vi.fn(), isPending: false },
 }));
 
 vi.mock("../queries/useAuth", () => ({
@@ -20,10 +19,6 @@ vi.mock("../queries/useAuth", () => ({
   useLocalProfileLock: () => ({
     mutate: lockState.mutate,
     isPending: lockState.isPending,
-  }),
-  useDeclineLockStep: () => ({
-    mutate: declineState.mutate,
-    isPending: declineState.isPending,
   }),
   LOCAL_PASSWORD_MIN_LENGTH: 8,
 }));
@@ -39,12 +34,32 @@ function localUser() {
   };
 }
 
-function pendingStatus() {
+/** The server's truth for a profile that exists with no password (S1/S2): the
+ * lock is required. `lock_step_pending` is deliberately false, so the gate
+ * tests prove the wizard flag no longer decides access. */
+function requiredStatus() {
   return {
     data: {
       exists: true,
       hosted_accounts: false,
       locked: false,
+      lock_required: true,
+      lock_step_pending: false,
+    },
+    isLoading: false,
+    error: null,
+  };
+}
+
+/** The inverse: the wizard flag says the step is pending, but the server says no
+ * lock is required, so the wall must not appear. */
+function flagOnlyStatus() {
+  return {
+    data: {
+      exists: true,
+      hosted_accounts: false,
+      locked: false,
+      lock_required: false,
       lock_step_pending: true,
     },
     isLoading: false,
@@ -69,11 +84,9 @@ describe("LockStepScreen (F1 / T3)", () => {
     vi.clearAllMocks();
     lockState.mutate.mockReset();
     lockState.isPending = false;
-    declineState.mutate.mockReset();
-    declineState.isPending = false;
   });
 
-  it("offers the optional lock before the API-key setup", () => {
+  it("offers the mandatory lock before the API-key setup, with no way to postpone", () => {
     renderWithProviders(<LockStepScreen />);
 
     expect(
@@ -82,7 +95,11 @@ describe("LockStepScreen (F1 / T3)", () => {
     expect(
       screen.getByRole("button", { name: "Activar el bloqueo" }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Ahora no" })).toBeTruthy();
+    // S4: postponing is gone, so the button that named it is absent.
+    expect(screen.queryByRole("button", { name: "Ahora no" })).toBeNull();
+    // The copy says the password is required to continue, not optional.
+    expect(screen.getByText(/obligatoria para continuar/i)).toBeTruthy();
+    expect(screen.queryByText(/el bloqueo es opcional/i)).toBeNull();
   });
 
   it("activates the lock and shows the rescue key exactly once", async () => {
@@ -125,23 +142,31 @@ describe("LockStepScreen (F1 / T3)", () => {
     expect(onAnswered).toHaveBeenCalledTimes(1);
   });
 
-  it("declines through the decline route and releases the gate", async () => {
-    declineState.mutate.mockImplementation(
-      (_body: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
+  it("keeps the wall and its error line when activation fails", async () => {
+    lockState.mutate.mockImplementation(
+      (_body: unknown, options: { onError: () => void }) => options.onError(),
     );
     const onAnswered = vi.fn();
 
     renderWithProviders(<LockStepScreen onAnswered={onAnswered} />);
-    fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.change(screen.getByLabelText("Repite la contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Activar el bloqueo" }));
 
-    await waitFor(() =>
-      expect(declineState.mutate).toHaveBeenCalledWith(
-        undefined,
-        expect.anything(),
-      ),
+    // The screen reacts honestly: the existing error line stays, the form is
+    // still there, and the gate was not released.
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "No se pudo activar el bloqueo. Vuelve a intentarlo.",
     );
-    expect(onAnswered).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", { name: "Activar el bloqueo" }),
+    ).toBeTruthy();
+    expect(onAnswered).not.toHaveBeenCalled();
   });
 
   it("marks the wall as the last step and never as a first time", () => {
@@ -207,25 +232,47 @@ describe("LockStep gate (F1 / T3)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lockState.mutate.mockReset();
-    declineState.mutate.mockReset();
   });
 
-  it("sends a signed-in local analyst with a pending step to the lock screen", async () => {
+  it("sends a signed-in local analyst to the lock screen when lock_required", async () => {
     useMeMock.mockReturnValue(localUser());
-    statusMock.mockReturnValue(pendingStatus());
+    statusMock.mockReturnValue(requiredStatus());
 
     renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
 
     expect(
       await screen.findByRole("heading", { name: "Protege tu perfil" }),
     ).toBeTruthy();
-    // The app itself is not reachable while the step is pending.
+    // The app itself is not reachable while the lock is required.
     expect(screen.queryByText("Datara")).toBeNull();
+  });
+
+  it("keys the wall on lock_required alone, never on the wizard flag", async () => {
+    useMeMock.mockReturnValue(localUser());
+
+    // lock_required true + lock_step_pending false: the wall still appears.
+    statusMock.mockReturnValue(requiredStatus());
+    const first = renderWithProviders(<AppShell />, {
+      route: "/app/chat",
+      path: "/app/*",
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Protege tu perfil" }),
+    ).toBeTruthy();
+    first.unmount();
+
+    // lock_required false + lock_step_pending true: the flag alone opens nothing.
+    statusMock.mockReturnValue(flagOnlyStatus());
+    renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
+    expect(await screen.findByText("Datara")).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Protege tu perfil" }),
+    ).toBeNull();
   });
 
   it("shows the Spanish loading copy while the lock-step chunk loads (D3)", () => {
     useMeMock.mockReturnValue(localUser());
-    statusMock.mockReturnValue(pendingStatus());
+    statusMock.mockReturnValue(requiredStatus());
 
     renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
 
@@ -236,21 +283,32 @@ describe("LockStep gate (F1 / T3)", () => {
     expect(screen.queryByText("Loading...")).toBeNull();
   });
 
-  it("releases the gate once the step is answered", async () => {
+  it("releases the gate once the lock is activated and the key is kept", async () => {
     useMeMock.mockReturnValue(localUser());
-    statusMock.mockReturnValue(pendingStatus());
+    statusMock.mockReturnValue(requiredStatus());
+    lockState.mutate.mockImplementation(
+      (
+        _body: unknown,
+        options: { onSuccess: (data: { rescue_key: string }) => void },
+      ) => options.onSuccess({ rescue_key: "RESCATE-123" }),
+    );
 
     renderWithProviders(<AppShell />, { route: "/app/chat", path: "/app/*" });
     await screen.findByRole("heading", { name: "Protege tu perfil" });
 
-    declineState.mutate.mockImplementation(
-      (_body: unknown, options: { onSuccess: () => void }) =>
-        options.onSuccess(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Ahora no" }));
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.change(screen.getByLabelText("Repite la contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Activar el bloqueo" }));
+    expect(await screen.findByText("RESCATE-123")).toBeTruthy();
 
-    // The status query is still stale (pending), but the gate released on the
-    // answer, so the app is reachable instead of showing the screen forever.
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+
+    // The status query is still stale (lock_required), but the gate released on
+    // the answer, so the app is reachable instead of showing the screen forever.
     expect(await screen.findByText("Datara")).toBeTruthy();
     expect(
       screen.queryByRole("heading", { name: "Protege tu perfil" }),
@@ -278,7 +336,7 @@ describe("LockStep gate (F1 / T3)", () => {
   it("resolves the gate after the failed status read is retried", async () => {
     useMeMock.mockReturnValue(localUser());
     const refetch = vi.fn(() => {
-      statusMock.mockReturnValue(pendingStatus());
+      statusMock.mockReturnValue(requiredStatus());
     });
     statusMock.mockReturnValue(errorStatus(refetch));
 
@@ -291,8 +349,8 @@ describe("LockStep gate (F1 / T3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(refetch).toHaveBeenCalledTimes(1);
 
-    // The refetch succeeded: the status now reports the step pending, so the
-    // gate resolves to the step screen instead of the app.
+    // The refetch succeeded: the status now reports the lock required, so the
+    // gate resolves to the wall instead of the app.
     rerender(<AppShell />);
     expect(
       await screen.findByRole("heading", { name: "Protege tu perfil" }),

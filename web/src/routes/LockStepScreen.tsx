@@ -1,14 +1,13 @@
 import { useState, type FormEvent } from "react";
 import {
   LOCAL_PASSWORD_MIN_LENGTH,
-  useDeclineLockStep,
   useLocalProfileLock,
 } from "../queries/useAuth";
 
 export interface LockStepScreenProps {
-  /** Called once the step is answered (the lock is on, or the analyst chose
-   * "ahora no"). The gate that renders this screen releases on it, so the app
-   * continues even before the status query refetches. */
+  /** Called once the analyst has kept the rescue key and can continue. The gate
+   * that renders this screen releases on it, so the app continues even before
+   * the status query refetches. */
   onAnswered?: () => void;
 }
 
@@ -41,28 +40,27 @@ const warningStyle = {
 } as const;
 
 /**
- * The optional lock step on the onboarding path (F1 / T3, S3, D1).
+ * The mandatory lock step on the onboarding path (F1 / T3, S1, S4, D1).
  *
- * The block is real but was undiscoverable in Perfil, so this screen puts it on
- * the path: after the local profile is created and before the API-key setup, it
- * explains what the lock protects and offers it. The lock itself stays optional
- * (D4): the analyst who does not want it must say "ahora no" explicitly, and
- * that answer is persisted so the step does not come back.
+ * A local profile cannot reach the app's data without a password (S1), so this
+ * screen is the wall: after the local profile is created and before the API-key
+ * setup, it explains what the lock protects and asks for the password. There is
+ * no way to postpone it (S4): the only exit is turning the lock on.
  *
- * Turning the lock on answers the step by returning the one-time rescue key,
- * exactly like the Perfil section does: the raw key is shown once and kept
- * nowhere in the app. The screen waits for "Continuar" so the key cannot be
- * hidden before the analyst can keep it.
+ * Turning the lock on returns the one-time rescue key, exactly like the Perfil
+ * section does: the raw key is shown once and kept nowhere in the app. The
+ * screen waits for "Continuar" so the key cannot be hidden before the analyst
+ * can keep it.
  *
  * This is the system's interstitial (`.d-wall*`, S5): the mandatory step that
  * cannot be skipped is exactly what that wall was drawn for. The wings that
  * board 08 gives the locked-profile rescue flow (`FirstRunScreen`) do not belong
- * here: this profile is not locked yet, so the only failure it can show is the
- * client-side mismatch between the password and its confirmation.
+ * here: this profile is not locked yet, so the failures it can show are the
+ * client-side mismatch between the password and its confirmation, or a failed
+ * activation.
  */
 export default function LockStepScreen({ onAnswered }: LockStepScreenProps) {
   const lock = useLocalProfileLock();
-  const decline = useDeclineLockStep();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -151,15 +149,6 @@ export default function LockStepScreen({ onAnswered }: LockStepScreenProps) {
     );
   };
 
-  const handleDecline = () => {
-    setError(null);
-    decline.mutate(undefined, {
-      onSuccess: () => onAnswered?.(),
-      onError: () =>
-        setError("No se pudo guardar tu elección. Vuelve a intentarlo."),
-    });
-  };
-
   return (
     <main className="d-wall">
       <div className="d-wall-panel">
@@ -179,12 +168,12 @@ export default function LockStepScreen({ onAnswered }: LockStepScreenProps) {
         <p className="d-entry-eyebrow">Paso 3 de 3</p>
         <h1 className="d-wall-title">Protege tu perfil</h1>
         <p className="d-wall-body">
-          Si activas el bloqueo, Datara te va a pedir una contraseña cada vez que
-          abras la app en este equipo. Sirve para que nadie más entre a tu perfil
-          sin permiso.
+          Datara te va a pedir una contraseña cada vez que abras la app en este
+          equipo. Sirve para que nadie más entre a tu perfil sin permiso.
         </p>
         <p className="d-wall-body">
-          El bloqueo es opcional. Si no lo quieres ahora, elige «Ahora no».
+          La contraseña es obligatoria para continuar. Sin ella, Datara no abre
+          tus datos.
         </p>
         <form onSubmit={handleSubmit}>
           <div className="d-field">
@@ -218,14 +207,6 @@ export default function LockStepScreen({ onAnswered }: LockStepScreenProps) {
               disabled={lock.isPending}
             >
               {lock.isPending ? "Activando..." : "Activar el bloqueo"}
-            </button>
-            <button
-              type="button"
-              className="d-btn d-btn-ghost d-wall-btn"
-              onClick={handleDecline}
-              disabled={decline.isPending}
-            >
-              {decline.isPending ? "Guardando..." : "Ahora no"}
             </button>
           </div>
           {error && (

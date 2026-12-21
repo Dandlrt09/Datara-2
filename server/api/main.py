@@ -11,7 +11,7 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
@@ -35,6 +35,7 @@ from server.api.routers import (
     usage,
 )
 from server.api.csrf_guard import DEVELOPMENT_ORIGINS, install_csrf_origin_guard
+from server.api.deps import require_local_lock
 from server.api.upload_guard import install_upload_guard
 from server.db_path import resolve_db_path
 from server.logging_setup import configure_logging
@@ -239,21 +240,39 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include routers
+# Include routers.
+#
+# The lock is mandatory (S1/S2), so it is charged here, where every data route
+# passes, instead of once per handler: one forgotten endpoint would be one open
+# door. ``require_local_lock`` answers 403 ``lock_required`` for a local profile
+# with no password and lets every other session through, so those routers keep
+# their existing per-route auth untouched.
+#
+# The four routers left ungated are the WALL and its identity/state surfaces,
+# and they stay reachable on purpose:
+#   * auth         -- login, register, the local-profile status/open/lock/rescue
+#                     routes: a wall nobody can knock on is a locked-out install.
+#   * data_folder  -- which folder the data lives in, needed before any data
+#                     route can make sense (and by first run).
+#   * app_config   -- deployment state (mode, version) the SPA reads to boot and
+#                     to choose which screen to show.
+#   * releases     -- the read-only "is there a new version" check, which serves
+#                     no profile data.
 app.include_router(app_config.router)
 app.include_router(auth.router)
 app.include_router(data_folder.router)
-app.include_router(sessions.router)
-app.include_router(settings.router)
-app.include_router(files.router)
-app.include_router(privacy.router)
+_LOCK_GATE = [Depends(require_local_lock)]
+app.include_router(sessions.router, dependencies=_LOCK_GATE)
+app.include_router(settings.router, dependencies=_LOCK_GATE)
+app.include_router(files.router, dependencies=_LOCK_GATE)
+app.include_router(privacy.router, dependencies=_LOCK_GATE)
 app.include_router(releases.router)
-app.include_router(crossings.router)
-app.include_router(chat.router)
-app.include_router(archive.router)
-app.include_router(activity.router)
-app.include_router(usage.router)
-app.include_router(export.router)
+app.include_router(crossings.router, dependencies=_LOCK_GATE)
+app.include_router(chat.router, dependencies=_LOCK_GATE)
+app.include_router(archive.router, dependencies=_LOCK_GATE)
+app.include_router(activity.router, dependencies=_LOCK_GATE)
+app.include_router(usage.router, dependencies=_LOCK_GATE)
+app.include_router(export.router, dependencies=_LOCK_GATE)
 
 # Mount static files (for production, serve built frontend here). Resolved
 # through server.resources so the frozen desktop build serves the frontend

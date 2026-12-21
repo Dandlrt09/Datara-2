@@ -38,11 +38,18 @@ vi.mock("react-router-dom", async (importOriginal) => {
  * probe. `user` null means "no session" (the check rejects with 401).
  * `hosted` is the `hosted_accounts` flag the probe reports and `locked` the
  * `locked` flag (F1 / T4). */
-const net: { user: unknown; exists: boolean; hosted: boolean; locked: boolean } = {
+const net: {
+  user: unknown;
+  exists: boolean;
+  hosted: boolean;
+  locked: boolean;
+  rescueAttempts: { used: number; max_attempts: number; window_seconds: number };
+} = {
   user: null,
   exists: false,
   hosted: false,
   locked: false,
+  rescueAttempts: { used: 0, max_attempts: 5, window_seconds: 900 },
 };
 
 beforeEach(() => {
@@ -51,6 +58,7 @@ beforeEach(() => {
   net.exists = false;
   net.hosted = false;
   net.locked = false;
+  net.rescueAttempts = { used: 0, max_attempts: 5, window_seconds: 900 };
   navigateMock.mockReset();
   getMock.mockImplementation((url: string) => {
     if (url === "/api/auth/me") {
@@ -63,6 +71,7 @@ beforeEach(() => {
         exists: net.exists,
         hosted_accounts: net.hosted,
         locked: net.locked,
+        rescue_attempts: net.rescueAttempts,
       });
     }
     return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -667,5 +676,99 @@ describe("FirstRunScreen entry states (S1 / S5 / S6)", () => {
       screen.getByLabelText("Contraseña nueva").closest(".d-field")
         ?.contains(alert),
     ).toBe(false);
+  });
+});
+
+describe("FirstRunScreen rescue attempt counter (S5)", () => {
+  /** The counter belongs to the rescue path only: the password door has no
+   * counter of its own, and the status read is the only source before typing. */
+  function renderLockedRescue() {
+    net.exists = true;
+    net.locked = true;
+    return renderWithProviders(<FirstRunScreen />);
+  }
+
+  async function openRescue() {
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Usar la clave de rescate" }),
+    );
+  }
+
+  function submitRescue() {
+    fireEvent.change(screen.getByLabelText("Clave de rescate"), {
+      target: { value: "CLAVE-VIEJA" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña nueva"), {
+      target: { value: "otra-clave-123" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar clave de rescate" }),
+    );
+  }
+
+  it("shows how many attempts are left from the status read (S5)", async () => {
+    net.rescueAttempts = { used: 2, max_attempts: 5, window_seconds: 900 };
+
+    renderLockedRescue();
+    await openRescue();
+
+    // The board's sentence, with the live numbers the status read carries.
+    expect(await screen.findByText("Van 2 de 5 intentos")).toBeTruthy();
+  });
+
+  it("updates what is left after a failed rescue (S5)", async () => {
+    net.rescueAttempts = { used: 2, max_attempts: 5, window_seconds: 900 };
+    postMock.mockRejectedValue(
+      new ApiError(401, {
+        detail: {
+          code: "invalid_rescue_key",
+          message: "La clave de rescate no es válida.",
+          attempts_used: 3,
+          attempts_remaining: 2,
+          max_attempts: 5,
+          window_seconds: 900,
+        },
+      }),
+    );
+
+    renderLockedRescue();
+    await openRescue();
+    submitRescue();
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith("/api/auth/local-profile/rescue", {
+        rescue_key: "CLAVE-VIEJA",
+        new_password: "otra-clave-123",
+      }),
+    );
+    // The wrong-key line survives, and what is left now comes from the 401
+    // detail instead of a second read.
+    expect(
+      await screen.findByText(
+        "La clave de rescate no es correcta. Te quedan 2 intentos.",
+      ),
+    ).toBeTruthy();
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  it("says too many attempts and keeps the form alive on a 429 (S5)", async () => {
+    postMock.mockRejectedValue(
+      new ApiError(429, { detail: "Too many attempts, try again later" }),
+    );
+
+    renderLockedRescue();
+    await openRescue();
+    submitRescue();
+
+    expect(
+      await screen.findByText(/demasiados intentos con la clave de rescate/i),
+    ).toBeTruthy();
+    // The wait ends on its own: the form must stay usable instead of locking
+    // the analyst out of the only way back in.
+    expect(screen.getByLabelText("Clave de rescate")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Usar clave de rescate" }),
+    ).toBeTruthy();
+    expect(navigateMock).not.toHaveBeenCalled();
   });
 });
