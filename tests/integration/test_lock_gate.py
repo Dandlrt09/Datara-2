@@ -63,6 +63,29 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
+def _mark_lock_step_answered(profile_id: int) -> bool:
+    """Fabricate the legacy "answered not now" row with a direct UPDATE.
+
+    The route that used to write this flag is gone (S4), and the store method
+    that backed it went with the route, so the only way to build the pre-T3
+    state is the raw column. This is deliberately NOT the public interface:
+    the test needs the row a legacy install left behind, and it proves the
+    guard reads the password rather than that flag. Returns True if a row
+    changed, mirroring the removed helper.
+    """
+
+    async def _write() -> bool:
+        cursor = await api_store._store.conn.execute(
+            "UPDATE users SET lock_step_answered = 1 "
+            "WHERE id = ? AND kind = 'local'",
+            (profile_id,),
+        )
+        await api_store._store.conn.commit()
+        return cursor.rowcount > 0
+
+    return asyncio.run(_write())
+
+
 def _is_ungated_prefix(path: str) -> bool:
     return any(
         path == prefix or path.startswith(prefix + "/")
@@ -169,10 +192,7 @@ class TestTheGuardLooksAtThePassword:
         profile_id = created.json()["id"]
 
         # The row a pre-T3 install wrote when the analyst chose "not now".
-        answered = asyncio.run(
-            api_store._store.mark_local_lock_step_answered(profile_id)
-        )
-        assert answered is True
+        assert _mark_lock_step_answered(profile_id) is True
 
         status = client.get(STATUS_URL)
 

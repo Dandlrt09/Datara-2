@@ -998,49 +998,6 @@ async def lock_local_profile(
     return LocalRescueKeyResponse(rescue_key=rescue_key)
 
 
-@router.post("/local-profile/lock-step/decline", status_code=204)
-async def decline_local_lock_step(
-    response: Response,
-    store: SqliteStore = Depends(get_store),
-    user: dict = Depends(current_user),
-):
-    """Record that the analyst declined the optional lock step (F1/T3, D1).
-
-    The step is mandatory on the onboarding path but the lock itself stays
-    optional (D4): the screen offers it, and whoever does not want it must say
-    "not now" explicitly. Declining is an answer, so this route persists the
-    flag and the step does not come back. It does NOT touch the password: the
-    profile stays without a lock, exactly as D4 allows.
-
-    Requires the caller's own session (``current_user``), like the lock route:
-    answering the step is an act on the profile the caller is already inside.
-    Only the machine's local profile can be answered -- a hosted session behind
-    this route answers 404, the same as an id that is not there. The route is
-    idempotent: answering "not now" twice leaves the same persisted answer.
-
-    Turning the lock on is the other answer and is handled by
-    ``POST /local-profile/lock``; both routes write the same flag.
-
-    Outside local mode the mode gate answers 403 before any row is touched.
-    """
-    if get_mode() != "local":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Local profile is only available in local mode",
-        )
-
-    local = await store.get_local_user()
-    if local is None or local["id"] != user["id"]:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Local profile not found",
-        )
-
-    await store.mark_local_lock_step_answered(local["id"])
-    response.status_code = status.HTTP_204_NO_CONTENT
-    return None
-
-
 @router.post("/local-profile/open", status_code=200)
 async def open_local_profile(
     body: LocalOpenRequest,

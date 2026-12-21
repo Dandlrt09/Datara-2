@@ -313,24 +313,6 @@ class SqliteStore:
         await self.conn.commit()
         return cursor.rowcount > 0
 
-    async def mark_local_lock_step_answered(self, user_id: int) -> bool:
-        """Record that the local profile answered the optional lock step.
-
-        The decline route writes this flag without touching the password
-        (F1/T3, D1): the analyst explicitly said "not now", so the step must
-        not come back. The lock route writes the same flag through
-        ``set_local_lock`` when the answer is "yes". Scoped to ``kind = 'local'``
-        so a hosted account can never be marked through the local-only path.
-        Returns True if a row changed.
-        """
-        cursor = await self.conn.execute(
-            "UPDATE users SET lock_step_answered = 1 "
-            "WHERE id = ? AND kind = 'local'",
-            (user_id,),
-        )
-        await self.conn.commit()
-        return cursor.rowcount > 0
-
     async def set_local_password(self, user_id: int, password_hash: str) -> bool:
         """Replace the local lock's password hash (F1/T4).
 
