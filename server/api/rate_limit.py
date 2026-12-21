@@ -156,6 +156,16 @@ class PersistentAttemptLimiter:
         self._window_seconds = window_seconds
         self._clock = clock
 
+    @property
+    def max_attempts(self) -> int:
+        """The attempt ceiling this limiter enforces (S5)."""
+        return self._max_attempts
+
+    @property
+    def window_seconds(self) -> int:
+        """Length of the sliding window in seconds (S5)."""
+        return self._window_seconds
+
     async def retry_after(self, key: str) -> int | None:
         """Seconds to wait before *key* may try again, or None if it may now."""
         now = self._clock()
@@ -166,6 +176,19 @@ class PersistentAttemptLimiter:
             return None
         remaining = self._window_seconds - (now - events[0])
         return max(1, int(remaining))
+
+    async def attempt_count(self, key: str) -> int:
+        """Number of recorded attempts for *key* still inside the window (S5).
+
+        Read through the same store list the brake uses, so the count and the
+        allow/deny decision can never disagree; no new table or column is
+        needed (S6).
+        """
+        now = self._clock()
+        events = await self._store.list_auth_attempts(
+            hash_attempt_key(key, self._secret), now - self._window_seconds
+        )
+        return len(events)
 
     async def record(self, key: str) -> None:
         """Register one attempt for *key*."""

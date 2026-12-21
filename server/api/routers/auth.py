@@ -92,6 +92,20 @@ class LocalProfileRequest(BaseModel):
     name: str | None = None
 
 
+class RescueAttemptsStatus(BaseModel):
+    """Live rescue-key attempts for the caller's IP (S5).
+
+    ``used`` counts the failed rescue-key verifications still inside the
+    window, so the wall can say "Van 2 de 5 intentos" before the analyst
+    types. It is present even when no local profile exists (``used`` 0) and
+    never exposes the key or its hash.
+    """
+
+    used: int
+    max_attempts: int
+    window_seconds: int
+
+
 class LocalProfileStatus(BaseModel):
     """Body of ``GET /api/auth/local-profile`` (F1/T2b, L10; T3, D3; T4, D4).
 
@@ -111,6 +125,9 @@ class LocalProfileStatus(BaseModel):
     step has to resolve. It is derived from the password column and never from
     ``lock_step_answered`` (S3), so a profile that already declined still reads
     ``lock_required: true`` while ``lock_step_pending`` reads false.
+    ``rescue_attempts`` reports how many rescue-key failures the caller's IP
+    has already spent in the window (S5), so the wall can warn before the
+    analyst types; it is always present and never names the key.
 
     This signal lives on the auth surface, not in ``/api/app-config``: the mode
     there is a deployment property (D2), while "is there a local profile / are
@@ -124,6 +141,7 @@ class LocalProfileStatus(BaseModel):
     locked: bool
     lock_step_pending: bool
     lock_required: bool
+    rescue_attempts: RescueAttemptsStatus
 
 
 class LocalLockRequest(BaseModel):
@@ -536,11 +554,33 @@ def _ip_attempt_key(scope: str, request: Request) -> str:
     return f"{scope}:ip:{_client_ip(request)}"
 
 
+def _profile_attempt_key(scope: str, profile_id: int) -> str:
+    """The profile-scoped key for one local profile (S5).
+
+    Built here once so the open route clears exactly the key it recorded; a
+    second format string would be a silent mismatch waiting to happen.
+    """
+    return f"{scope}:profile:{profile_id}"
+
+
+def _profile_attempt_keys(scope: str, request: Request, profile_id: int) -> list[str]:
+    """The origin and profile keys one open attempt is counted against (S5).
+
+    The IP brakes an attacker from a single origin; the profile key brakes an
+    attack aimed at one local profile. Both must be free for the attempt to go
+    through, mirroring ``_attempt_keys`` for the email flow.
+    """
+    return [
+        f"{scope}:ip:{_client_ip(request)}",
+        _profile_attempt_key(scope, profile_id),
+    ]
+
+
 def _attempt_scope(key: str) -> str:
     """The scope of a limiter key, for logs (F2).
 
     The scopes in use today are ``login``, ``register``, ``resend``, ``forgot``,
-    ``verify`` and ``reset``.
+    ``verify``, ``reset``, ``rescue`` and ``profile-open``.
     """
     return key.split(":", 1)[0]
 
@@ -564,6 +604,29 @@ async def _enforce_attempt_limit(
                 detail="Too many attempts, try again later",
                 headers={"Retry-After": str(retry_after)},
             )
+
+
+async def _attempt_limit_detail(
+    limiter: PersistentAttemptLimiter,
+    key: str,
+    *,
+    code: str,
+    message: str,
+) -> dict:
+    """The 401 body that reports how many attempts *key* has already used (S5).
+
+    Carries the same counters the status read exposes, so a failed verification
+    can say the same sentence the wall showed before the analyst typed.
+    """
+    used = await limiter.attempt_count(key)
+    return {
+        "code": code,
+        "message": message,
+        "attempts_used": used,
+        "attempts_remaining": max(0, limiter.max_attempts - used),
+        "max_attempts": limiter.max_attempts,
+        "window_seconds": limiter.window_seconds,
+    }
 
 
 # ── Routes ─────────────────────────────────────────────────────────────────────
@@ -823,9 +886,10 @@ async def create_local_profile(
 
 @router.get("/local-profile", status_code=200)
 async def get_local_profile_status(
+    request: Request,
     store: SqliteStore = Depends(get_store),
 ) -> LocalProfileStatus:
-    """Report the machine's identity state before any session (F1/T2b, L10; T3).
+    """Report the machine's identity state before any session (F1/T2b, L10; T3; S5).
 
     Answers whether a local profile exists and whether the database already
     holds email accounts. Only reachable in local mode (D2): outside it the
@@ -844,6 +908,7 @@ async def get_local_profile_status(
 
     local = await store.get_local_user()
     locked = local is not None and local["password_hash"] is not None
+    limiter = PersistentAttemptLimiter(store)
     return LocalProfileStatus(
         exists=local is not None,
         hosted_accounts=await store.has_hosted_accounts(),
@@ -858,6 +923,15 @@ async def get_local_profile_status(
         # a password, so this reads true for it -- which is the whole point:
         # without touching a row, it lands on the wall at the next boot.
         lock_required=local is not None and local["password_hash"] is None,
+        # S5: how many rescue-key failures this caller's IP already spent in
+        # the window. Always present, even before a profile exists, so the wall
+        # can warn before the analyst types; it never names the key or its
+        # hash. No new table or column -- the counter lives in auth_attempts.
+        rescue_attempts=RescueAttemptsStatus(
+            used=await limiter.attempt_count(_ip_attempt_key("rescue", request)),
+            max_attempts=limiter.max_attempts,
+            window_seconds=limiter.window_seconds,
+        ),
     )
 
 
@@ -981,10 +1055,15 @@ async def open_local_profile(
     the reason the get-or-create route was left unauthenticated (L10): the
     first boot creates the profile, and this route opens it once the lock is on.
 
-    A wrong password and a profile that never had a lock answer the same 401
-    "Invalid password": there is no lock to open with a password, and saying so
-    would only help guessing. On success it mints a session exactly like
-    ``login`` does (cookie + ``Set-Cookie``) and returns the ``UserResponse``.
+    A wrong password and a profile that never had a lock answer the same 401,
+    whose body now includes the attempt counters (S5): the code
+    ``invalid_password`` and a neutral-Spanish message, in the same shape the
+    rescue 401 uses. The persistent attempt limiter is enforced BEFORE the
+    password check -- keyed by the caller's IP and the profile id -- so once
+    the window is full even the correct password is refused with 429 until it
+    drains. A failed verification is recorded; a successful one clears both
+    counters. On success it mints a session exactly like ``login`` does
+    (cookie + ``Set-Cookie``) and returns the ``UserResponse``.
 
     This is NOT the email ``login``: ``login`` is by email, and a local profile
     has no email (`L9`), so there is deliberately no local path through it.
@@ -1004,12 +1083,28 @@ async def open_local_profile(
             detail="Local profile not found",
         )
 
+    limiter = PersistentAttemptLimiter(store)
+    keys = _profile_attempt_keys("profile-open", request, user["id"])
+    # S5: the brake runs before the password is touched, so the attempt after
+    # the window is full is refused instead of compared.
+    await _enforce_attempt_limit(limiter, keys)
+
     password_hash = user["password_hash"]
     if password_hash is None or not verify_password(body.password, password_hash):
+        for key in keys:
+            await limiter.record(key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid password",
+            detail=await _attempt_limit_detail(
+                limiter,
+                _profile_attempt_key("profile-open", user["id"]),
+                code="invalid_password",
+                message="La contraseña no es correcta.",
+            ),
         )
+
+    for key in keys:
+        await limiter.clear(key)
 
     _raw_token, cookie, _session = await _mint_session(
         store, user["id"], request.headers.get("user-agent")
@@ -1038,8 +1133,13 @@ async def rescue_local_profile(
 
     The stored hash is compared in constant time; a missing stored hash (the
     lock was never turned on, or the key was already rotated) and a wrong key
-    answer the same 401 "Invalid rescue key", so the route cannot confirm which
-    one it is. On success the new password is hashed, the rescue key is ROTATED
+    answer the same 401 -- now with the attempt counters (S5), so the route
+    still cannot confirm which one it is. The persistent attempt limiter is
+    keyed by the caller's IP (the route is unauthenticated and has no profile
+    id to key on) and enforced BEFORE the key comparison, so the attempt after
+    the window is full is refused with 429 instead of being compared. Every
+    failed verification is recorded; a successful rescue clears the counter.
+    On success the new password is hashed, the rescue key is ROTATED
     -- the key just used stops working, deliberately (D4) -- and a session is
     minted exactly like ``login``, returning the NEW raw key. It is the same
     one-time reveal as the lock route: stored hashed, shown once.
@@ -1061,13 +1161,25 @@ async def rescue_local_profile(
             detail="Local profile not found",
         )
 
+    limiter = PersistentAttemptLimiter(store)
+    rescue_key = _ip_attempt_key("rescue", request)
+    # S5: the brake runs before the key is compared, so the attempt after the
+    # window is full is refused with 429 even if the key were correct.
+    await _enforce_attempt_limit(limiter, [rescue_key])
+
     stored_hash = user.get("local_rescue_hash")
     if not stored_hash or not hmac.compare_digest(
         hash_token(body.rescue_key), stored_hash
     ):
+        await limiter.record(rescue_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid rescue key",
+            detail=await _attempt_limit_detail(
+                limiter,
+                rescue_key,
+                code="invalid_rescue_key",
+                message="La clave de rescate no es válida.",
+            ),
         )
 
     if len(body.new_password) < 8:
@@ -1079,6 +1191,9 @@ async def rescue_local_profile(
     new_rescue_key = generate_raw_token()
     await store.set_local_password(user["id"], hash_password(body.new_password))
     await store.set_local_rescue_hash(user["id"], hash_token(new_rescue_key))
+
+    # A successful rescue proves the key, so its failures stop counting.
+    await limiter.clear(rescue_key)
 
     _raw_token, cookie, _session = await _mint_session(
         store, user["id"], request.headers.get("user-agent")

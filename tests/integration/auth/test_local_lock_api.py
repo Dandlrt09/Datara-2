@@ -219,6 +219,7 @@ class TestStatus:
             "lock_step_pending": True,
             # The lock is mandatory: no password means the data routes refuse.
             "lock_required": True,
+            "rescue_attempts": {"used": 0, "max_attempts": 5, "window_seconds": 900},
         }
         assert "rescue_key" not in before.json()
 
@@ -233,6 +234,7 @@ class TestStatus:
             "lock_step_pending": False,
             # The password is the only fact that releases the data routes.
             "lock_required": False,
+            "rescue_attempts": {"used": 0, "max_attempts": 5, "window_seconds": 900},
         }
         assert "rescue_key" not in after.json()
 
@@ -313,7 +315,7 @@ class TestOpen:
         )
 
         assert resp.status_code == 401
-        assert resp.json()["detail"] == "Invalid password"
+        assert resp.json()["detail"]["code"] == "invalid_password"
         assert resp.headers.get("set-cookie") is None
         assert _session_count(store) == sessions_before
 
@@ -330,7 +332,7 @@ class TestOpen:
         )
 
         assert resp.status_code == 401
-        assert resp.json()["detail"] == "Invalid password"
+        assert resp.json()["detail"]["code"] == "invalid_password"
         assert resp.headers.get("set-cookie") is None
         assert _session_count(store) == sessions_before
 
@@ -375,7 +377,7 @@ class TestRescue:
         )
 
         assert resp.status_code == 401
-        assert resp.json()["detail"] == "Invalid rescue key"
+        assert resp.json()["detail"]["code"] == "invalid_rescue_key"
         assert resp.headers.get("set-cookie") is None
         assert _session_count(store) == sessions_before
 
@@ -420,7 +422,7 @@ class TestRescue:
             json={"rescue_key": old_key, "new_password": "yet another password"},
         )
         assert reused.status_code == 401
-        assert reused.json()["detail"] == "Invalid rescue key"
+        assert reused.json()["detail"]["code"] == "invalid_rescue_key"
 
         # The rotated key works, and the new password opens the profile.
         rotated = client.post(
@@ -460,7 +462,7 @@ class TestRescue:
         )
 
         assert resp.status_code == 401
-        assert resp.json()["detail"] == "Invalid rescue key"
+        assert resp.json()["detail"]["code"] == "invalid_rescue_key"
 
     def test_rescue_outside_local_mode_is_forbidden(self, client, monkeypatch):
         monkeypatch.setenv("DATARA_MODE", "hosted")
