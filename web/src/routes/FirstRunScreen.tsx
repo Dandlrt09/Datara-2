@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import {
   LOCAL_PASSWORD_MIN_LENGTH,
+  type RescueAttemptDetail,
   useLocalProfile,
   useLocalProfileOpen,
   useLocalProfileRescue,
@@ -78,18 +79,54 @@ function openErrorMessage(error: unknown): string {
   return "No se pudo abrir tu perfil. Vuelve a intentarlo.";
 }
 
-/** Turn a failed rescue into the line the analyst reads (T4/D4). The 422 is the
- * new password being shorter than the backend allows.
+/** The counter a refused rescue carries (S5). A wrong key answers 401 with the
+ * `detail` as an object instead of a sentence, so the form can say what is
+ * left without a second read; anything else — an older server, a schema error
+ * — has no counter to report. */
+function rescueAttemptsDetail(error: unknown): RescueAttemptDetail | null {
+  if (!(error instanceof ApiError)) return null;
+  const detail = (error.body as { detail?: unknown } | undefined)?.detail;
+  if (typeof detail !== "object" || detail === null) return null;
+  const counter = detail as Partial<RescueAttemptDetail>;
+  if (
+    typeof counter.attempts_remaining !== "number" ||
+    typeof counter.max_attempts !== "number"
+  ) {
+    return null;
+  }
+  return counter as RescueAttemptDetail;
+}
+
+/** What is left after a refused rescue (S5), as a sentence. The number is the
+ * server's `attempts_remaining`; nothing is counted on this side. */
+function remainingAttemptsLine(remaining: number): string {
+  if (remaining <= 0) return "No te quedan intentos.";
+  if (remaining === 1) return "Te queda 1 intento.";
+  return `Te quedan ${remaining} intentos.`;
+}
+
+/** Turn a failed rescue into the line the analyst reads (S5).
  *
- * There is deliberately no attempts counter: the rescue rotates the key and the
- * five-attempt limiter covers login/register only, so a "Van N de 5" line here
- * would be inventing a state the backend does not keep (see the entry front's
- * `## Divergencias conocidas`). */
+ * The rescue sits behind the same persistent limiter as login, so the copy has
+ * three cases: a wrong key (401) carries how many attempts are left in its
+ * `detail`, the ceiling (429) means the window is full and the analyst must
+ * wait, and a 422 is the new password being shorter than the backend allows.
+ * The counter is never derived here: it comes from the server. */
 function rescueErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     // The rescue POST is a state-changing call too, so it meets both 403s.
     if (error.status === 403) return forbiddenMessage(error);
-    if (error.status === 401) return "La clave de rescate no es correcta.";
+    if (error.status === 401) {
+      const detail = rescueAttemptsDetail(error);
+      return detail
+        ? `La clave de rescate no es correcta. ${remainingAttemptsLine(
+            detail.attempts_remaining,
+          )}`
+        : "La clave de rescate no es correcta.";
+    }
+    if (error.status === 429) {
+      return "Hiciste demasiados intentos con la clave de rescate. Espera antes de volver a intentarlo.";
+    }
     if (error.status === 422) {
       return `La contraseña nueva debe tener al menos ${LOCAL_PASSWORD_MIN_LENGTH} caracteres.`;
     }
@@ -310,6 +347,7 @@ export default function FirstRunScreen() {
   // automatic open retries the same open, because a second profile is the one
   // thing the server forbids (`0015_one_local_profile.sql`).
   if (status.data?.exists && status.data.locked) {
+    const rescueAttempts = status.data.rescue_attempts;
     return (
       <Door>
         <div className="d-seal">
@@ -385,6 +423,11 @@ export default function FirstRunScreen() {
             }}
           >
             <hr className="d-entry-hairline" />
+            {rescueAttempts && (
+              <p className="d-entry-note">
+                {`Van ${rescueAttempts.used} de ${rescueAttempts.max_attempts} intentos`}
+              </p>
+            )}
             <div className="d-field">
               <label className="d-field-label" htmlFor="local-rescue-key">
                 Clave de rescate

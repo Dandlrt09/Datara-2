@@ -43,6 +43,16 @@ export function useMe() {
   });
 }
 
+/** Live rescue-key attempts for the caller's IP (S5): how many failed
+ * verifications are still inside the window, so the rescue form can warn before
+ * the analyst types. Always present, even with no profile (`used` 0), and it
+ * never names the key or its hash. */
+export interface RescueAttemptsStatus {
+  used: number;
+  max_attempts: number;
+  window_seconds: number;
+}
+
 /**
  * The machine's identity state before any session (F1 / T2b / T2c / T3).
  *
@@ -67,6 +77,9 @@ export interface LocalProfileStatus {
    * step still needs an answer. It no longer decides access — the server guard
    * reads the absence of a password, and the wall reads `lock_required`. */
   lock_step_pending: boolean;
+  /** The rescue counter for this caller's IP (S5), so the wall can say
+   * "Van 2 de 5 intentos" before the analyst types. Always present. */
+  rescue_attempts: RescueAttemptsStatus;
 }
 
 export function useLocalProfileStatus() {
@@ -85,6 +98,22 @@ export function useLocalProfileStatus() {
  */
 export interface LocalRescueKey {
   rescue_key: string;
+}
+
+/**
+ * The `detail` a refused rescue carries (S5).
+ *
+ * A wrong key answers 401 with this object instead of a sentence, so the form
+ * can say what is left without a second read; `code`/`message` name the
+ * failure, and the rest is the same counter the status read reports.
+ */
+export interface RescueAttemptDetail {
+  code: string;
+  message: string;
+  attempts_used: number;
+  attempts_remaining: number;
+  max_attempts: number;
+  window_seconds: number;
 }
 
 /**
