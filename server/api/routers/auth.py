@@ -174,13 +174,24 @@ class LocalRescueRequest(BaseModel):
 
 
 class LocalRescueKeyResponse(BaseModel):
-    """The one-time rescue key, returned by lock and rescue (F1/T4, D4).
+    """The one-time rescue key, returned by lock, rescue and rotation (F1/T4, D4; S2).
 
     The only shape that carries the raw key: it is minted here, shown once, and
     never stored -- the database keeps only its SHA-256 hash.
     """
 
     rescue_key: str
+
+
+class LocalRotateRescueRequest(BaseModel):
+    """Body of ``POST /api/auth/local-profile/rotate-rescue`` (S2).
+
+    The current password, re-proven in the body even though the caller already
+    holds a session: rotating the rescue key invalidates the outstanding one, so
+    an open cookie alone must not be enough to mint a secret it would keep.
+    """
+
+    password: str
 
 
 class LocalResetRequest(BaseModel):
@@ -555,7 +566,7 @@ def _ip_attempt_key(scope: str, request: Request) -> str:
 
 
 def _open_attempt_key(scope: str, request: Request, profile_id: int) -> str:
-    """The caller-and-profile key one local open attempt is counted against (S5).
+    """The caller-and-profile key local password attempts are counted against (S5).
 
     Caller AND profile, never the profile alone (R4-002): a profile-only key
     would let anyone able to reach the API spend the legitimate analyst's five
@@ -565,10 +576,13 @@ def _open_attempt_key(scope: str, request: Request, profile_id: int) -> str:
     report a counter that was not the one that refused the attempt, so the
     reported numbers and the 429 could disagree.
 
-    Built here once so ``open`` and ``rescue`` clear exactly the key the open
-    route recorded; a second format string would be a silent mismatch waiting
-    to happen. It goes through the same digest path as every other limiter key,
-    so the address is never written in clear (S4).
+    ``open`` and the rescue-key rotation share it deliberately: the secret is
+    the same profile password, so a second brake would let an attacker
+    alternate endpoints for twice the guesses against one secret. Built here
+    once so ``open``, ``rescue`` and the rotation clear exactly the key the
+    open route recorded; a second format string would be a silent mismatch
+    waiting to happen. It goes through the same digest path as every other
+    limiter key, so the address is never written in clear (S4).
     """
     return f"{scope}:ip:{_client_ip(request)}:user:{profile_id}"
 
@@ -992,6 +1006,88 @@ async def lock_local_profile(
     await store.set_local_lock(
         local["id"], hash_password(body.password), hash_token(rescue_key)
     )
+    return LocalRescueKeyResponse(rescue_key=rescue_key)
+
+
+@router.post("/local-profile/rotate-rescue", status_code=200)
+async def rotate_local_rescue(
+    body: LocalRotateRescueRequest,
+    request: Request,
+    store: SqliteStore = Depends(get_store),
+    user: dict = Depends(current_user),
+) -> LocalRescueKeyResponse:
+    """Mint a fresh rescue key for the locked local profile, re-proving the password (S2).
+
+    Requires the caller's own session (``current_user``) AND the current
+    password. The sibling ``/local-profile/lock`` refuses a second lock with
+    409 on purpose (D4), so a reveal that was never copied used to be
+    unrecoverable; this is the way back for the legitimate owner -- open
+    session plus password in hand -- without destroying the profile.
+
+    The password is required even though a session already exists: rotation
+    retires the outstanding key, so an open cookie alone must not be able to
+    mint a secret the cookie's owner would keep. Only the machine's local
+    profile can be rotated -- a hosted account behind this session answers 404,
+    the same as an id that is not there. A profile that never had a lock has no
+    password to prove and answers the same 401 ``/local-profile/open`` uses.
+
+    A wrong password is recorded in the persistent attempt limiter on the
+    caller-and-profile key ``open`` already uses (S5): one password, one brake,
+    so guessing cannot be doubled by alternating endpoints. The 401 body
+    carries the attempt counters, exactly like ``/local-profile/open``. The
+    brake is enforced BEFORE the comparison, so the attempt after the window is
+    full is refused with 429 even with the right password; a successful
+    rotation clears it.
+
+    On success ``generate_raw_token()`` mints the new key, only its SHA-256
+    hash is stored via ``set_local_rescue_hash`` -- which retires the previous
+    key, deliberately (D4) -- and the RAW key is returned exactly once through
+    ``LocalRescueKeyResponse``, the same one-time reveal the lock and rescue
+    routes use, so the frontend reuses its reveal component.
+
+    Outside local mode the mode gate answers 403 before any row is touched.
+    """
+    if get_mode() != "local":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Local profile is only available in local mode",
+        )
+
+    # ``current_user`` reads through ``get_user_by_id``, whose column list
+    # omits ``kind`` and the rescue column, so the local row is read here and
+    # compared by id -- exactly how the lock route tells a local session from
+    # a hosted one.
+    local = await store.get_local_user()
+    if local is None or local["id"] != user["id"]:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Local profile not found",
+        )
+
+    limiter = PersistentAttemptLimiter(store)
+    # The same caller-and-profile key ``open`` uses: the password is one
+    # secret, so it gets one brake. The 401 counters and the 429 both describe
+    # this one key, so they can never disagree (R3-001).
+    attempt_key = _open_attempt_key("profile-open", request, local["id"])
+    await _enforce_attempt_limit(limiter, [attempt_key])
+
+    password_hash = local["password_hash"]
+    if password_hash is None or not verify_password(body.password, password_hash):
+        await limiter.record(attempt_key)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=await _attempt_limit_detail(
+                limiter,
+                attempt_key,
+                code="invalid_password",
+                message="La contraseña no es correcta.",
+            ),
+        )
+
+    await limiter.clear(attempt_key)
+
+    rescue_key = generate_raw_token()
+    await store.set_local_rescue_hash(local["id"], hash_token(rescue_key))
     return LocalRescueKeyResponse(rescue_key=rescue_key)
 
 

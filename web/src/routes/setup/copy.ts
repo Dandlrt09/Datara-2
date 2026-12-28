@@ -135,6 +135,16 @@ export const COPY = {
     RESET_CANCEL: "Cancelar",
     RESET_CONFIRM: "Eliminar y crear cuenta nueva",
     RESET_PENDING: "Eliminando...",
+    // The one-time rescue-key reveal (H8 / S1). The secret is shown once and is
+    // the only way back in if the password is lost, so the screen must make it
+    // copyable and report the real outcome in both directions.
+    RESCUE: {
+      COPY_BUTTON: "Copiar",
+      COPY_OK: "Clave copiada al portapapeles.",
+      COPY_FAILED:
+        "No se pudo copiar. Puedes seleccionar la clave con el mouse y " +
+        "copiarla a mano.",
+    },
     // The old dead-end sentence promised "empezar de cero" with no way to do
     // it; it now names the button that actually does it (S5).
     DEAD_END:
@@ -153,10 +163,24 @@ export const COPY = {
       "directo. Activa el bloqueo para proteger tu perfil.",
     CLOSE_GUARD_TITLE: "Tu perfil no está protegido",
     CLOSE_GUARD_BODY:
-      "Todavía no le pusiste una contraseña a tu perfil. Cualquiera que abra " +
-      "Datara en esta computadora puede entrar directo a tus datos. Lo que " +
+      "Todavía no le pusiste una contraseña a tu perfil. El candado del " +
+      "servidor impide que cualquiera entre directo a tus datos; el riesgo que " +
+      "queda es otro: quien abra Datara y llegue al paso del bloqueo puede " +
+      "terminarlo, poner una contraseña y quedarse con el perfil. Lo que " +
       "hiciste no se borra al cerrar; lo que falta es protegerlo.",
     CLOSE_GUARD_CONFIRM: "Cerrar igual",
     CLOSE_GUARD_CANCEL: "Poner una contraseña",
+    // The close guard with a restart pending (H2 / S5). The data-folder screen
+    // picked a folder that only applies on the next boot, so closing and
+    // reopening is the safe path; "Poner una contraseña" resolves nothing
+    // there and the wizard would ask for it again anyway.
+    CLOSE_GUARD_RESTART_TITLE: "Elegiste una carpeta nueva",
+    CLOSE_GUARD_RESTART_BODY:
+      "La carpeta nueva se aplica en el próximo arranque, así que cerrar y " +
+      "volver a abrir Datara es el camino seguro. Poner una contraseña ahora " +
+      "no aplica la carpeta; quien abra Datara igual puede terminar el setup y " +
+      "quedarse con el perfil. Lo que hiciste no se borra al cerrar.",
+    CLOSE_GUARD_RESTART_SAFE: "Cerrar y volver a abrir",
+    CLOSE_GUARD_RESTART_STAY: "Seguir aquí",
   },
 } as const;
