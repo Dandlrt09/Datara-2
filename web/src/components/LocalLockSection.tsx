@@ -194,17 +194,23 @@ function RotateRescueForm({
 }) {
   const rotate = useLocalProfileRotateRescue();
   const [password, setPassword] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     // A stray Enter on an empty field must not spend one of the five shared
     // server attempts. An all-whitespace value is the same stray keystroke, so
-    // the request never leaves the page and the analyst stays on the field.
+    // the request never leaves the page and the analyst stays on the field;
+    // the line under the input says why nothing happened.
     if (password.trim().length === 0) {
+      setValidationError(
+        "Escribe tu contraseña actual. No puede quedar vacía ni con solo espacios.",
+      );
       passwordRef.current?.focus();
       return;
     }
+    setValidationError(null);
     rotate.mutate(
       { password },
       { onSuccess: (data) => onRevealed(data.rescue_key) },
@@ -229,12 +235,23 @@ function RotateRescueForm({
           type="password"
           ref={passwordRef}
           value={password}
-          onChange={(event) => setPassword(event.target.value)}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            if (validationError !== null) setValidationError(null);
+          }}
           style={inputStyle}
         />
         <p style={helpStyle}>
           Es la contraseña que abres cada vez que entras a Datara.
         </p>
+        {validationError !== null && (
+          <p
+            role="alert"
+            style={{ color: palette.errorText, margin: "4px 0 0", fontSize: 12 }}
+          >
+            {validationError}
+          </p>
+        )}
       </div>
       {rotate.error != null && (
         <p role="alert" style={{ color: palette.errorText, margin: "0 0 12px" }}>

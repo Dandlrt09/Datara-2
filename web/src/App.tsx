@@ -9,9 +9,10 @@ import {
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  canRequestRestart,
   clearRestartPending,
-  restartDesktopAppBounded,
   setRestartPending,
+  useBoundedRestart,
 } from "./lib/restartPending";
 import { useDataFolder } from "./queries/useDataFolder";
 import { COPY } from "./routes/setup/copy";
@@ -72,8 +73,7 @@ function useDesktopRestart(): boolean {
  */
 export function RestartNotice() {
   const canRestart = useDesktopRestart();
-  const [restarting, setRestarting] = useState(false);
-  const [restartFailed, setRestartFailed] = useState(false);
+  const { state, requestRestart } = useBoundedRestart();
 
   useEffect(() => {
     // The flag is the close guard's signal that a restart is pending (H2 / S5).
@@ -84,14 +84,6 @@ export function RestartNotice() {
     setRestartPending(true);
     return () => clearRestartPending();
   }, []);
-
-  const onRestart = async () => {
-    setRestartFailed(false);
-    setRestarting(true);
-    const ok = await restartDesktopAppBounded();
-    setRestarting(false);
-    if (!ok) setRestartFailed(true);
-  };
 
   return (
     <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
@@ -105,15 +97,20 @@ export function RestartNotice() {
         <button
           type="button"
           className="d-btn d-btn-primary d-btn-lg d-btn-block"
-          disabled={restarting}
-          onClick={() => void onRestart()}
+          disabled={!canRequestRestart(state)}
+          onClick={requestRestart}
         >
-          {restarting ? COPY.RESTART.PENDING : COPY.RESTART.BUTTON}
+          {state === "restarting" ? COPY.RESTART.PENDING : COPY.RESTART.BUTTON}
         </button>
       )}
-      {restartFailed && (
+      {state === "refused" && (
         <p className="d-alert d-alert-error" role="alert">
           {COPY.RESTART.FAILED}
+        </p>
+      )}
+      {state === "unconfirmed" && (
+        <p className="d-alert d-alert-error" role="alert">
+          {COPY.RESTART.UNCONFIRMED}
         </p>
       )}
     </div>

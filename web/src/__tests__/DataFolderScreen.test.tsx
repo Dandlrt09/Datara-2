@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { ApiError } from "../lib/api";
+import { setRestartState } from "../lib/restartPending";
 
 const { useDataFolderMock, chooseMock, useChooseDataFolderMock } = vi.hoisted(
   () => ({
@@ -84,6 +85,7 @@ function installShell(api: ShellApi): void {
 beforeEach(() => {
   vi.clearAllMocks();
   delete (window as ShellWindow).pywebview;
+  setRestartState("idle");
   useDataFolderMock.mockReturnValue({
     data: UNDECIDED,
     isLoading: false,
@@ -538,10 +540,13 @@ describe("DataFolderScreen restart button (S6 / H3)", () => {
     ).toBeTruthy();
   });
 
-  it("re-enables the button when the shell never answers the restart", async () => {
-    // A bridge call that never settles used to leave the button latched on
-    // "Reiniciando…" forever. The wait is bounded, so the analyst can try again.
-    installShell({ restart: () => new Promise<boolean>(() => {}) });
+  it("leaves the button unavailable and says the restart could not be confirmed when the shell never answers", async () => {
+    // A bridge call that never settles may still be a restart the shell is
+    // completing. After the bound, offering the button again would let a retry
+    // spawn a second process on the same database, so the control stays off and
+    // the screen says the outcome could not be confirmed.
+    const restart = vi.fn(() => new Promise<boolean>(() => {}));
+    installShell({ restart });
     await decide();
 
     vi.useFakeTimers();
@@ -560,16 +565,39 @@ describe("DataFolderScreen restart button (S6 / H3)", () => {
       const button = screen.getByRole("button", {
         name: "Reiniciar Datara",
       }) as HTMLButtonElement;
-      expect(button.disabled).toBe(false);
-      // The manual instruction stays and the failure is named; nothing claims a
-      // restart happened.
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(restart).toHaveBeenCalledTimes(1);
+      // The manual instruction stays and the outcome is stated honestly.
       expect(screen.getByText(/vuelve a abrir Datara/i)).toBeTruthy();
       expect(screen.getByRole("alert").textContent).toMatch(
-        /no se pudo reiniciar/i
+        /no pudo confirmar/i
       );
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("allows a retry after the shell itself refuses", async () => {
+    let calls = 0;
+    const restart = vi.fn(async () => {
+      calls += 1;
+      return calls > 1;
+    });
+    installShell({ restart });
+    await decide();
+
+    const button = () =>
+      screen.getByRole("button", { name: "Reiniciar Datara" }) as HTMLButtonElement;
+
+    fireEvent.click(button());
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /no se pudo reiniciar/i
+    );
+    expect(button().disabled).toBe(false);
+
+    fireEvent.click(button());
+    await waitFor(() => expect(restart).toHaveBeenCalledTimes(2));
   });
 });
 

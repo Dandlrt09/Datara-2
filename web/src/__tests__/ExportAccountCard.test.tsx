@@ -8,10 +8,20 @@ import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import ExportAccountCard, {
   EXPORT_URL,
+  EXPORT_MAX_SAVE_BYTES,
   exportAccountZipFilename,
 } from "../components/ExportAccountCard";
 
 const { assignMock } = vi.hoisted(() => ({ assignMock: vi.fn() }));
+
+const { dataFolderMock } = vi.hoisted(() => ({ dataFolderMock: vi.fn() }));
+
+// The oversized-archive message names where the data lives, so the card reads
+// the same query the rest of the app does; stub it here to keep the suite off
+// the network and pin the path the message must show.
+vi.mock("../queries/useDataFolder", () => ({
+  useDataFolder: () => dataFolderMock(),
+}));
 
 interface ShellSaveResult {
   status?: string;
@@ -43,6 +53,13 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   delete (window as ShellWindow).pywebview;
+  dataFolderMock.mockReturnValue({
+    data: {
+      decided: true,
+      path: "/home/ana/datos",
+      default_path: "/home/ana/.local/share/datara",
+    },
+  });
   Object.defineProperty(window, "location", {
     configurable: true,
     value: { assign: assignMock },
@@ -103,6 +120,7 @@ describe("ExportAccountCard desktop save (S8/H10)", () => {
   beforeEach(() => {
     fetchMock.mockResolvedValue({
       ok: true,
+      headers: { get: () => null },
       blob: async () => new Blob([new Uint8Array(ZIP_BYTES)]),
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -156,5 +174,53 @@ describe("ExportAccountCard desktop save (S8/H10)", () => {
       /No se pudo guardar/,
     );
     expect(assignMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses an archive the response declares too big, without handing it to the bridge", async () => {
+    // The declared length is checked before the body is read, so an oversized
+    // zip is never buffered into a Blob, base64-encoded and shipped in one
+    // string across the bridge -- the step that can exhaust the webview.
+    const save = vi.fn(async () => ({ status: "saved", path: "/tmp/x.zip" }));
+    installShell(save);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      headers: {
+        get: (name: string) =>
+          name.toLowerCase() === "content-length"
+            ? String(EXPORT_MAX_SAVE_BYTES + 1)
+            : null,
+      },
+      blob: async () => {
+        throw new Error("the body must not be read for an oversized archive");
+      },
+    });
+
+    renderWithProviders(<ExportAccountCard />);
+    fireEvent.click(screen.getByRole("button"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/demasiado grande/i);
+    expect(alert.textContent).toContain("/home/ana/datos");
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("refuses an archive whose fetched bytes are too big and says where the data folder is", async () => {
+    // A response without Content-Length is still bounded once the blob is in
+    // hand, so the same honest message covers both doors.
+    const save = vi.fn(async () => ({ status: "saved", path: "/tmp/x.zip" }));
+    installShell(save);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      headers: { get: () => null },
+      blob: async () => ({ size: EXPORT_MAX_SAVE_BYTES + 1 }) as unknown as Blob,
+    });
+
+    renderWithProviders(<ExportAccountCard />);
+    fireEvent.click(screen.getByRole("button"));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/demasiado grande/i);
+    expect(alert.textContent).toContain("/home/ana/datos");
+    expect(save).not.toHaveBeenCalled();
   });
 });

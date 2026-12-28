@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { RestartNotice } from "../App";
 import { COPY } from "../routes/setup/copy";
-import { isRestartPending, setRestartPending } from "../lib/restartPending";
+import {
+  isRestartPending,
+  setRestartPending,
+  setRestartState,
+} from "../lib/restartPending";
 
 /* S6 / H3 (odd/tasks/arreglos-0-2-9.md): the full-screen "Reinicia Datara"
  * notice asks the analyst to close and reopen the app. In the desktop build it
@@ -26,6 +30,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   delete (window as ShellWindow).pywebview;
   setRestartPending(false);
+  setRestartState("idle");
 });
 
 describe("RestartNotice restart button (S6 / H3)", () => {
@@ -91,9 +96,14 @@ describe("RestartNotice restart button (S6 / H3)", () => {
     ).toBeNull();
   });
 
-  it("re-enables the button when the shell never answers the restart", async () => {
-    // The bridge call can wedge; the wait is bounded so the control comes back.
-    installShell({ restart: () => new Promise<boolean>(() => {}) });
+  it("leaves the button unavailable and says the restart could not be confirmed when the shell never answers", async () => {
+    // The wait is bounded so the control cannot wedge on "Reiniciando…", but the
+    // shell may still be completing the restart it was asked for. Re-offering
+    // the button would let a retry spawn a second process on the same database,
+    // so after the bound the control stays off for this boot and the notice says
+    // the outcome could not be confirmed instead of claiming a failure.
+    const restart = vi.fn(() => new Promise<boolean>(() => {}));
+    installShell({ restart });
     render(<RestartNotice />);
 
     vi.useFakeTimers();
@@ -111,19 +121,50 @@ describe("RestartNotice restart button (S6 / H3)", () => {
         await vi.advanceTimersByTimeAsync(10_000);
       });
 
-      expect(
-        (
-          screen.getByRole("button", {
-            name: COPY.RESTART.BUTTON,
-          }) as HTMLButtonElement
-        ).disabled
-      ).toBe(false);
+      const button = screen.getByRole("button", {
+        name: COPY.RESTART.BUTTON,
+      }) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      // The request went out once and the disabled control cannot send another.
+      fireEvent.click(button);
+      expect(restart).toHaveBeenCalledTimes(1);
+      // The notice says the restart was requested but could not be confirmed,
+      // and keeps the manual instruction.
       expect((screen.getByRole("alert")).textContent).toMatch(
-        /no se pudo reiniciar/i
+        /no pudo confirmar/i
       );
+      expect(
+        screen.getByText(/se usa a partir del próximo arranque/i)
+      ).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("allows a retry after the shell itself refuses", async () => {
+    // A confirmed refusal is the one outcome where the button may come back:
+    // the shell answered false, so no replacement process is on its way.
+    let calls = 0;
+    const restart = vi.fn(async () => {
+      calls += 1;
+      return calls > 1;
+    });
+    installShell({ restart });
+    render(<RestartNotice />);
+
+    const button = () =>
+      screen.getByRole("button", {
+        name: COPY.RESTART.BUTTON,
+      }) as HTMLButtonElement;
+
+    fireEvent.click(button());
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /no se pudo reiniciar/i
+    );
+    expect(button().disabled).toBe(false);
+
+    fireEvent.click(button());
+    await waitFor(() => expect(restart).toHaveBeenCalledTimes(2));
   });
 });
 

@@ -206,7 +206,7 @@ describe("LocalLockSection locked state (S3)", () => {
     expect(document.activeElement).toBe(field);
   });
 
-  it("never spends a server attempt on a whitespace-only password (S3)", () => {
+  it("never spends a server attempt on a whitespace-only password, and explains why (S3)", () => {
     statusMock.mockReturnValue(lockedStatus());
     renderSection();
 
@@ -219,6 +219,11 @@ describe("LocalLockSection locked state (S3)", () => {
     expect(postMock).not.toHaveBeenCalled();
     const field = screen.getByLabelText("Contraseña actual") as HTMLInputElement;
     expect(document.activeElement).toBe(field);
+    // The refusal explains itself on the field's own line instead of only
+    // moving focus, so a whitespace-only entry is not a silent no-op.
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /no puede quedar vacía/i,
+    );
   });
 });
 

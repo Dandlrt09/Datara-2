@@ -267,4 +267,23 @@ describe("DataFrameTable desktop save (S8/H10)", () => {
       /No se pudo guardar/,
     );
   });
+
+  it("renders the same alert when the bridge throws instead of resolving", async () => {
+    // `saveDownload` is awaited directly, so a bridge whose property access
+    // throws (instead of answering) used to reject with no alert at all. The
+    // rejection must land on the same failure line a resolved `failed` shows.
+    Object.defineProperty(window, "pywebview", {
+      configurable: true,
+      get() {
+        throw new Error("bridge exploded");
+      },
+    });
+
+    render(<DataFrameTable columns={["x"]} rows={[[1]]} />);
+    fireEvent.click(screen.getByText("Descargar CSV"));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /No se pudo guardar/,
+    );
+  });
 });

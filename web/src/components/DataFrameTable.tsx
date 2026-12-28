@@ -114,23 +114,28 @@ export default function DataFrameTable({
 
   /** Export the currently visible (sorted) rows as CSV. In the desktop shell
    * the bytes go through the system save dialog; in a tab the anchor download
-   * below is exactly what shipped before. */
+   * below is exactly what shipped before. A bridge that rejects instead of
+   * answering lands on the same failure line a resolved `failed` shows. */
   async function handleDownloadCsv() {
     const csv = buildCsv(columns, sortedRows);
     setDownloadMessage(null);
-    const result = await saveDownload(
-      "datara-tabla.csv",
-      () => new Blob([csv], { type: "text/csv;charset=utf-8" }),
-      () => {
-        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        downloadDataUrl(url, "datara-tabla.csv");
-        URL.revokeObjectURL(url);
-      },
-    );
-    if (result.status === "saved") {
-      setDownloadMessage({ kind: "saved", path: result.path });
-    } else if (result.status === "failed") {
+    try {
+      const result = await saveDownload(
+        "datara-tabla.csv",
+        () => new Blob([csv], { type: "text/csv;charset=utf-8" }),
+        () => {
+          const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          downloadDataUrl(url, "datara-tabla.csv");
+          URL.revokeObjectURL(url);
+        },
+      );
+      if (result.status === "saved") {
+        setDownloadMessage({ kind: "saved", path: result.path });
+      } else if (result.status === "failed") {
+        setDownloadMessage({ kind: "failed" });
+      }
+    } catch {
       setDownloadMessage({ kind: "failed" });
     }
   }

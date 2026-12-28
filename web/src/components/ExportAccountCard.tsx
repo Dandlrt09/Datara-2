@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { palette, radius, text } from "../design/tokens";
+import { useDataFolder } from "../queries/useDataFolder";
 import { saveDownload } from "../lib/downloadSurface";
 
 /* Dark Cockpit (T7b.3). The board `09-exportar-mi-cuenta.html` promises one
@@ -163,6 +164,37 @@ function ArchiveItem({ children }: { children: ReactNode }) {
 export const EXPORT_URL = "/api/export/account";
 
 /**
+ * The most bytes the desktop save path will push through the pywebview bridge.
+ *
+ * In the shell the whole zip is buffered into a `Blob`, base64-encoded and
+ * serialized as one JSON string; base64 and JavaScript's UTF-16 strings inflate
+ * the transient footprint to roughly three times the file size before the shell
+ * ever sees it. Past this bound the webview risks running out of memory
+ * mid-export, so the card refuses and points at the data folder instead. 32 MiB
+ * matches the ceiling the backend already puts on a single serialized payload
+ * (`ARCHIVE_PAYLOAD_MAX_BYTES` in `server/api/routers/archive.py`).
+ */
+export const EXPORT_MAX_SAVE_BYTES = 32 * 1024 * 1024;
+
+/** Raised inside the shell-only fetch when the archive is too big to hand to
+ * the bridge. A browser tab never builds the bytes, so it never sees this. */
+class ExportTooLargeError extends Error {
+  constructor() {
+    super(`Export exceeds ${EXPORT_MAX_SAVE_BYTES} bytes`);
+    this.name = "ExportTooLargeError";
+  }
+}
+
+/** Why an oversized archive is refused, and where its data can be copied from
+ * by hand. The bridge cannot carry it, so the folder is the honest next step. */
+function tooLargeMessage(folderPath: string | null): string {
+  const where = folderPath
+    ? `Copia la carpeta de datos a mano desde aquí: ${folderPath}.`
+    : "Copia la carpeta de datos a mano desde el explorador de archivos.";
+  return `El archivo es demasiado grande para guardarlo desde esta ventana. ${where}`;
+}
+
+/**
  * The default name of the account zip. It mirrors the server's own
  * `datara-export-<date>.zip` (`server/api/routers/export.py`), so the file the
  * analyst picks in the desktop save dialog matches the one a browser tab would
@@ -176,7 +208,10 @@ export function exportAccountZipFilename(now: Date): string {
 }
 
 /** The honest outcome of the last save attempt, or null before the first. */
-type ExportMessage = { kind: "saved"; path: string } | { kind: "failed" };
+type ExportMessage =
+  | { kind: "saved"; path: string }
+  | { kind: "failed" }
+  | { kind: "too-large" };
 
 /**
  * Account export (T5, desktop save T4b/S8): one button that puts the whole
@@ -186,13 +221,18 @@ type ExportMessage = { kind: "saved"; path: string } | { kind: "failed" };
  * the zip straight to disk, so a multi-gigabyte export never gets buffered in
  * a JS `Blob`. In the desktop shell that navigation downloads nothing, so the
  * zip is fetched and handed to the system save dialog instead; a cancelled
- * dialog stays silent and a failed write is said out loud. The server reads the
+ * dialog stays silent and a failed write is said out loud. The shell is the
+ * one door that buffers and base64-encodes the whole archive, so an archive
+ * past `EXPORT_MAX_SAVE_BYTES` is refused before the bridge carries it and the
+ * message points at the data folder instead. The server reads the
  * stored API key back in the same row as the preferences, but the export
  * excludes it (D3), so nothing secret is downloaded.
  */
 export default function ExportAccountCard() {
   const [message, setMessage] = useState<ExportMessage | null>(null);
   const [exporting, setExporting] = useState(false);
+  const dataFolder = useDataFolder();
+  const folderPath = dataFolder.data?.path ?? null;
 
   const handleExport = async () => {
     if (exporting) return;
@@ -206,7 +246,18 @@ export default function ExportAccountCard() {
           if (!response.ok) {
             throw new Error(`Export failed with status ${response.status}`);
           }
-          return response.blob();
+          // Bound the payload before it becomes a Blob, and again once the
+          // bytes are in hand for a response that declares no length. Either
+          // door refuses before the bridge is asked to carry the archive.
+          const declared = Number(response.headers.get("content-length"));
+          if (Number.isFinite(declared) && declared > EXPORT_MAX_SAVE_BYTES) {
+            throw new ExportTooLargeError();
+          }
+          const blob = await response.blob();
+          if (blob.size > EXPORT_MAX_SAVE_BYTES) {
+            throw new ExportTooLargeError();
+          }
+          return blob;
         },
         () => {
           window.location.assign(EXPORT_URL);
@@ -217,8 +268,12 @@ export default function ExportAccountCard() {
       } else if (result.status === "failed") {
         setMessage({ kind: "failed" });
       }
-    } catch {
-      setMessage({ kind: "failed" });
+    } catch (error) {
+      setMessage(
+        error instanceof ExportTooLargeError
+          ? { kind: "too-large" }
+          : { kind: "failed" },
+      );
     } finally {
       setExporting(false);
     }
@@ -273,6 +328,10 @@ export default function ExportAccountCard() {
         (message.kind === "saved" ? (
           <p className="d-status" role="status">
             {`Guardado en ${message.path}`}
+          </p>
+        ) : message.kind === "too-large" ? (
+          <p className="d-alert d-alert-error" role="alert">
+            {tooLargeMessage(folderPath)}
           </p>
         ) : (
           <p className="d-alert d-alert-error" role="alert">

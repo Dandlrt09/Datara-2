@@ -241,5 +241,13 @@ export const COPY = {
     FAILED:
       "No se pudo reiniciar Datara desde la app. Cierra la ventana y vuelve " +
       "a abrirla a mano.",
+    // A request that never got an answer may still be a restart the shell is
+    // completing, so the app cannot call it a failure. It says exactly what it
+    // knows and keeps the manual instruction; the control itself stays off for
+    // this boot, because a retry could open a second copy on the same database.
+    UNCONFIRMED:
+      "Pedimos el reinicio, pero la app no pudo confirmar que haya empezado. " +
+      "No vuelvas a intentarlo desde la app: podrías abrir una segunda copia. " +
+      "Cierra la ventana y vuelve a abrirla a mano.",
   },
 } as const;

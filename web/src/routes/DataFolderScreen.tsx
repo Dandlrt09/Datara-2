@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../lib/api";
 import { pickDesktopFolder } from "../lib/desktopBridge";
 import {
-  restartDesktopAppBounded,
+  canRequestRestart,
   setRestartPending,
+  useBoundedRestart,
 } from "../lib/restartPending";
 import { useChooseDataFolder } from "../queries/useDataFolder";
 import { COPY } from "./setup/copy";
@@ -167,8 +168,11 @@ export default function DataFolderScreen({
   const canRestart = useShellVerb("restart");
   const [pickFailed, setPickFailed] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [restarting, setRestarting] = useState(false);
-  const [restartFailed, setRestartFailed] = useState(false);
+  // "Reiniciar Datara" (S6 / H3) runs through the shared control: the shell
+  // spawns a replacement and destroys this window, a `refused` answer lets the
+  // analyst retry, and a request that never answers stays unconfirmed with the
+  // control off for the rest of the boot.
+  const { state: restartState, requestRestart } = useBoundedRestart();
 
   // Tell the desktop close guard a restart is pending (H2 / S5): the chosen
   // folder only applies on the next boot, so here closing and reopening is the
@@ -208,18 +212,6 @@ export default function DataFolderScreen({
     }
   };
 
-  /** "Reiniciar Datara" (S6 / H3): the shell spawns a replacement and destroys
-   * this window. False means it could not (or did not answer within the bound),
-   * so the button comes back and the manual instruction keeps its place; true
-   * never needs an in-app confirmation. */
-  const onRestart = async () => {
-    setRestartFailed(false);
-    setRestarting(true);
-    const ok = await restartDesktopAppBounded();
-    setRestarting(false);
-    if (!ok) setRestartFailed(true);
-  };
-
   if (decision) {
     return (
       <Door>
@@ -245,15 +237,22 @@ export default function DataFolderScreen({
           <button
             type="button"
             className="d-btn d-btn-primary d-btn-lg d-btn-block"
-            disabled={restarting}
-            onClick={() => void onRestart()}
+            disabled={!canRequestRestart(restartState)}
+            onClick={requestRestart}
           >
-            {restarting ? COPY.RESTART.PENDING : COPY.RESTART.BUTTON}
+            {restartState === "restarting"
+              ? COPY.RESTART.PENDING
+              : COPY.RESTART.BUTTON}
           </button>
         )}
-        {restartFailed && (
+        {restartState === "refused" && (
           <p className="d-alert d-alert-error" role="alert">
             {COPY.RESTART.FAILED}
+          </p>
+        )}
+        {restartState === "unconfirmed" && (
+          <p className="d-alert d-alert-error" role="alert">
+            {COPY.RESTART.UNCONFIRMED}
           </p>
         )}
         <button
