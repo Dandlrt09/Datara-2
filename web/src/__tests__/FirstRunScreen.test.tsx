@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import FirstRunScreen from "../routes/FirstRunScreen";
@@ -770,5 +770,107 @@ describe("FirstRunScreen rescue attempt counter (S5)", () => {
       screen.getByRole("button", { name: "Usar clave de rescate" }),
     ).toBeTruthy();
     expect(navigateMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("FirstRunScreen rescue-key reveal (S1 / H8)", () => {
+  const RESCUE_KEY = "CLAVE-NUEVA";
+
+  /** Reach the one-time reveal through the real rescue flow: a locked profile,
+   * the rescue form, and the server rotating the key. */
+  function setupRescue() {
+    net.exists = true;
+    net.locked = true;
+    postMock.mockImplementation((url: string) => {
+      if (url === "/api/auth/local-profile/rescue") {
+        net.user = { id: 1, email: null, name: "Ana", pending_deletion_at: null };
+        return Promise.resolve({ rescue_key: RESCUE_KEY });
+      }
+      return Promise.resolve({
+        id: 1,
+        email: null,
+        name: "Ana",
+        pending_deletion_at: null,
+      });
+    });
+  }
+
+  async function revealKey() {
+    renderWithProviders(<FirstRunScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Usar la clave de rescate" }),
+    );
+    fireEvent.change(screen.getByLabelText("Clave de rescate"), {
+      target: { value: "CLAVE-VIEJA" },
+    });
+    fireEvent.change(screen.getByLabelText("Contraseña nueva"), {
+      target: { value: "otra-clave-123" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar clave de rescate" }),
+    );
+    await screen.findByText(RESCUE_KEY);
+  }
+
+  function stubClipboard(writeText: (value: string) => Promise<void>) {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  afterEach(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it("copies the exact key to the clipboard and confirms it (S1)", async () => {
+    setupRescue();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard(writeText);
+
+    await revealKey();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(RESCUE_KEY));
+    expect(
+      await screen.findByText("Clave copiada al portapapeles."),
+    ).toBeTruthy();
+  });
+
+  it("does not pretend the copy worked when the clipboard rejects (S1)", async () => {
+    setupRescue();
+    stubClipboard(vi.fn().mockRejectedValue(new Error("denied")));
+
+    await revealKey();
+    fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
+
+    // The honest failure line names the manual fallback instead of a fake ok.
+    expect(await screen.findByText(/no se pudo copiar/i)).toBeTruthy();
+    expect(screen.getByText(/copiarla a mano/i)).toBeTruthy();
+    expect(screen.queryByText("Clave copiada al portapapeles.")).toBeNull();
+  });
+
+  it("exposes the key well as selectable text (S1)", async () => {
+    setupRescue();
+
+    await revealKey();
+    const well = screen.getByText(RESCUE_KEY).closest("pre") as HTMLElement;
+
+    expect(well.style.userSelect).toBe("text");
+  });
+
+  it("selects the whole key on click as a manual fallback (S1)", async () => {
+    setupRescue();
+
+    await revealKey();
+    const well = screen.getByText(RESCUE_KEY).closest("pre") as HTMLElement;
+    fireEvent.click(well);
+
+    expect(window.getSelection()?.toString()).toBe(RESCUE_KEY);
   });
 });

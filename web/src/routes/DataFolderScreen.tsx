@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../lib/api";
+import { setRestartPending } from "../lib/restartPending";
 import { useChooseDataFolder } from "../queries/useDataFolder";
 
 interface DataFolderScreenProps {
@@ -124,6 +125,16 @@ export default function DataFolderScreen({
     path: string;
     syncedClient: string | null;
   } | null>(null);
+
+  // Tell the desktop close guard a restart is pending (H2 / S5): the chosen
+  // folder only applies on the next boot, so here closing and reopening is the
+  // safe path. The flag is not cleared on unmount on purpose, because the app
+  // then swaps in the full-screen restart notice and the guard still has to know
+  // a restart is pending; a process restart resets it, which is the moment the
+  // new folder has been applied.
+  useEffect(() => {
+    setRestartPending(decision !== null);
+  }, [decision]);
 
   const submit = async (path: string) => {
     setAttempted(path);
