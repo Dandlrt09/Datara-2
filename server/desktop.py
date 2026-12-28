@@ -17,6 +17,7 @@ pandas and FastAPI only when it needs them (which is: pandas yes, FastAPI no).
 from __future__ import annotations
 
 import base64
+import enum
 import json
 import logging
 import os
@@ -68,6 +69,12 @@ CLOSE_GUARD_PROBE_TIMEOUT_SECONDS = 5.0
 # would delay every real restart.
 RELAUNCH_GRACE_SECONDS = 0.5
 
+# True once *this* process wrote ``DATARA_APP_URL`` (see ``publish_app_url``),
+# as opposed to inheriting one an operator configured. ``_spawn_relaunch`` reads
+# it to decide whether the value belongs to this shell and must not be passed to
+# a replacement that will bind its own port (H12).
+_APP_URL_PUBLISHED_BY_SHELL = False
+
 
 def relaunch_command() -> list[str]:
     """The argv that starts another copy of this application (S6 / H3).
@@ -96,13 +103,28 @@ def _spawn_relaunch(command: list[str]) -> subprocess.Popen:
     ``close_fds`` does the same for every other descriptor. The returned
     ``Popen`` lets :meth:`DesktopShell.restart` watch the child for a short
     moment before it gives up the only window.
+
+    The child's environment is this process's own, minus ``DATARA_APP_URL``
+    **when this shell published it** (H12). The replacement asks the OS for a
+    fresh free port and opens its window there; handing it the dead port would
+    make ``publish_app_url`` see an "explicit" deployment it will not
+    overwrite, so ``allowed_origins`` would keep trusting the old origin and
+    every POST from the live window would come back ``csrf_origin_rejected``.
+    The process itself keeps its published URL (the mailer still needs it), and
+    a ``DATARA_APP_URL`` an operator configured is not ours to drop, so it
+    stays. Do not "simplify" this by inheriting the environment: that is the
+    defect this filter exists to prevent.
     """
+    env = dict(os.environ)
+    if _APP_URL_PUBLISHED_BY_SHELL:
+        env.pop("DATARA_APP_URL", None)
     return subprocess.Popen(
         command,
         close_fds=True,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env=env,
     )
 
 
@@ -157,24 +179,58 @@ def publish_app_url(url: str) -> str:
     An explicitly configured ``DATARA_APP_URL`` always wins: a hosted deployment
     behind a proxy knows its public URL, and this loopback bind does not get to
     talk it out of that. Returns the URL that will be used.
+
+    When this function is the one that assigns, it records that ownership in
+    ``_APP_URL_PUBLISHED_BY_SHELL``. The value is good for this process only: a
+    relaunched child binds its own port, so :func:`_spawn_relaunch` drops the
+    value this shell wrote instead of passing it on (H12). An inherited value
+    the operator configured is never claimed here.
     """
+    global _APP_URL_PUBLISHED_BY_SHELL
     configured = os.environ.get("DATARA_APP_URL", "").strip()
     if configured:
         return configured.rstrip("/")
     os.environ["DATARA_APP_URL"] = url
+    _APP_URL_PUBLISHED_BY_SHELL = True
     return url
 
 
-def _profile_is_locked(base_url: str) -> bool:
-    """Ask the running server whether the local profile has a password (S2/S3).
+class ProfileState(enum.Enum):
+    """What the close guard knows about the local profile (H14).
+
+    The three real states, plus the fail-safe one. ``NO_PROFILE`` is the first
+    boot, before the analyst created anything: there is nothing to protect and
+    closing is normal. ``PASSWORDLESS`` is the creation window the product
+    forces the analyst through -- the only state the guard warns about.
+    ``LOCKED`` is a profile that has a password. ``UNKNOWN`` is a probe that
+    could not answer; the guard allows the close on it, so an unanswered probe
+    never traps the analyst.
+    """
+
+    NO_PROFILE = "no_profile"
+    PASSWORDLESS = "passwordless"
+    LOCKED = "locked"
+    UNKNOWN = "unknown"
+
+
+def _profile_lock_state(base_url: str) -> ProfileState:
+    """Ask the running server which of the profile states holds (S2/S3, H14).
 
     pywebview's ``closing`` event is synchronous, so the async store is not
     reachable from it. The app already answers this exact question over
     loopback (``GET /api/auth/local-profile``, unauthenticated on purpose), so
     the guard reuses that answer instead of reading the database a second time.
 
-    Any failure reads as "locked": a guard that could not confirm the profile
-    is passwordless must never trap the analyst in a window they cannot close.
+    The endpoint reports ``exists`` and ``locked`` separately, and that is what
+    lets the guard tell an empty install from a profile without a password: the
+    two used to collapse into a single boolean and made the close guard warn
+    about a profile that did not exist yet (H14). ``exists`` is checked first,
+    because both an absent profile and a passwordless one report
+    ``locked: false``.
+
+    Any failure reads as ``UNKNOWN``. The guard allows the close on it, so a
+    probe that could not confirm the profile is passwordless never traps the
+    analyst in a window they cannot close.
     """
     endpoint = base_url.rstrip("/") + "/api/auth/local-profile"
     try:
@@ -187,8 +243,12 @@ def _profile_is_locked(base_url: str) -> bool:
             "Could not read the local profile lock; allowing the close",
             exc_info=True,
         )
-        return True
-    return bool(payload.get("locked"))
+        return ProfileState.UNKNOWN
+    if not payload.get("exists"):
+        return ProfileState.NO_PROFILE
+    if payload.get("locked"):
+        return ProfileState.LOCKED
+    return ProfileState.PASSWORDLESS
 
 
 def _start_daemon_thread(target: Callable[[], None]) -> None:
@@ -204,24 +264,26 @@ def _start_daemon_thread(target: Callable[[], None]) -> None:
 
 
 class CloseGuard:
-    """Cancel a window close while the profile has no password (S1/S2/S3).
+    """Cancel a window close only while an existing profile has no password (S1/S2/S3).
 
-    The rule lives in a plain object with an injected ``is_locked`` reader and an
+    The rule lives in a plain object with an injected ``lock_state`` reader and an
     injected thread hand-off: ``webview`` is a desktop extra, not a test
     dependency, so the decision has to be exercisable with no GUI toolkit
-    installed. pywebview keeps the window open when a ``closing`` handler returns
-    False, so the guard asks the frontend for the warning (its own S2 copy,
-    through the app's ``ConfirmDialog``) and only lets the close through once the
-    analyst confirmed it.
+    installed. The reader answers a :class:`ProfileState`; only ``PASSWORDLESS``
+    earns the warning (H14), because an install with no profile yet has nothing
+    to protect and closing is normal. pywebview keeps the window open when a
+    ``closing`` handler returns False, so the guard asks the frontend for the
+    warning (its own S2 copy, through the app's ``ConfirmDialog``) and only lets
+    the close through once the analyst confirmed it.
     """
 
     def __init__(
         self,
         *,
-        is_locked: Callable[[], bool],
+        lock_state: Callable[[], ProfileState],
         run_async: Callable[[Callable[[], None]], None] | None = None,
     ) -> None:
-        self._is_locked = is_locked
+        self._lock_state = lock_state
         self._run_async = run_async or _start_daemon_thread
         self._confirmed = False
         self._allow_close = False
@@ -259,10 +321,17 @@ class CloseGuard:
         self._allow_close = True
 
     def _decide_close(self) -> None:
-        """Off the GUI thread: probe the profile, then allow the close or warn."""
-        if self._is_locked():
-            self._allow_and_destroy()
-        elif not self._warn_frontend():
+        """Off the GUI thread: read the profile state, then warn or allow.
+
+        Only a passwordless profile is worth a warning (H14): an empty install
+        has nothing to protect, and a locked profile is already protected. A
+        warning that could not render still lets the close through, so the
+        guard never traps the analyst behind a dialog that never appeared.
+        """
+        if self._lock_state() is ProfileState.PASSWORDLESS:
+            if not self._warn_frontend():
+                self._allow_and_destroy()
+        else:
             self._allow_and_destroy()
 
     def _allow_and_destroy(self) -> None:
@@ -513,7 +582,7 @@ def _open_webview_window(url: str) -> None:
     """
     import webview
 
-    guard = CloseGuard(is_locked=lambda: _profile_is_locked(url))
+    guard = CloseGuard(lock_state=lambda: _profile_lock_state(url))
     shell = DesktopShell(guard)
     window = webview.create_window(
         "Datara", url, width=1280, height=860, js_api=shell

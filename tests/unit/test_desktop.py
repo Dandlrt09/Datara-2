@@ -53,6 +53,18 @@ def isolated_env(monkeypatch, tmp_path):
         os.environ["DATARA_MODE"] = before_mode
 
 
+@pytest.fixture
+def published_app_url_flag(monkeypatch):
+    """Pin the desktop module's "this shell wrote DATARA_APP_URL" flag.
+
+    ``publish_app_url`` flips it as a side effect, so a test that publishes must
+    not leak the ownership into the next one. ``raising=False`` lets the pin
+    exist even before the flag does, so the RED run fails for the behaviour and
+    not for a missing attribute.
+    """
+    monkeypatch.setattr(desktop, "_APP_URL_PUBLISHED_BY_SHELL", False, raising=False)
+
+
 def _port_is_free(port: int) -> bool:
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -167,6 +179,37 @@ class TestMailedLinksUseTheRealPort:
 
         desktop.run_desktop(open_window=fake_window)
         assert seen["mailed"] == "https://datara.app"
+
+    def test_publishing_keeps_the_url_in_this_process_environment(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # The parent needs its own published URL while it runs: the mailer builds
+        # verification links from it in this process. Not handing it to the
+        # *child* is a relaunch concern, not a reason to forget it here.
+        monkeypatch.delenv("DATARA_APP_URL", raising=False)
+
+        assert (
+            desktop.publish_app_url("http://127.0.0.1:53557")
+            == "http://127.0.0.1:53557"
+        )
+        assert os.environ["DATARA_APP_URL"] == "http://127.0.0.1:53557"
+        assert desktop._APP_URL_PUBLISHED_BY_SHELL is True
+
+    def test_a_configured_app_url_is_returned_untouched(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # A hosted deployment behind a proxy (or a developer who exported the
+        # variable) already knows the public URL; the loopback bind only
+        # publishes when nothing was configured, and must not claim ownership of
+        # a value it did not write.
+        monkeypatch.setenv("DATARA_APP_URL", "https://datara.example/")
+
+        assert (
+            desktop.publish_app_url("http://127.0.0.1:53557")
+            == "https://datara.example"
+        )
+        assert os.environ["DATARA_APP_URL"] == "https://datara.example/"
+        assert desktop._APP_URL_PUBLISHED_BY_SHELL is False
 
 
 class TestDeploymentMode:
@@ -334,29 +377,31 @@ class TestCloseGuardDecision:
     """The passwordless-close rule, without pywebview installed (S1/S2/S3).
 
     ``webview`` is a desktop extra, not part of the project venv, so the rule
-    lives in a plain object with an injected ``is_locked`` reader and an injected
+    lives in a plain object with an injected ``lock_state`` reader and an injected
     thread hand-off. pywebview calls ``closing`` on the GUI thread, where
     ``evaluate_js``/``destroy`` deadlock (pywebview #1699; PR #1844 unreleased),
     so what is pinned is: the handler never probes or touches the window on the
-    calling thread; the worker it hands off to probes, then warns a passwordless
-    profile or lets a locked/incomplete close through.
+    calling thread; the worker hands off to read the profile state, then warns a
+    passwordless profile or lets any other state close.
     """
 
-    def _guard(self, *, locked: bool, warn_rendered: bool = True):
+    def _guard(self, *, state: desktop.ProfileState, warn_rendered: bool = True):
         window = _FakeWindow(warn_rendered=warn_rendered)
         runner = _DeferredRunner()
         probes: list[bool] = []
 
-        def is_locked() -> bool:
+        def lock_state() -> desktop.ProfileState:
             probes.append(True)
-            return locked
+            return state
 
-        guard = desktop.CloseGuard(is_locked=is_locked, run_async=runner)
+        guard = desktop.CloseGuard(lock_state=lock_state, run_async=runner)
         guard.attach(window)
         return guard, window, runner, probes
 
     def test_on_closing_returns_immediately_without_touching_the_window(self):
-        guard, window, runner, probes = self._guard(locked=False)
+        guard, window, runner, probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS
+        )
 
         assert guard.on_closing() is False
         # Nothing happened on the calling thread: no probe (no blocking I/O) and
@@ -367,7 +412,9 @@ class TestCloseGuardDecision:
         assert len(runner.pending) == 1
 
     def test_the_worker_warns_a_passwordless_profile(self):
-        guard, window, runner, probes = self._guard(locked=False)
+        guard, window, runner, probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS
+        )
 
         guard.on_closing()
         runner.run()
@@ -379,7 +426,7 @@ class TestCloseGuardDecision:
         assert guard.on_closing() is False
 
     def test_the_worker_allows_a_locked_profile_and_destroys_the_window(self):
-        guard, window, runner, probes = self._guard(locked=True)
+        guard, window, runner, probes = self._guard(state=desktop.ProfileState.LOCKED)
 
         assert guard.on_closing() is False
         runner.run()
@@ -391,7 +438,9 @@ class TestCloseGuardDecision:
         assert guard.on_closing() is True
 
     def test_a_confirmed_close_is_allowed_and_destroys_the_window(self):
-        guard, window, _runner, _probes = self._guard(locked=False)
+        guard, window, _runner, _probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS
+        )
 
         guard.confirm_close()
 
@@ -401,7 +450,9 @@ class TestCloseGuardDecision:
     def test_the_worker_allows_when_the_warning_renders_nothing(self):
         # The app was still booting: evaluate_js answered falsy, so nothing is
         # on screen to click and the worker must let the close through.
-        guard, window, runner, _probes = self._guard(locked=False, warn_rendered=False)
+        guard, window, runner, _probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS, warn_rendered=False
+        )
 
         guard.on_closing()
         runner.run()
@@ -418,7 +469,9 @@ class TestCloseGuardDecision:
 
         window.evaluate_js = explode  # type: ignore[method-assign]
         runner = _DeferredRunner()
-        guard = desktop.CloseGuard(is_locked=lambda: False, run_async=runner)
+        guard = desktop.CloseGuard(
+            lock_state=lambda: desktop.ProfileState.PASSWORDLESS, run_async=runner
+        )
         guard.attach(window)
 
         guard.on_closing()
@@ -428,16 +481,22 @@ class TestCloseGuardDecision:
         assert guard.on_closing() is True
 
 
-class TestProfileIsLockedProbe:
-    """The loopback question the synchronous ``closing`` handler asks."""
+class TestProfileLockStateProbe:
+    """The loopback question the synchronous ``closing`` handler asks.
 
-    def test_reports_the_lock_state_the_endpoint_answers(self, monkeypatch):
+    The answer is a three-way state (H14): ``NO_PROFILE`` while the install is
+    still empty, ``PASSWORDLESS`` for the profile the product is forcing a
+    password onto, and ``LOCKED`` once it has one. A probe that cannot answer is
+    ``UNKNOWN``, which the guard reads as "do not trap the analyst".
+    """
+
+    def _answer(self, monkeypatch, payload: dict) -> None:
         def fake_urlopen(url: str, timeout: float | None = None):
             assert url.endswith("/api/auth/local-profile")
 
             class _Response:
                 def __enter__(self):
-                    return io.BytesIO(json.dumps({"locked": False}).encode())
+                    return io.BytesIO(json.dumps(payload).encode())
 
                 def __exit__(self, *exc):
                     return False
@@ -446,16 +505,125 @@ class TestProfileIsLockedProbe:
 
         monkeypatch.setattr(desktop.urllib.request, "urlopen", fake_urlopen)
 
-        assert desktop._profile_is_locked("http://127.0.0.1:8000") is False
+    def test_reports_a_profile_without_a_password(self, monkeypatch):
+        self._answer(monkeypatch, {"exists": True, "locked": False})
 
-    def test_a_probe_that_cannot_reach_the_server_reads_as_locked(self):
+        assert (
+            desktop._profile_lock_state("http://127.0.0.1:8000")
+            is desktop.ProfileState.PASSWORDLESS
+        )
+
+    def test_reports_no_profile_before_anything_was_created(self, monkeypatch):
+        self._answer(monkeypatch, {"exists": False, "locked": False})
+
+        assert (
+            desktop._profile_lock_state("http://127.0.0.1:8000")
+            is desktop.ProfileState.NO_PROFILE
+        )
+
+    def test_reports_a_locked_profile(self, monkeypatch):
+        self._answer(monkeypatch, {"exists": True, "locked": True})
+
+        assert (
+            desktop._profile_lock_state("http://127.0.0.1:8000")
+            is desktop.ProfileState.LOCKED
+        )
+
+    def test_a_probe_that_cannot_reach_the_server_is_unknown(self):
         # Fail open: a guard that could not confirm the profile is passwordless
         # must never trap the analyst in a window they cannot close.
         sock = desktop.bind_loopback_socket()
         port = sock.getsockname()[1]
         sock.close()
 
-        assert desktop._profile_is_locked(f"http://127.0.0.1:{port}") is True
+        assert (
+            desktop._profile_lock_state(f"http://127.0.0.1:{port}")
+            is desktop.ProfileState.UNKNOWN
+        )
+
+
+class TestCloseGuardProfileStates:
+    """H14: closing an install with no profile is normal, not a warning.
+
+    The 0.2.9 validation found the profile table empty and the status endpoint
+    answering ``exists: false, locked: false``, yet closing the app still showed
+    "Tu perfil no está protegido" -- a body about a password that did not exist
+    yet. A single boolean collapsed "no profile" into "passwordless" and the
+    guard warned in both. These tests compose the real loopback probe (with the
+    HTTP answer faked) and the window wiring, so the decision under test is the
+    one the app really takes.
+    """
+
+    def _close_with(
+        self, monkeypatch, *, payload: dict | None = None, fail: bool = False
+    ):
+        window = _FakeWindow()
+        webview = _FakeWebviewModule(window)
+        monkeypatch.setitem(sys.modules, "webview", webview)
+
+        if fail:
+
+            def fake_urlopen(url: str, timeout: float | None = None):
+                raise urllib.error.URLError("server is gone")
+
+        else:
+
+            def fake_urlopen(url: str, timeout: float | None = None):
+                assert url.endswith("/api/auth/local-profile")
+
+                class _Response:
+                    def __enter__(self):
+                        return io.BytesIO(json.dumps(payload).encode())
+
+                    def __exit__(self, *exc):
+                        return False
+
+                return _Response()
+
+        monkeypatch.setattr(desktop.urllib.request, "urlopen", fake_urlopen)
+        # Run the guard's worker inline so the decision is deterministic.
+        monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
+
+        desktop._open_webview_window("http://127.0.0.1:8000")
+        return window, window.events.closing.handlers[0]
+
+    def test_no_profile_closes_without_a_warning(self, monkeypatch):
+        window, handler = self._close_with(
+            monkeypatch, payload={"exists": False, "locked": False}
+        )
+
+        assert handler() is False
+        assert window.evaluated == []
+        assert window.destroyed is True
+        assert handler() is True
+
+    def test_a_passwordless_profile_is_warned(self, monkeypatch):
+        window, handler = self._close_with(
+            monkeypatch, payload={"exists": True, "locked": False}
+        )
+
+        assert handler() is False
+        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+        assert window.destroyed is False
+        assert handler() is False
+
+    def test_a_locked_profile_closes_without_a_warning(self, monkeypatch):
+        window, handler = self._close_with(
+            monkeypatch, payload={"exists": True, "locked": True}
+        )
+
+        assert handler() is False
+        assert window.evaluated == []
+        assert window.destroyed is True
+        assert handler() is True
+
+    def test_a_probe_that_cannot_answer_never_traps_the_analyst(self, monkeypatch):
+        window, handler = self._close_with(monkeypatch, fail=True)
+
+        assert handler() is False
+        assert window.evaluated == []
+        assert window.destroyed is True
+        assert handler() is True
 
 
 class TestWebviewWindowWiring:
@@ -465,7 +633,9 @@ class TestWebviewWindowWiring:
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
-        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: False)
+        monkeypatch.setattr(
+            desktop, "_profile_lock_state", lambda url: desktop.ProfileState.PASSWORDLESS
+        )
         # Run the guard's worker inline so the wiring is deterministic.
         monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
 
@@ -487,7 +657,9 @@ class TestWebviewWindowWiring:
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
-        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+        monkeypatch.setattr(
+            desktop, "_profile_lock_state", lambda url: desktop.ProfileState.LOCKED
+        )
         monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
 
         desktop._open_webview_window("http://127.0.0.1:8000")
@@ -505,7 +677,9 @@ class TestWebviewWindowWiring:
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
-        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+        monkeypatch.setattr(
+            desktop, "_profile_lock_state", lambda url: desktop.ProfileState.LOCKED
+        )
 
         desktop._open_webview_window("http://127.0.0.1:8000")
 
@@ -544,7 +718,9 @@ class _FakeDialogWebviewModule:
 
 
 def _shell_for(window, *, spawn=None):
-    guard = desktop.CloseGuard(is_locked=lambda: True, run_async=lambda target: None)
+    guard = desktop.CloseGuard(
+        lock_state=lambda: desktop.ProfileState.LOCKED, run_async=lambda target: None
+    )
     shell = desktop.DesktopShell(guard, spawn=spawn or (lambda command: None))
     shell.attach(window)
     return shell, guard
@@ -836,6 +1012,57 @@ class TestRelaunchSpawn:
         assert captured["kwargs"]["stderr"] == subprocess.DEVNULL
         assert captured["kwargs"]["close_fds"] is True
 
+    def test_a_child_of_the_shell_does_not_inherit_the_published_url(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # H12: after ``run_desktop`` published the port it bound, the
+        # replacement binds a *different* free port and opens its window there.
+        # If it inherited the dead port in DATARA_APP_URL, ``publish_app_url``
+        # would treat it as an explicit deployment and refuse to overwrite it,
+        # the CSRF guard would keep trusting the old origin, and every POST from
+        # the live window would come back ``csrf_origin_rejected``.
+        captured: dict = {}
+        monkeypatch.setattr(
+            desktop.subprocess,
+            "Popen",
+            lambda command, **kwargs: captured.update(kwargs)
+            or SimpleNamespace(),
+        )
+        monkeypatch.delenv("DATARA_APP_URL", raising=False)
+        # Exactly the order ``run_desktop`` uses: publish the bound port, then
+        # the restart button spawns the replacement.
+        desktop.publish_app_url("http://127.0.0.1:53557")
+
+        desktop._spawn_relaunch(["/opt/datara/datara"])
+
+        # ``env=None`` means the child inherits this process's environment, so
+        # read the effective value either way: the bug is the leaked old port.
+        child_env = captured.get("env", os.environ)
+        assert "DATARA_APP_URL" not in child_env
+        # It is the whole environment minus that one key, not a blank env.
+        assert child_env.get("PATH") == os.environ.get("PATH")
+
+    def test_a_child_of_an_explicit_deployment_keeps_the_configured_url(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # The flip side: a DATARA_APP_URL the operator configured is not this
+        # shell's to drop, so the replacement must still inherit it.
+        captured: dict = {}
+        monkeypatch.setattr(
+            desktop.subprocess,
+            "Popen",
+            lambda command, **kwargs: captured.update(kwargs)
+            or SimpleNamespace(),
+        )
+        monkeypatch.setenv("DATARA_APP_URL", "https://datara.example")
+        # The shell does not adopt a configured value; it only reads it back.
+        desktop.publish_app_url("http://127.0.0.1:53557")
+
+        desktop._spawn_relaunch(["/opt/datara/datara"])
+
+        child_env = captured.get("env", os.environ)
+        assert child_env["DATARA_APP_URL"] == "https://datara.example"
+
 
 class TestShellRestart:
     """``restart``: a replacement process first, then this window goes away (S6/H3)."""
@@ -923,7 +1150,9 @@ class TestShellRestart:
         # must not be refused by the app's own guard.
         window = _FakeDialogWindow()
         runner = _DeferredRunner()
-        guard = desktop.CloseGuard(is_locked=lambda: False, run_async=runner)
+        guard = desktop.CloseGuard(
+            lock_state=lambda: desktop.ProfileState.PASSWORDLESS, run_async=runner
+        )
         shell = desktop.DesktopShell(guard, spawn=lambda command: None)
         shell.attach(window)
 
