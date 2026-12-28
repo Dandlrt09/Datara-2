@@ -50,6 +50,7 @@ vi.mock("../queries/useAuth", () => ({
   useAcknowledgeNewSession: () => ({ mutate: vi.fn(), isPending: false }),
   useLocalProfileStatus: () => statusMock(),
   useLocalProfileLock: () => ({ mutate: vi.fn(), isPending: false }),
+  useLocalProfileRotateRescue: () => ({ mutate: vi.fn(), isPending: false }),
   LOCAL_PASSWORD_MIN_LENGTH: 8,
 }));
 
@@ -598,5 +599,48 @@ describe("ProfileView deletion section (T7b.6)", () => {
       name: "Secciones del perfil",
     });
     expect(index.parentElement?.className).toContain("d-profile-console");
+  });
+});
+
+/* S3 / H11: the lock section stops pointing at the Contraseña row and reaches
+ * the real change-password flow itself. */
+describe("ProfileView lock section reaches the change-password flow (S3)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useMeMock.mockReturnValue({
+      data: { id: 1, email: null, name: "Ana", pending_deletion_at: null },
+      isLoading: false,
+      isPending: false,
+      isFetching: false,
+      fetchStatus: "idle",
+      isError: false,
+      error: null,
+      refetch: meRefetch,
+    });
+    configMock.mockReturnValue({ data: { mode: "local" }, isError: false });
+    statusMock.mockReturnValue({
+      data: {
+        exists: true,
+        hosted_accounts: false,
+        locked: true,
+        lock_step_pending: false,
+      },
+      isLoading: false,
+      error: null,
+    });
+    window.location.hash = "";
+  });
+
+  it("opens the change-password dialog from the lock section", () => {
+    renderWithProviders(<ProfileView />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Bloqueo del perfil" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cambiar contraseña" }),
+    );
+
+    expect(
+      screen.getByRole("dialog", { name: "Cambiar contraseña" }),
+    ).toBeTruthy();
   });
 });

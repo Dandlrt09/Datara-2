@@ -138,6 +138,27 @@ export function useLocalProfileLock() {
 }
 
 /**
+ * Rotate the local rescue key with the current password (S2 / T2).
+ *
+ * Requires the caller's own session AND the current password: the open cookie
+ * alone must not mint a secret it would keep, and rotation retires the
+ * outstanding key. On success it answers the NEW raw key once -- the same
+ * one-time payload the lock and rescue routes use -- so the caller must show it
+ * and keep it nowhere in the app. The status is invalidated because a
+ * successful rotation clears the password brake it reports.
+ */
+export function useLocalProfileRotateRescue() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { password: string }) =>
+      api.post<LocalRescueKey>("/api/auth/local-profile/rotate-rescue", data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["auth", "local-profile"] });
+    },
+  });
+}
+
+/**
  * Open a locked local profile with its password (F1 / T4, D4).
  *
  * The way back in once the 8h session expired, so it is unauthenticated. The
