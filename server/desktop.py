@@ -68,6 +68,12 @@ CLOSE_GUARD_PROBE_TIMEOUT_SECONDS = 5.0
 # would delay every real restart.
 RELAUNCH_GRACE_SECONDS = 0.5
 
+# True once *this* process wrote ``DATARA_APP_URL`` (see ``publish_app_url``),
+# as opposed to inheriting one an operator configured. ``_spawn_relaunch`` reads
+# it to decide whether the value belongs to this shell and must not be passed to
+# a replacement that will bind its own port (H12).
+_APP_URL_PUBLISHED_BY_SHELL = False
+
 
 def relaunch_command() -> list[str]:
     """The argv that starts another copy of this application (S6 / H3).
@@ -96,13 +102,28 @@ def _spawn_relaunch(command: list[str]) -> subprocess.Popen:
     ``close_fds`` does the same for every other descriptor. The returned
     ``Popen`` lets :meth:`DesktopShell.restart` watch the child for a short
     moment before it gives up the only window.
+
+    The child's environment is this process's own, minus ``DATARA_APP_URL``
+    **when this shell published it** (H12). The replacement asks the OS for a
+    fresh free port and opens its window there; handing it the dead port would
+    make ``publish_app_url`` see an "explicit" deployment it will not
+    overwrite, so ``allowed_origins`` would keep trusting the old origin and
+    every POST from the live window would come back ``csrf_origin_rejected``.
+    The process itself keeps its published URL (the mailer still needs it), and
+    a ``DATARA_APP_URL`` an operator configured is not ours to drop, so it
+    stays. Do not "simplify" this by inheriting the environment: that is the
+    defect this filter exists to prevent.
     """
+    env = dict(os.environ)
+    if _APP_URL_PUBLISHED_BY_SHELL:
+        env.pop("DATARA_APP_URL", None)
     return subprocess.Popen(
         command,
         close_fds=True,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env=env,
     )
 
 
@@ -157,11 +178,19 @@ def publish_app_url(url: str) -> str:
     An explicitly configured ``DATARA_APP_URL`` always wins: a hosted deployment
     behind a proxy knows its public URL, and this loopback bind does not get to
     talk it out of that. Returns the URL that will be used.
+
+    When this function is the one that assigns, it records that ownership in
+    ``_APP_URL_PUBLISHED_BY_SHELL``. The value is good for this process only: a
+    relaunched child binds its own port, so :func:`_spawn_relaunch` drops the
+    value this shell wrote instead of passing it on (H12). An inherited value
+    the operator configured is never claimed here.
     """
+    global _APP_URL_PUBLISHED_BY_SHELL
     configured = os.environ.get("DATARA_APP_URL", "").strip()
     if configured:
         return configured.rstrip("/")
     os.environ["DATARA_APP_URL"] = url
+    _APP_URL_PUBLISHED_BY_SHELL = True
     return url
 
 

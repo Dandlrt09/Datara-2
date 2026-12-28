@@ -53,6 +53,18 @@ def isolated_env(monkeypatch, tmp_path):
         os.environ["DATARA_MODE"] = before_mode
 
 
+@pytest.fixture
+def published_app_url_flag(monkeypatch):
+    """Pin the desktop module's "this shell wrote DATARA_APP_URL" flag.
+
+    ``publish_app_url`` flips it as a side effect, so a test that publishes must
+    not leak the ownership into the next one. ``raising=False`` lets the pin
+    exist even before the flag does, so the RED run fails for the behaviour and
+    not for a missing attribute.
+    """
+    monkeypatch.setattr(desktop, "_APP_URL_PUBLISHED_BY_SHELL", False, raising=False)
+
+
 def _port_is_free(port: int) -> bool:
     probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -167,6 +179,37 @@ class TestMailedLinksUseTheRealPort:
 
         desktop.run_desktop(open_window=fake_window)
         assert seen["mailed"] == "https://datara.app"
+
+    def test_publishing_keeps_the_url_in_this_process_environment(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # The parent needs its own published URL while it runs: the mailer builds
+        # verification links from it in this process. Not handing it to the
+        # *child* is a relaunch concern, not a reason to forget it here.
+        monkeypatch.delenv("DATARA_APP_URL", raising=False)
+
+        assert (
+            desktop.publish_app_url("http://127.0.0.1:53557")
+            == "http://127.0.0.1:53557"
+        )
+        assert os.environ["DATARA_APP_URL"] == "http://127.0.0.1:53557"
+        assert desktop._APP_URL_PUBLISHED_BY_SHELL is True
+
+    def test_a_configured_app_url_is_returned_untouched(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # A hosted deployment behind a proxy (or a developer who exported the
+        # variable) already knows the public URL; the loopback bind only
+        # publishes when nothing was configured, and must not claim ownership of
+        # a value it did not write.
+        monkeypatch.setenv("DATARA_APP_URL", "https://datara.example/")
+
+        assert (
+            desktop.publish_app_url("http://127.0.0.1:53557")
+            == "https://datara.example"
+        )
+        assert os.environ["DATARA_APP_URL"] == "https://datara.example/"
+        assert desktop._APP_URL_PUBLISHED_BY_SHELL is False
 
 
 class TestDeploymentMode:
@@ -835,6 +878,57 @@ class TestRelaunchSpawn:
         assert captured["kwargs"]["stdout"] == subprocess.DEVNULL
         assert captured["kwargs"]["stderr"] == subprocess.DEVNULL
         assert captured["kwargs"]["close_fds"] is True
+
+    def test_a_child_of_the_shell_does_not_inherit_the_published_url(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # H12: after ``run_desktop`` published the port it bound, the
+        # replacement binds a *different* free port and opens its window there.
+        # If it inherited the dead port in DATARA_APP_URL, ``publish_app_url``
+        # would treat it as an explicit deployment and refuse to overwrite it,
+        # the CSRF guard would keep trusting the old origin, and every POST from
+        # the live window would come back ``csrf_origin_rejected``.
+        captured: dict = {}
+        monkeypatch.setattr(
+            desktop.subprocess,
+            "Popen",
+            lambda command, **kwargs: captured.update(kwargs)
+            or SimpleNamespace(),
+        )
+        monkeypatch.delenv("DATARA_APP_URL", raising=False)
+        # Exactly the order ``run_desktop`` uses: publish the bound port, then
+        # the restart button spawns the replacement.
+        desktop.publish_app_url("http://127.0.0.1:53557")
+
+        desktop._spawn_relaunch(["/opt/datara/datara"])
+
+        # ``env=None`` means the child inherits this process's environment, so
+        # read the effective value either way: the bug is the leaked old port.
+        child_env = captured.get("env", os.environ)
+        assert "DATARA_APP_URL" not in child_env
+        # It is the whole environment minus that one key, not a blank env.
+        assert child_env.get("PATH") == os.environ.get("PATH")
+
+    def test_a_child_of_an_explicit_deployment_keeps_the_configured_url(
+        self, monkeypatch, published_app_url_flag
+    ):
+        # The flip side: a DATARA_APP_URL the operator configured is not this
+        # shell's to drop, so the replacement must still inherit it.
+        captured: dict = {}
+        monkeypatch.setattr(
+            desktop.subprocess,
+            "Popen",
+            lambda command, **kwargs: captured.update(kwargs)
+            or SimpleNamespace(),
+        )
+        monkeypatch.setenv("DATARA_APP_URL", "https://datara.example")
+        # The shell does not adopt a configured value; it only reads it back.
+        desktop.publish_app_url("http://127.0.0.1:53557")
+
+        desktop._spawn_relaunch(["/opt/datara/datara"])
+
+        child_env = captured.get("env", os.environ)
+        assert child_env["DATARA_APP_URL"] == "https://datara.example"
 
 
 class TestShellRestart:
