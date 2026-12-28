@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import FirstRunScreen from "../routes/FirstRunScreen";
+import LockStepScreen from "../routes/LockStepScreen";
+import { ONBOARDING_STEPS } from "../routes/setup/copy";
 import { ApiError } from "../lib/api";
 
 /* The screen talks to the network through the shared `api` wrapper, so the
@@ -872,5 +874,66 @@ describe("FirstRunScreen rescue-key reveal (S1 / H8)", () => {
     fireEvent.click(well);
 
     expect(window.getSelection()?.toString()).toBe(RESCUE_KEY);
+  });
+});
+
+/* S9 / H4: the onboarding rail draws the ladder every screen numbers from, and
+ * the lock wall takes its real place in it. The data-folder decision is not a
+ * rung, so two screens can no longer claim the same step. */
+describe("FirstRunScreen onboarding ladder (S9 / H4)", () => {
+  /** The rail's numbered labels as rendered text, keyed by their number. */
+  function railLabels(): Map<string, string> {
+    const labels = new Map<string, string>();
+    for (const item of within(screen.getByRole("list")).getAllByRole(
+      "listitem",
+    )) {
+      const [number, ...rest] = (item.textContent ?? "").trim().split(" ");
+      labels.set(number, rest.join(" "));
+    }
+    return labels;
+  }
+
+  it("draws the rail from the one ladder, in order", async () => {
+    renderWithProviders(<FirstRunScreen />);
+    await screen.findByRole("heading", { name: "Crea tu perfil" });
+
+    const rail = screen.getByRole("list");
+    expect([...railLabels().values()]).toEqual([...ONBOARDING_STEPS]);
+    // The folder decision is not a rung; the lock replaces it.
+    expect(within(rail).queryByText(/carpeta de datos/i)).toBeNull();
+    expect(
+      railLabels().get(String(ONBOARDING_STEPS.indexOf("Bloqueo") + 1)),
+    ).toBe("Bloqueo");
+  });
+
+  it("highlights only the profile rung on the first step", async () => {
+    renderWithProviders(<FirstRunScreen />);
+    await screen.findByRole("heading", { name: "Crea tu perfil" });
+
+    const items = within(screen.getByRole("list")).getAllByRole("listitem");
+    const current = items.filter(
+      (item) => item.getAttribute("aria-current") === "step",
+    );
+    expect(current).toHaveLength(1);
+    expect(current[0].textContent).toBe("1 Perfil");
+  });
+
+  it("gives the lock wall the rung the rail labels Bloqueo, never the folder's", async () => {
+    const first = renderWithProviders(<FirstRunScreen />);
+    await screen.findByRole("heading", { name: "Crea tu perfil" });
+    const labels = railLabels();
+    first.unmount();
+
+    renderWithProviders(<LockStepScreen />);
+    const counter = screen.getByText(/^Paso \d+ de \d+$/).textContent ?? "";
+    const match = /^Paso (\d+) de (\d+)$/.exec(counter)!;
+    const number = match[1];
+    const total = match[2];
+
+    // The total follows the list, so adding a rung moves this number on its own.
+    expect(total).toBe(String(ONBOARDING_STEPS.length));
+    // The wall is the lock, not the folder and not the provider: no collision.
+    expect(labels.get(number)).toBe("Bloqueo");
+    expect(labels.get(number)).not.toBe("Proveedor");
   });
 });

@@ -538,3 +538,38 @@ describe("DataFolderScreen restart button (S6 / H3)", () => {
     ).toBeTruthy();
   });
 });
+
+/* S9 / H4: the folder is the decision that comes before the wizard, not a rung
+ * of it. Its eyebrow must name that, and no state of this screen may claim a
+ * numbered position (the one it used to write collided with the lock's). */
+describe("DataFolderScreen is not a numbered step (S9 / H4)", () => {
+  it("names the previous decision in its eyebrow instead of a ladder position", () => {
+    renderScreen();
+
+    expect(screen.getByText("Antes de empezar")).toBeTruthy();
+    expect(screen.queryByText(/paso \d+ de \d+/i)).toBeNull();
+  });
+
+  it("keeps the decision out of the ladder after choosing, restart honesty intact", async () => {
+    chooseMock.mockResolvedValue({
+      ...UNDECIDED,
+      decided: true,
+      path: "/otra/carpeta",
+      synced_client: null,
+    });
+    renderScreen();
+    fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
+      target: { value: "/otra/carpeta" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    );
+
+    await screen.findByRole("heading", { name: "Carpeta de datos elegida" });
+    expect(screen.getByText("Antes de empezar")).toBeTruthy();
+    // The decided state used to be the other "Paso 2 de 3".
+    expect(screen.queryByText(/paso \d+ de \d+/i)).toBeNull();
+    // The restart language is the folder's own and stays exactly as it was.
+    expect(screen.getByText(/vuelve a abrir Datara/i)).toBeTruthy();
+  });
+});

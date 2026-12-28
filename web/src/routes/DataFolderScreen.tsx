@@ -222,7 +222,9 @@ export default function DataFolderScreen({
   if (decision) {
     return (
       <Door>
-        <p className="d-entry-eyebrow">Paso 2 de 3</p>
+        {/* The folder is the decision that comes before the wizard (S9 / H4),
+            so its eyebrow names that instead of a ladder position it never had. */}
+        <p className="d-entry-eyebrow">{COPY.DATA_FOLDER.EYEBROW}</p>
         <h1 className="d-entry-title d-entry-title--sm">
           Carpeta de datos elegida
         </h1>
@@ -273,7 +275,9 @@ export default function DataFolderScreen({
 
   return (
     <Door>
-      <p className="d-entry-eyebrow">Paso 2 de 3</p>
+      {/* Same as the decided state: the folder happens before the wizard, so
+          it is not a numbered step (S9 / H4). */}
+      <p className="d-entry-eyebrow">{COPY.DATA_FOLDER.EYEBROW}</p>
       <h1 className="d-entry-title d-entry-title--sm">
         ¿Dónde guardamos tus datos?
       </h1>

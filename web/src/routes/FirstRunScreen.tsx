@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
@@ -608,6 +608,10 @@ export default function FirstRunScreen() {
   const nameFieldError = profile.error != null && nameFieldRejected;
   const formLevelError = profile.error != null && !nameFieldRejected;
 
+  // This screen is the first rung of the onboarding ladder (S9 / H4); the rail
+  // draws the ladder and highlights this position from the single source.
+  const currentStep = COPY.ONBOARDING.position("Perfil").current;
+
   return (
     <Door>
       <p className="d-entry-eyebrow">Te damos la bienvenida</p>
@@ -669,18 +673,20 @@ export default function FirstRunScreen() {
 
       <hr className="d-entry-hairline" />
 
+      {/* The rail is the ladder itself, never its own list: it draws the same
+          ordered steps every screen numbers from (S9 / H4). The data-folder
+          decision is not here because it happens before the wizard. */}
       <ul className="d-entry-steps">
-        <li aria-current="step">
-          <span className="d-entry-step-num">1</span> Perfil
-        </li>
-        <li className="d-entry-step-sep" aria-hidden="true" />
-        <li>
-          <span className="d-entry-step-num">2</span> Carpeta de datos
-        </li>
-        <li className="d-entry-step-sep" aria-hidden="true" />
-        <li>
-          <span className="d-entry-step-num">3</span> Proveedor
-        </li>
+        {COPY.ONBOARDING.STEPS.map((label, index) => (
+          <Fragment key={label}>
+            {index > 0 && (
+              <li className="d-entry-step-sep" aria-hidden="true" />
+            )}
+            <li aria-current={index + 1 === currentStep ? "step" : undefined}>
+              <span className="d-entry-step-num">{index + 1}</span> {label}
+            </li>
+          </Fragment>
+        ))}
       </ul>
     </Door>
   );

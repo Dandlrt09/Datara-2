@@ -25,6 +25,7 @@ vi.mock("../queries/useAuth", () => ({
 
 import LockStepScreen from "../routes/LockStepScreen";
 import AppShell from "../routes/AppShell";
+import { ONBOARDING_STEPS } from "../routes/setup/copy";
 
 function localUser() {
   return {
@@ -169,12 +170,44 @@ describe("LockStepScreen (F1 / T3)", () => {
     expect(onAnswered).not.toHaveBeenCalled();
   });
 
-  it("marks the wall as the last step and never as a first time", () => {
+  it("numbers the wall from the onboarding ladder, never as a literal", () => {
     renderWithProviders(<LockStepScreen />);
 
-    // S1: the step counter replaces the retired "Primera vez" label.
-    expect(screen.getByText("Paso 3 de 3")).toBeTruthy();
+    // S9 / H4: the position is resolved from the one list, so the expected
+    // text moves on its own when a step is added to the ladder; a number
+    // written here would stay behind and collide with another screen.
+    const position = ONBOARDING_STEPS.indexOf("Bloqueo") + 1;
+    expect(
+      screen.getByText(`Paso ${position} de ${ONBOARDING_STEPS.length}`),
+    ).toBeTruthy();
+    // The retired "Primera vez" label does not come back.
     expect(screen.queryByText(/primera vez/i)).toBeNull();
+  });
+
+  it("keeps the same ladder number on the rescue-key well (S9 / H4)", async () => {
+    lockState.mutate.mockImplementation(
+      (
+        _body: unknown,
+        options: { onSuccess: (data: { rescue_key: string }) => void },
+      ) => options.onSuccess({ rescue_key: "RESCATE-123" }),
+    );
+
+    renderWithProviders(<LockStepScreen />);
+    fireEvent.change(screen.getByLabelText("Contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.change(screen.getByLabelText("Repite la contraseña"), {
+      target: { value: "secreto123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Activar el bloqueo" }));
+
+    // The reveal replaces the form but keeps the wall's real place: both
+    // faces of the step carry the same number from the same list.
+    const position = ONBOARDING_STEPS.indexOf("Bloqueo") + 1;
+    expect(await screen.findByText("RESCATE-123")).toBeTruthy();
+    expect(
+      screen.getByText(`Paso ${position} de ${ONBOARDING_STEPS.length}`),
+    ).toBeTruthy();
   });
 
   it("renders a mismatched confirmation inside the wall with role=alert", () => {
