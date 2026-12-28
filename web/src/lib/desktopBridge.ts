@@ -14,7 +14,8 @@
  * analyst in a window they cannot close (see `server/desktop.py`).
  *
  * Beyond the close guard the same api object carries the native folder picker
- * (`pick_folder`), the "save as" dialog (`save_file`) and the app relaunch
+ * (`pick_folder`), the "save as" dialog (`save_file`), the save dialog that
+ * also writes the chosen file (`save_file_bytes`) and the app relaunch
  * (`restart`). Their wrappers below return a {@link DesktopDialogResult} so a
  * caller can tell a cancelled dialog from a missing or failing shell and
  * choose the browser fallback without ever seeing a thrown error.
@@ -36,8 +37,22 @@ interface PywebviewApi {
   pick_folder?: () => Promise<string | null> | string | null;
   /** Opens the OS save dialog seeded with the suggested name; path or null. */
   save_file?: (suggestedName?: string) => Promise<string | null> | string | null;
+  /** Opens the save dialog and writes the base64 bytes; saved/cancelled/failed. */
+  save_file_bytes?: (
+    suggestedName: string,
+    dataBase64: string,
+  ) =>
+    | Promise<ShellSaveBytesResult | null>
+    | ShellSaveBytesResult
+    | null;
   /** Starts a replacement process and destroys the window; false when it could not. */
   restart?: () => Promise<boolean> | boolean;
+}
+
+/** What `save_file_bytes` answers before this bridge normalizes it. */
+interface ShellSaveBytesResult {
+  status?: string;
+  path?: string | null;
 }
 
 /**
@@ -147,4 +162,71 @@ export async function restartDesktopApp(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * "Guardar como…" that also writes: hand the shell the bytes and the suggested
+ * name, and it opens the dialog, writes the chosen file and answers the
+ * outcome in one call (S8 / H10). The page never holds a path it must then
+ * write through a second door, which is what left every desktop download dead.
+ *
+ * The argument is a `Blob` because that is what each download surface already
+ * has or can build in one step: the account zip is `(await
+ * fetch(url)).blob()`, the CSV and Markdown are `new Blob([text], {type})`, and
+ * the chart PNG comes back from `fetch(dataUrl).blob()`. A bare `ArrayBuffer`
+ * carries no content type and still needs the same encoding, and a base64
+ * string would push that encoding onto every caller. The base64 conversion
+ * lives here because it is the wire detail: pywebview serializes js_api
+ * arguments as JSON, where a Blob or an ArrayBuffer arrives as `{}` and a
+ * Uint8Array as a list of individual numbers, so base64 is the only form the
+ * shell can decode back to the exact bytes.
+ *
+ * Returns the same {@link DesktopDialogResult} as the other dialog wrappers:
+ * `picked` (written) with the absolute path, `cancelled` when the analyst
+ * dismissed the dialog, `failed` when there is no shell or the write failed.
+ * Never throws.
+ */
+export async function saveDesktopBytes(
+  data: Blob,
+  suggestedName: string,
+): Promise<DesktopDialogResult> {
+  const api = desktopApi();
+  if (typeof api?.save_file_bytes !== "function") return { status: "failed" };
+  try {
+    const base64 = await blobToBase64(data);
+    const result = await api.save_file_bytes(suggestedName, base64);
+    if (
+      result?.status === "saved" &&
+      typeof result.path === "string" &&
+      result.path.length > 0
+    ) {
+      return { status: "picked", path: result.path };
+    }
+    if (result?.status === "cancelled") return { status: "cancelled" };
+    return { status: "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/**
+ * Base64-encode a Blob's bytes for the JSON bridge.
+ *
+ * `FileReader.readAsDataURL` encodes the whole payload in one pass. It is used
+ * instead of `blob.arrayBuffer()` because that method is absent from jsdom —
+ * the environment these bridge tests run in — while `FileReader` is the same
+ * Web API in a browser tab and in the pywebview window. The data-URL prefix
+ * (`data:<type>;base64,`) is dropped, leaving the raw base64 the shell decodes.
+ */
+async function blobToBase64(blob: Blob): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("Could not read the file payload"));
+    reader.readAsDataURL(blob);
+  });
+  const comma = dataUrl.indexOf(",");
+  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }

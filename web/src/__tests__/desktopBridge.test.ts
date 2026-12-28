@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   pickDesktopFolder,
+  saveDesktopBytes,
   saveDesktopFile,
   restartDesktopApp,
 } from "../lib/desktopBridge";
@@ -16,6 +17,10 @@ interface PywebviewApi {
   confirm_close?: () => void;
   pick_folder?: () => Promise<string | null> | string | null;
   save_file?: (suggestedName?: string) => Promise<string | null> | string | null;
+  save_file_bytes?: (
+    suggestedName: string,
+    dataBase64: string,
+  ) => Promise<{ status?: string; path?: string | null }> | { status?: string; path?: string | null };
   restart?: () => Promise<boolean> | boolean;
 }
 
@@ -117,5 +122,86 @@ describe("desktopBridge dialogs (S7/S8)", () => {
     installShell({ restart: async () => false });
 
     await expect(restartDesktopApp()).resolves.toBe(false);
+  });
+});
+
+describe("desktopBridge save bytes (S8/H10)", () => {
+  beforeEach(() => {
+    delete (window as PywebviewWindow).pywebview;
+  });
+
+  it("encodes a Blob's bytes to base64 and maps a saved file to picked", async () => {
+    const saveFileBytes = vi.fn(
+      async (_name: string, _data: string) => ({
+        status: "saved",
+        path: "/home/ana/tabla.csv",
+      }),
+    );
+    installShell({ save_file_bytes: saveFileBytes });
+
+    const bytes = new Uint8Array([0, 1, 2, 253, 254, 255]);
+    await expect(
+      saveDesktopBytes(new Blob([bytes]), "tabla.csv"),
+    ).resolves.toEqual({ status: "picked", path: "/home/ana/tabla.csv" });
+
+    expect(saveFileBytes).toHaveBeenCalledTimes(1);
+    const [name, encoded] = saveFileBytes.mock.calls[0];
+    expect(name).toBe("tabla.csv");
+    // The shell receives base64 because pywebview serializes js_api arguments
+    // as JSON; a Blob/ArrayBuffer would arrive as {} and a Uint8Array as a huge
+    // list of numbers. Decoding here proves the exact bytes crossed intact.
+    let expected = "";
+    for (const byte of bytes) expected += String.fromCharCode(byte);
+    expect(atob(encoded)).toBe(expected);
+  });
+
+  it("encodes a multi-kilobyte payload with every byte value intact", async () => {
+    const saveFileBytes = vi.fn(async (_name: string, _data: string) => ({
+      status: "saved",
+      path: "/home/ana/salida.bin",
+    }));
+    installShell({ save_file_bytes: saveFileBytes });
+
+    const bytes = new Uint8Array(0x8000 + 3);
+    for (let i = 0; i < bytes.length; i += 1) bytes[i] = i % 256;
+    let expected = "";
+    for (const byte of bytes) expected += String.fromCharCode(byte);
+
+    await saveDesktopBytes(new Blob([bytes]), "salida.bin");
+
+    const [, encoded] = saveFileBytes.mock.calls[0];
+    expect(atob(encoded)).toBe(expected);
+  });
+
+  it("tells a cancelled write apart from a failed one", async () => {
+    installShell({ save_file_bytes: async () => ({ status: "cancelled" }) });
+    await expect(
+      saveDesktopBytes(new Blob(["x"]), "grafico.png"),
+    ).resolves.toEqual({ status: "cancelled" });
+
+    installShell({ save_file_bytes: async () => ({ status: "failed" }) });
+    await expect(
+      saveDesktopBytes(new Blob(["x"]), "grafico.png"),
+    ).resolves.toEqual({ status: "failed" });
+  });
+
+  it("falls back safely without a shell or when the shell rejects", async () => {
+    await expect(
+      saveDesktopBytes(new Blob(["x"]), "cuenta.zip"),
+    ).resolves.toEqual({ status: "failed" });
+
+    installShell({ confirm_close: () => undefined });
+    await expect(
+      saveDesktopBytes(new Blob(["x"]), "cuenta.zip"),
+    ).resolves.toEqual({ status: "failed" });
+
+    installShell({
+      save_file_bytes: async () => {
+        throw new Error("shell is gone");
+      },
+    });
+    await expect(
+      saveDesktopBytes(new Blob(["x"]), "cuenta.zip"),
+    ).resolves.toEqual({ status: "failed" });
   });
 });

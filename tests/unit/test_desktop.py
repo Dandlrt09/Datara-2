@@ -8,6 +8,7 @@ the only honest way to check it is to watch the port afterwards.
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
@@ -508,7 +509,7 @@ class TestWebviewWindowWiring:
 
         desktop._open_webview_window("http://127.0.0.1:8000")
 
-        for name in ("confirm_close", "pick_folder", "save_file", "restart"):
+        for name in ("confirm_close", "pick_folder", "save_file", "save_file_bytes", "restart"):
             assert callable(getattr(window.js_api, name))
 
 
@@ -652,6 +653,99 @@ class TestShellSaveDialog:
         shell, _guard = _shell_for(window)
 
         assert shell.save_file("analisis.md") is None
+
+
+class TestShellSaveBytes:
+    """``save_file_bytes``: dialog, write and outcome in one never-raising call (S8/H10).
+
+    The page must not hold a path and then write through a second door: the
+    shell opens the save dialog seeded with the suggested name and writes the
+    caller's bytes to whatever path the analyst chose. pywebview serializes
+    js_api arguments as JSON (``webview/js/api.js``), where a Blob or an
+    ArrayBuffer becomes ``{}`` and a Uint8Array becomes a huge list of numbers;
+    base64 is the one transport that survives the bridge intact, so the bytes
+    arrive encoded and are decoded here.
+    """
+
+    def test_writes_the_exact_bytes_to_the_chosen_path(self, monkeypatch, tmp_path):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        target = tmp_path / "salida.bin"
+        # Every byte value, so an encoding that mangled NULs or high bytes shows.
+        payload = bytes(range(256))
+        window = _FakeDialogWindow(dialog_result=(str(target),))
+        shell, _guard = _shell_for(window)
+
+        result = shell.save_file_bytes(
+            "salida.bin", base64.b64encode(payload).decode("ascii")
+        )
+
+        assert result == {"status": "saved", "path": str(target)}
+        assert target.read_bytes() == payload
+        (dialog_type, kwargs), = window.dialog_calls
+        assert dialog_type == _FakeDialogWebviewModule.SAVE_DIALOG
+        assert kwargs["save_filename"] == "salida.bin"
+
+    def test_a_cancelled_dialog_writes_nothing(self, monkeypatch, tmp_path):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_result=None)
+        shell, _guard = _shell_for(window)
+
+        result = shell.save_file_bytes(
+            "salida.bin", base64.b64encode(b"datos").decode("ascii")
+        )
+
+        assert result == {"status": "cancelled"}
+        assert list(tmp_path.iterdir()) == []
+
+    def test_an_unwritable_path_reports_failure_without_raising(
+        self, monkeypatch, tmp_path
+    ):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        # The parent directory does not exist, so ``open`` raises OSError.
+        missing = tmp_path / "no-existe" / "salida.bin"
+        window = _FakeDialogWindow(dialog_result=(str(missing),))
+        shell, _guard = _shell_for(window)
+
+        result = shell.save_file_bytes(
+            "salida.bin", base64.b64encode(b"datos").decode("ascii")
+        )
+
+        assert result == {"status": "failed"}
+        assert not missing.exists()
+
+    def test_a_dialog_that_never_opens_is_a_failure_not_a_cancel(self):
+        # No window or no dialog API: the analyst never got to cancel.
+        shell, _guard = _shell_for(SimpleNamespace())
+
+        result = shell.save_file_bytes(
+            "salida.bin", base64.b64encode(b"datos").decode("ascii")
+        )
+
+        assert result == {"status": "failed"}
+
+    def test_a_dialog_that_explodes_never_raises_into_the_page(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_error=RuntimeError("no display"))
+        shell, _guard = _shell_for(window)
+
+        result = shell.save_file_bytes(
+            "analisis.md", base64.b64encode(b"datos").decode("ascii")
+        )
+
+        assert result == {"status": "failed"}
+
+    def test_a_payload_that_is_not_base64_is_a_failure_and_writes_nothing(
+        self, monkeypatch, tmp_path
+    ):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        target = tmp_path / "salida.bin"
+        window = _FakeDialogWindow(dialog_result=(str(target),))
+        shell, _guard = _shell_for(window)
+
+        result = shell.save_file_bytes("salida.bin", "not base64!!")
+
+        assert result == {"status": "failed"}
+        assert not target.exists()
 
 
 class TestShellRestart:

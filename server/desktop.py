@@ -16,6 +16,7 @@ pandas and FastAPI only when it needs them (which is: pandas yes, FastAPI no).
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -280,10 +281,11 @@ class DesktopShell:
 
     The dialogs must never raise into the page: a cancelled dialog and a dialog
     that could not open both come back as ``None``, and a caller that only
-    wanted a path behaves the same either way. ``restart`` is the exception
-    that must not lie — it only destroys the window after the replacement
-    process was actually started, so a failed spawn leaves the analyst in a
-    working app instead of a dead one.
+    wanted a path behaves the same either way. ``save_file_bytes`` is the one
+    that also writes, so it distinguishes the cancelled dialog from the failed
+    one; ``restart`` is the exception that must not lie — it only destroys the
+    window after the replacement process was actually started, so a failed
+    spawn leaves the analyst in a working app instead of a dead one.
     """
 
     def __init__(
@@ -309,8 +311,58 @@ class DesktopShell:
         return self._dialog(save=False)
 
     def save_file(self, suggested_name: str = "") -> str | None:
-        """Open the OS save dialog seeded with ``suggested_name`` (S8 / H10)."""
+        """Open the OS save dialog seeded with ``suggested_name`` (S8 / H10).
+
+        Kept for a caller that only wants the destination path. A caller that
+        already holds the bytes should use :meth:`save_file_bytes` instead, so
+        the page never has to write through a second door.
+        """
         return self._dialog(save=True, save_filename=suggested_name or "")
+
+    def save_file_bytes(self, suggested_name: str, data_base64: str) -> dict:
+        """Save ``data_base64``'s bytes where the analyst points the save dialog (S8 / H10).
+
+        One call does the whole job: open the OS save dialog seeded with
+        ``suggested_name``, write the decoded payload to the chosen path, and
+        report the outcome. The caller never holds a path it must then write
+        to, which is what left every download surface dead in the desktop
+        build (H10).
+
+        ``data_base64`` is the payload encoded as base64 because the bridge is
+        JSON: pywebview's ``stringify`` (``webview/js/api.js``) turns an
+        ``ArrayBuffer``/``Blob`` into ``{}`` and a ``Uint8Array`` into a list of
+        individual numbers, so base64 is the only representation that reaches
+        this method intact and without inflating binary data ~4x.
+
+        Returns a JSON-safe dict the page can act on, never raising:
+
+        - ``{"status": "saved", "path": <absolute path>}`` once the bytes are on
+          disk;
+        - ``{"status": "cancelled"}`` when the analyst dismissed the dialog;
+        - ``{"status": "failed"}`` when there was no dialog to open, the
+          payload could not be decoded, or the write itself failed.
+        """
+        try:
+            payload = base64.b64decode(data_base64, validate=True)
+        except Exception:
+            logger.warning("Could not decode the file payload", exc_info=True)
+            return {"status": "failed"}
+
+        outcome, path = self._choose_path(
+            save=True, save_filename=suggested_name or ""
+        )
+        if outcome == "cancelled":
+            return {"status": "cancelled"}
+        if outcome != "ok" or path is None:
+            return {"status": "failed"}
+
+        try:
+            with open(path, "wb") as handle:
+                handle.write(payload)
+        except Exception:
+            logger.warning("Could not write the chosen file", exc_info=True)
+            return {"status": "failed"}
+        return {"status": "saved", "path": path}
 
     def restart(self) -> bool:
         """Start a new copy of the app and close this window (S6 / H3).
@@ -332,10 +384,31 @@ class DesktopShell:
         return True
 
     def _dialog(self, *, save: bool, save_filename: str = "") -> str | None:
+        """Open a dialog and answer its path, or ``None`` (cancel or failure).
+
+        The two ``None`` cases are deliberately conflated here: a caller that
+        only wanted a path behaves the same whether the analysis cancelled or
+        the toolkit failed, and telling the difference is not part of its
+        contract. :meth:`_choose_path` carries the distinction for
+        :meth:`save_file_bytes`, which does need it to map cancel vs failure.
+        """
+        return self._choose_path(save=save, save_filename=save_filename)[1]
+
+    def _choose_path(
+        self, *, save: bool, save_filename: str = ""
+    ) -> tuple[str, str | None]:
+        """Open the OS dialog and report ``(outcome, path)``.
+
+        ``outcome`` is ``"ok"`` with the chosen path, ``"cancelled"`` when the
+        analyst dismissed the dialog, or ``"failed"`` when there is no dialog
+        API (a plain browser, or an older shell) or the toolkit raised. Never
+        raises into the page: a dialog that cannot open is a failure, not a
+        crash.
+        """
         window = self._window
         create = getattr(window, "create_file_dialog", None)
         if not callable(create):
-            return None
+            return ("failed", None)
         try:
             import webview
 
@@ -347,8 +420,11 @@ class DesktopShell:
             )
         except Exception:
             logger.warning("Desktop dialog failed", exc_info=True)
-            return None
-        return _dialog_path(chosen)
+            return ("failed", None)
+        path = _dialog_path(chosen)
+        if path is None:
+            return ("cancelled", None)
+        return ("ok", path)
 
     def _destroy_window(self) -> None:
         window = self._window
