@@ -66,8 +66,24 @@ function renderScreen(onContinue?: () => void) {
   );
 }
 
+/* The desktop shell publishes its verbs on `window.pywebview.api`; with none
+ * the screen must behave like a plain browser tab. The real bridge is left in
+ * place, so these tests exercise the same path the packaged app uses. */
+interface ShellApi {
+  pick_folder?: () => Promise<string | null> | string | null;
+  restart?: () => Promise<boolean> | boolean;
+}
+interface ShellWindow extends Window {
+  pywebview?: { api?: ShellApi };
+}
+
+function installShell(api: ShellApi): void {
+  (window as ShellWindow).pywebview = { api };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  delete (window as ShellWindow).pywebview;
   useDataFolderMock.mockReturnValue({
     data: UNDECIDED,
     isLoading: false,
@@ -118,7 +134,9 @@ describe("DataFolderScreen (S1/S6)", () => {
     fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
       target: { value: "/otra/carpeta" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    );
 
     await waitFor(() => expect(chooseMock).toHaveBeenCalledWith("/otra/carpeta"));
   });
@@ -169,7 +187,9 @@ describe("DataFolderScreen (S1/S6)", () => {
     fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
       target: { value: "/home/dan/Dropbox/datos" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    );
 
     const warning = await screen.findByRole("alert");
     expect(warning.textContent).toContain("Dropbox");
@@ -241,7 +261,9 @@ describe("DataFolderScreen (S1/S6)", () => {
     fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
       target: { value: "/datos/con/../resuelta" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    );
 
     expect(await screen.findByText("/datos/resuelta")).toBeTruthy();
     expect(screen.queryByText("/datos/con/../resuelta")).toBeNull();
@@ -261,7 +283,9 @@ describe("DataFolderScreen (S1/S6)", () => {
 
     const input = screen.getByLabelText("Carpeta de datos") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "/primera/carpeta" } });
-    fireEvent.click(screen.getByRole("button", { name: "Usar esta carpeta" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    );
     await waitFor(() =>
       expect(chooseMock).toHaveBeenCalledWith("/primera/carpeta")
     );
@@ -295,7 +319,7 @@ describe("DataFolderScreen (S1/S6)", () => {
       screen.getByRole("button", { name: "Elegir otra carpeta" })
     ).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Usar esta carpeta" })
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
     ).toBeTruthy();
   });
 
@@ -356,5 +380,161 @@ describe("DataFolderScreen (S1/S6)", () => {
 
     expect(screen.getByText("no existe")).toBeTruthy();
     expect(screen.queryByText("solo lectura")).toBeNull();
+  });
+});
+
+describe("DataFolderScreen folder picker (S7 / H5)", () => {
+  it("shows no picker button in a browser tab (no shell)", () => {
+    renderScreen();
+
+    expect(
+      screen.queryByRole("button", { name: "Elegir carpeta…" })
+    ).toBeNull();
+  });
+
+  it("fills the field with the picked path and runs the existing validation", async () => {
+    const pick = vi.fn(async () => "/elegida/carpeta");
+    installShell({ pick_folder: pick });
+    const error = new ApiError(422, {
+      detail: {
+        code: "path_not_writable",
+        message:
+          "No se puede escribir en la carpeta de datos: /elegida/carpeta. Elige otra ruta.",
+      },
+    });
+    chooseMock.mockRejectedValue(error);
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Elegir carpeta…" }));
+
+    await waitFor(() =>
+      expect(chooseMock).toHaveBeenCalledWith("/elegida/carpeta")
+    );
+    expect(pick).toHaveBeenCalledTimes(1);
+    // The picked path is the one the existing rules ran against: it is what the
+    // field holds and what the path well names.
+    const input = screen.getByLabelText("Carpeta de datos") as HTMLInputElement;
+    expect(input.value).toBe("/elegida/carpeta");
+    expect(screen.getByText("/elegida/carpeta")).toBeTruthy();
+  });
+
+  it("keeps the manual path and says so when the shell cannot open the dialog", async () => {
+    const pick = vi.fn(async () => {
+      throw new Error("shell is gone");
+    });
+    installShell({ pick_folder: pick });
+    renderScreen();
+
+    const input = screen.getByLabelText("Carpeta de datos") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "/manual/carpeta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Elegir carpeta…" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /no se pudo abrir el diálogo/i
+    );
+    expect(chooseMock).not.toHaveBeenCalled();
+    expect(input.value).toBe("/manual/carpeta");
+  });
+
+  it("leaves everything untouched when the dialog is cancelled", async () => {
+    const pick = vi.fn(async () => null);
+    installShell({ pick_folder: pick });
+    renderScreen();
+
+    fireEvent.click(screen.getByRole("button", { name: "Elegir carpeta…" }));
+    await waitFor(() => expect(pick).toHaveBeenCalledTimes(1));
+
+    expect(chooseMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Elegir carpeta…" })
+    ).toBeTruthy();
+  });
+});
+
+describe("DataFolderScreen action hierarchy (H7)", () => {
+  it("names the field action apart from the recommended one", () => {
+    renderScreen();
+
+    // The two used to be indistinguishable when the field already held the
+    // recommended path. The primary now says it uses the field; the recommended
+    // stays the OS default.
+    const fieldAction = screen.getByRole("button", {
+      name: "Usar la carpeta del campo",
+    });
+    const recommended = screen.getByRole("button", {
+      name: "Usar la carpeta recomendada",
+    });
+    expect(fieldAction.textContent).not.toBe(recommended.textContent);
+    expect(
+      screen.queryByRole("button", { name: "Usar esta carpeta" })
+    ).toBeNull();
+  });
+
+  it("makes the picker the primary desktop action and demotes the field action", () => {
+    installShell({ pick_folder: async () => null });
+    renderScreen();
+
+    const picker = screen.getByRole("button", { name: "Elegir carpeta…" });
+    expect(picker.className).toContain("d-btn-primary");
+    const fieldAction = screen.getByRole("button", {
+      name: "Usar la carpeta del campo",
+    });
+    expect(fieldAction.className).not.toContain("d-btn-primary");
+  });
+});
+
+describe("DataFolderScreen restart button (S6 / H3)", () => {
+  async function decide() {
+    chooseMock.mockResolvedValue({
+      ...UNDECIDED,
+      decided: true,
+      path: "/otra/carpeta",
+      synced_client: null,
+    });
+    renderScreen();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta recomendada" })
+    );
+    await screen.findByText(/vuelve a abrir Datara/i);
+  }
+
+  it("offers no restart button in a browser tab (no shell)", async () => {
+    await decide();
+
+    expect(
+      screen.queryByRole("button", { name: "Reiniciar Datara" })
+    ).toBeNull();
+    // The manual instruction stays the only path.
+    expect(screen.getByText(/vuelve a abrir Datara/i)).toBeTruthy();
+  });
+
+  it("restarts through the shell when the analyst clicks the button", async () => {
+    const restart = vi.fn(async () => true);
+    installShell({ restart });
+    await decide();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reiniciar Datara" }));
+
+    await waitFor(() => expect(restart).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Nothing claims a restart happened: the manual instruction stays visible.
+    expect(screen.getByText(/vuelve a abrir Datara/i)).toBeTruthy();
+  });
+
+  it("says the restart failed and keeps the manual instruction when the shell refuses", async () => {
+    installShell({ restart: async () => false });
+    await decide();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reiniciar Datara" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /no se pudo reiniciar/i
+    );
+    // The window is still here, so the manual instruction must remain visible.
+    expect(screen.getByText(/vuelve a abrir Datara/i)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Reiniciar Datara" })
+    ).toBeTruthy();
   });
 });

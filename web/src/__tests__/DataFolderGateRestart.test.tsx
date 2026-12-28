@@ -36,6 +36,10 @@ vi.mock("../routes/AppShell", () => ({ default: () => <div>app-shell</div> }));
 
 import App from "../App";
 
+interface ShellWindow extends Window {
+  pywebview?: { api?: { restart?: () => Promise<boolean> | boolean } };
+}
+
 const UNDECIDED = {
   decided: false,
   path: "/home/dan/datos",
@@ -56,6 +60,7 @@ function readFolder() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  delete (window as ShellWindow).pywebview;
   folderReads = [];
   lastRead = null;
   getMock.mockImplementation((url: string) => {
@@ -153,5 +158,22 @@ describe("data-folder gate restart latch (F1 / T2c, L12)", () => {
     renderWithProviders(<App />, { route: "/login" });
 
     expect(await screen.findByText("login-screen")).toBeTruthy();
+  });
+
+  it("offers the restart button in the notice when the desktop shell is present (S6)", async () => {
+    folderReads = [UNDECIDED, DECIDED];
+    const restart = vi.fn(async () => true);
+    (window as ShellWindow).pywebview = { api: { restart } };
+
+    renderWithProviders(<App />, { route: "/first-run" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Usar la carpeta recomendada" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
+    await screen.findByText(/se usa a partir del próximo arranque/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reiniciar Datara" }));
+
+    await waitFor(() => expect(restart).toHaveBeenCalledTimes(1));
   });
 });

@@ -183,4 +183,17 @@ export const COPY = {
     CLOSE_GUARD_RESTART_SAFE: "Cerrar y volver a abrir",
     CLOSE_GUARD_RESTART_STAY: "Seguir aquí",
   },
+
+  // The restart button (S6 / H3). Wherever the app asks the analyst to close
+  // and reopen Datara, the desktop build offers the action itself; a browser
+  // tab only keeps the manual instruction. When the shell refuses (or is
+  // missing), the failure line is shown and the manual instruction stays: the
+  // app never implies a restart happened.
+  RESTART: {
+    BUTTON: "Reiniciar Datara",
+    PENDING: "Reiniciando…",
+    FAILED:
+      "No se pudo reiniciar Datara desde la app. Cierra la ventana y vuelve " +
+      "a abrirla a mano.",
+  },
 } as const;
