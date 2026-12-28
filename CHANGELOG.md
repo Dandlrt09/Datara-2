@@ -7,6 +7,48 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-28
+
+### Added
+
+- La clave de rescate se puede copiar: la revelación tiene un botón «Copiar» y el
+  texto es seleccionable, en vez de dejar al analista transcribiendo 43 caracteres
+  a mano.
+- La clave de rescate se puede reemitir: `POST /api/auth/local-profile/rotate-rescue`
+  pide la contraseña actual y acuña una nueva, retirando la anterior, para que el
+  dueño con sesión abierta no dependa de un secreto que nunca llegó a copiar.
+- El build de escritorio usa los diálogos del sistema: elegir la carpeta de datos y
+  guardar un archivo ya no dependen de tipear una ruta ni de una descarga que el
+  webview no hace. Exportar la cuenta, la tabla a CSV, el gráfico a PNG y el
+  análisis a Markdown escriben en el destino que el analista elige.
+- Donde la app pedía cerrar y volver a abrir hay un botón que reinicia el proceso.
+
+### Changed
+
+- «Bloqueo del perfil» deja de ser una página de texto: muestra el estado, lleva al
+  cambio de contraseña y permite generar una clave de rescate nueva.
+- El aviso de cierre nombra el riesgo que queda —quien llegue al paso del bloqueo
+  puede terminar el setup y quedarse con el perfil— en lugar de afirmar que
+  cualquiera entra directo a los datos, y con un reinicio pendiente propone reiniciar
+  en vez de poner una contraseña que no se aplicaría.
+- El arranque se cuenta como pasa: una sola escalera (Perfil → Bloqueo → Proveedor)
+  y la carpeta de datos deja de llamarse «Paso 2 de 3» para presentarse como la
+  decisión previa al asistente, que es lo que el reinicio ya delataba.
+
+### Fixed
+
+- Guardar sobre un archivo existente ya no lo trunca si la escritura falla: los bytes
+  van a un temporal en el mismo directorio y se renombran al final.
+- Un reinicio que el shell no confirma deja el botón bloqueado, así un reintento no
+  arranca una segunda instancia sobre la misma base de datos.
+- El relanzamiento conserva la ventana si el proceso hijo murió al arrancar, en vez
+  de dejar al analista sin aplicación.
+- La exportación de la cuenta rechaza lo que supera 32 MiB con un mensaje que dice
+  dónde está la carpeta de datos, en vez de arriesgar la memoria del webview.
+- El formulario de la clave de rescate no gasta un intento con la contraseña vacía y
+  explica por qué; el de guardar una tabla informa la falla del puente en lugar de
+  quedarse callado.
+
 ## [0.2.8] - 2026-12-21
 
 ### Added

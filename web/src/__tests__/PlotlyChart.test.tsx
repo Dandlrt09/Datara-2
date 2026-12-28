@@ -271,3 +271,104 @@ describe("PlotlyChart container refit", () => {
     expect(plotly.Plots.resize).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("PlotlyChart desktop save (S8/H10)", () => {
+  interface ShellSaveResult {
+    status?: string;
+    path?: string | null;
+  }
+
+  interface ShellWindow extends Window {
+    pywebview?: {
+      api?: {
+        save_file_bytes?: (
+          name: string,
+          data: string,
+        ) => Promise<ShellSaveResult>;
+      };
+    };
+  }
+
+  function installShell(
+    save: (name: string, data: string) => Promise<ShellSaveResult>,
+  ): void {
+    (window as ShellWindow).pywebview = { api: { save_file_bytes: save } };
+  }
+
+  function decodeBase64(encoded: string): number[] {
+    const binary = atob(encoded);
+    return Array.from(binary, (char) => char.charCodeAt(0));
+  }
+
+  const PNG_BYTES = [0x89, 0x50, 0x4e, 0x47];
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    plotly.newPlot.mockClear();
+    plotly.toImage.mockReset();
+    plotly.toImage.mockResolvedValue("data:image/png;base64,AAAA");
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue({
+      blob: async () => new Blob([new Uint8Array(PNG_BYTES)]),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    delete (window as ShellWindow).pywebview;
+    vi.unstubAllGlobals();
+  });
+
+  it("writes the PNG bytes to the shell and confirms the path", async () => {
+    const save = vi.fn(async (_name: string, _data: string) => ({
+      status: "saved",
+      path: "/home/ana/datara-grafico.png",
+    }));
+    installShell(save);
+
+    render(<PlotlyChart plotlyJson={FIGURE} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const button = screen.getByText("Descargar PNG") as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+
+    fireEvent.click(button);
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const [name, encoded] = save.mock.calls[0];
+    expect(name).toBe("datara-grafico.png");
+    expect(decodeBase64(encoded)).toEqual(PNG_BYTES);
+    expect(fetchMock).toHaveBeenCalledWith("data:image/png;base64,AAAA");
+    await screen.findByText(/\/home\/ana\/datara-grafico\.png/);
+  });
+
+  it("stays silent when the save dialog is cancelled", async () => {
+    const save = vi.fn(async () => ({ status: "cancelled" }));
+    installShell(save);
+
+    render(<PlotlyChart plotlyJson={FIGURE} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const button = screen.getByText("Descargar PNG") as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+
+    fireEvent.click(button);
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("announces a failed write instead of pretending the file exists", async () => {
+    installShell(async () => ({ status: "failed" }));
+
+    render(<PlotlyChart plotlyJson={FIGURE} />);
+    await waitFor(() => expect(plotly.newPlot).toHaveBeenCalled());
+    const button = screen.getByText("Descargar PNG") as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+
+    fireEvent.click(button);
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /No se pudo guardar/,
+    );
+  });
+});

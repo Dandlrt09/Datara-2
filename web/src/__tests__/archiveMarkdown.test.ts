@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   archiveToMarkdown,
   archiveMarkdownFilename,
+  downloadTextFile,
 } from "../lib/archiveMarkdown";
 
 const FULL_PAYLOAD = {
@@ -107,5 +108,114 @@ describe("archiveMarkdownFilename", () => {
 
   it("strips trailing dots", () => {
     expect(archiveMarkdownFilename("informe...")).toBe("informe.md");
+  });
+});
+
+describe("downloadTextFile desktop save (S8/H10)", () => {
+  interface ShellSaveResult {
+    status?: string;
+    path?: string | null;
+  }
+
+  interface ShellWindow extends Window {
+    pywebview?: {
+      api?: {
+        save_file_bytes?: (
+          name: string,
+          data: string,
+        ) => Promise<ShellSaveResult>;
+      };
+    };
+  }
+
+  function installShell(
+    save: (name: string, data: string) => Promise<ShellSaveResult>,
+  ): void {
+    (window as ShellWindow).pywebview = { api: { save_file_bytes: save } };
+  }
+
+  function decodeBase64(encoded: string): number[] {
+    const binary = atob(encoded);
+    return Array.from(binary, (char) => char.charCodeAt(0));
+  }
+
+  const createObjectURL = vi.fn(() => "blob:mock-url");
+  const revokeObjectURL = vi.fn();
+  let clickSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    delete (window as ShellWindow).pywebview;
+    createObjectURL.mockClear();
+    revokeObjectURL.mockClear();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    clickSpy.mockRestore();
+    delete (window as ShellWindow).pywebview;
+  });
+
+  it("keeps the browser anchor download in a tab", async () => {
+    await expect(downloadTextFile("# Analisis", "analisis.md")).resolves.toEqual(
+      { status: "browser" },
+    );
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    const anchor = clickSpy.mock.contexts[0] as HTMLAnchorElement;
+    expect(anchor.download).toBe("analisis.md");
+    expect(anchor.href).toBe("blob:mock-url");
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
+  });
+
+  it("hands the Markdown bytes and the file name to the shell", async () => {
+    const save = vi.fn(async (_name: string, _data: string) => ({
+      status: "saved",
+      path: "/home/ana/analisis.md",
+    }));
+    installShell(save);
+    const text = "# Analisis\n\nhola";
+
+    await expect(downloadTextFile(text, "analisis.md")).resolves.toEqual({
+      status: "saved",
+      path: "/home/ana/analisis.md",
+    });
+
+    const [name, encoded] = save.mock.calls[0];
+    expect(name).toBe("analisis.md");
+    expect(decodeBase64(encoded)).toEqual(
+      Array.from(new TextEncoder().encode(text)),
+    );
+    // The browser anchor never fires when the shell owns the write.
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when the save dialog is cancelled", async () => {
+    installShell(async () => ({ status: "cancelled" }));
+
+    await expect(downloadTextFile("x", "x.md")).resolves.toEqual({
+      status: "cancelled",
+    });
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed write instead of pretending the file exists", async () => {
+    installShell(async () => ({ status: "failed" }));
+
+    await expect(downloadTextFile("x", "x.md")).resolves.toEqual({
+      status: "failed",
+    });
+    expect(createObjectURL).not.toHaveBeenCalled();
   });
 });

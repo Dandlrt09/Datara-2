@@ -1,6 +1,36 @@
 // Spanish user-facing copy for the provider setup wizard.
 // Exact byte-exact strings from the spec table.
 
+/**
+ * The onboarding ladder (S9 / H4): the steps that actually happen inside the
+ * app, in the order the analyst lives them. This list is the single source of
+ * the (current, total) pair every counter renders — a screen resolves its own
+ * position here instead of writing a number, so two screens can never claim the
+ * same step and inserting a step moves every number after it.
+ *
+ * The data-folder decision is deliberately absent: the server resolves it at
+ * boot, before the app exists, so it is not a step of this ladder — it is the
+ * decision that comes before the wizard, with its own restart language.
+ */
+export const ONBOARDING_STEPS = ["Perfil", "Bloqueo", "Proveedor"] as const;
+
+/** A step of the onboarding ladder. */
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/**
+ * The 1-based position of `step` in the ladder, plus the total, ready for the
+ * counter. An unknown step throws instead of silently rendering "Paso 0 de N":
+ * a typo must fail loudly, not miscount the analyst's place.
+ */
+export function onboardingPosition(step: OnboardingStep): {
+  current: number;
+  total: number;
+} {
+  const index = ONBOARDING_STEPS.indexOf(step);
+  if (index === -1) throw new Error(`Unknown onboarding step: ${step}`);
+  return { current: index + 1, total: ONBOARDING_STEPS.length };
+}
+
 export const COPY = {
   // Step labels of the fused guided flow (provider -> credentials -> model).
   // The connection test and the confirmation are no longer steps: they are the
@@ -34,6 +64,22 @@ export const COPY = {
     BLOCKED_TITLE: "No se guardó nada",
     BLOCKED_LEDE:
       "El proveedor no respondió con esa clave, así que tu configuración anterior sigue intacta.",
+  },
+
+  // The onboarding counter (S9 / H4). `STEPS` is the ladder the rail draws and
+  // `position` is the step each screen resolves; `STEP` only formats the pair,
+  // so no screen writes its own number or total.
+  ONBOARDING: {
+    STEPS: ONBOARDING_STEPS,
+    position: onboardingPosition,
+    STEP: (current: number, total: number) => `Paso ${current} de ${total}`,
+  },
+
+  // The data-folder decision (S9 / H4): it is resolved at boot, before the
+  // wizard, so its eyebrow names what it is instead of a ladder position. Its
+  // own copy keeps the restart honesty (the folder applies at the next boot).
+  DATA_FOLDER: {
+    EYEBROW: "Antes de empezar",
   },
 
   // What each provider is for, in one line: the name alone says nothing to
@@ -182,5 +228,26 @@ export const COPY = {
       "quedarse con el perfil. Lo que hiciste no se borra al cerrar.",
     CLOSE_GUARD_RESTART_SAFE: "Cerrar y volver a abrir",
     CLOSE_GUARD_RESTART_STAY: "Seguir aquí",
+  },
+
+  // The restart button (S6 / H3). Wherever the app asks the analyst to close
+  // and reopen Datara, the desktop build offers the action itself; a browser
+  // tab only keeps the manual instruction. When the shell refuses (or is
+  // missing), the failure line is shown and the manual instruction stays: the
+  // app never implies a restart happened.
+  RESTART: {
+    BUTTON: "Reiniciar Datara",
+    PENDING: "Reiniciando…",
+    FAILED:
+      "No se pudo reiniciar Datara desde la app. Cierra la ventana y vuelve " +
+      "a abrirla a mano.",
+    // A request that never got an answer may still be a restart the shell is
+    // completing, so the app cannot call it a failure. It says exactly what it
+    // knows and keeps the manual instruction; the control itself stays off for
+    // this boot, because a retry could open a second copy on the same database.
+    UNCONFIRMED:
+      "Pedimos el reinicio, pero la app no pudo confirmar que haya empezado. " +
+      "No vuelvas a intentarlo desde la app: podrías abrir una segunda copia. " +
+      "Cierra la ventana y vuelve a abrirla a mano.",
   },
 } as const;

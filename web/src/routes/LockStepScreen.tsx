@@ -3,6 +3,12 @@ import {
   LOCAL_PASSWORD_MIN_LENGTH,
   useLocalProfileLock,
 } from "../queries/useAuth";
+import { COPY } from "./setup/copy";
+
+/** The wall's place in the onboarding ladder (S9 / H4). Resolved from the one
+ * list, never written here, so the number cannot collide with another screen's
+ * and moves on its own if a step is inserted before the lock. */
+const LOCK_STEP = COPY.ONBOARDING.position("Bloqueo");
 
 export interface LockStepScreenProps {
   /** Called once the analyst has kept the rescue key and can continue. The gate
@@ -86,7 +92,9 @@ export default function LockStepScreen({ onAnswered }: LockStepScreenProps) {
               <path d="M11 12 20 3M17 3h3v3" />
             </svg>
           </div>
-          <p className="d-entry-eyebrow">Paso 3 de 3</p>
+          <p className="d-entry-eyebrow">
+            {COPY.ONBOARDING.STEP(LOCK_STEP.current, LOCK_STEP.total)}
+          </p>
           <h1 className="d-wall-title">Guarda tu clave de rescate</h1>
           <p className="d-wall-body">
             Esta clave se muestra una sola vez. Si olvidas la contraseña, es la
@@ -165,7 +173,9 @@ export default function LockStepScreen({ onAnswered }: LockStepScreenProps) {
             <path d="M8 10V7a4 4 0 0 1 8 0v3" />
           </svg>
         </div>
-        <p className="d-entry-eyebrow">Paso 3 de 3</p>
+        <p className="d-entry-eyebrow">
+          {COPY.ONBOARDING.STEP(LOCK_STEP.current, LOCK_STEP.total)}
+        </p>
         <h1 className="d-wall-title">Protege tu perfil</h1>
         <p className="d-wall-body">
           Datara te va a pedir una contraseña cada vez que abras la app en este

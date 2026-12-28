@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
@@ -12,6 +12,7 @@ import {
   useMe,
 } from "../queries/useAuth";
 import { COPY } from "./setup/copy";
+import { RescueKeyReveal } from "../components/RescueKeyReveal";
 
 /** The display-name limit the server enforces (D5); kept here so the
  * over-limit rejection reads as a sentence and not as a server string. */
@@ -201,31 +202,6 @@ function Loading() {
  * so the values stay token-valued and colourless. */
 const stackStyle = { display: "grid", gap: 8 } as const;
 
-/** The reveal row: the selectable well grows, the copy button sits beside it, and
- * the row keeps the spacing the well used to own. */
-const keyRowStyle = {
-  display: "flex",
-  gap: 8,
-  alignItems: "flex-start",
-  marginBottom: 20,
-} as const;
-
-const keyWellStyle = {
-  flex: 1,
-  minWidth: 0,
-  margin: 0,
-  padding: 12,
-  borderRadius: 8,
-  background: "var(--d-surface-sunken)",
-  border: "1px solid var(--d-border-subtle)",
-  fontFamily: "var(--d-font-mono)",
-  overflowWrap: "anywhere",
-  whiteSpace: "pre-wrap",
-  // H8 / S1: the secret is shown once, so it must be selectable by hand when
-  // the clipboard is unavailable.
-  userSelect: "text",
-} as const;
-
 /**
  * The door shell shared by every state of this screen (S5): the brand, one
  * centred column on `bg-base`, and the width the entry family draws. The
@@ -242,105 +218,6 @@ function Door({ children }: { children: ReactNode }) {
         {children}
       </div>
     </div>
-  );
-}
-
-type RescueCopyFeedback = "idle" | "copied" | "failed";
-
-/** How long the "copiada" confirmation stays before it fades back to idle. */
-const RESCUE_COPY_FEEDBACK_MS = 2500;
-
-/**
- * The one-time rescue-key reveal (H8 / S1), shared by every flow that mints a
- * new key.
- *
- * The secret is shown once and is the only way back in when the password is
- * lost, so it must be copyable: the button awaits the Clipboard API and
- * reports the real outcome, and the well is selectable by hand
- * (`userSelect: text`, full selection on click) for when the clipboard is
- * unavailable. The caller owns what "continue" means.
- */
-export function RescueKeyReveal({
-  rescueKey,
-  onContinue,
-}: {
-  rescueKey: string;
-  onContinue: () => void;
-}) {
-  const codeRef = useRef<HTMLElement>(null);
-  const [feedback, setFeedback] = useState<RescueCopyFeedback>("idle");
-
-  // A fresh key is a fresh reveal: never inherit the previous confirmation.
-  useEffect(() => {
-    setFeedback("idle");
-  }, [rescueKey]);
-
-  // A success message is transient; a failure stays until the next attempt.
-  useEffect(() => {
-    if (feedback !== "copied") return;
-    const timer = window.setTimeout(
-      () => setFeedback("idle"),
-      RESCUE_COPY_FEEDBACK_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [feedback]);
-
-  const copy = async () => {
-    try {
-      // Rejections (a denied permission, an insecure origin) land in the catch
-      // so the screen never claims a copy that did not happen.
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("clipboard unavailable");
-      }
-      await navigator.clipboard.writeText(rescueKey);
-      setFeedback("copied");
-    } catch {
-      setFeedback("failed");
-    }
-  };
-
-  const selectKey = () => {
-    const code = codeRef.current;
-    const selection = window.getSelection();
-    if (!code || !selection) return;
-    const range = document.createRange();
-    range.selectNodeContents(code);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  };
-
-  return (
-    <>
-      <div style={keyRowStyle}>
-        <pre style={keyWellStyle} onClick={selectKey}>
-          <code ref={codeRef}>{rescueKey}</code>
-        </pre>
-        <button
-          type="button"
-          className="d-btn d-btn-secondary d-btn-lg"
-          onClick={() => void copy()}
-        >
-          {COPY.FIRST_RUN.RESCUE.COPY_BUTTON}
-        </button>
-      </div>
-      {feedback === "copied" && (
-        <p className="d-entry-note" role="status">
-          {COPY.FIRST_RUN.RESCUE.COPY_OK}
-        </p>
-      )}
-      {feedback === "failed" && (
-        <p className="d-alert d-alert-error" role="alert">
-          {COPY.FIRST_RUN.RESCUE.COPY_FAILED}
-        </p>
-      )}
-      <button
-        type="button"
-        className="d-btn d-btn-primary d-btn-lg d-btn-block"
-        onClick={onContinue}
-      >
-        Continuar
-      </button>
-    </>
   );
 }
 
@@ -731,6 +608,10 @@ export default function FirstRunScreen() {
   const nameFieldError = profile.error != null && nameFieldRejected;
   const formLevelError = profile.error != null && !nameFieldRejected;
 
+  // This screen is the first rung of the onboarding ladder (S9 / H4); the rail
+  // draws the ladder and highlights this position from the single source.
+  const currentStep = COPY.ONBOARDING.position("Perfil").current;
+
   return (
     <Door>
       <p className="d-entry-eyebrow">Te damos la bienvenida</p>
@@ -792,18 +673,20 @@ export default function FirstRunScreen() {
 
       <hr className="d-entry-hairline" />
 
+      {/* The rail is the ladder itself, never its own list: it draws the same
+          ordered steps every screen numbers from (S9 / H4). The data-folder
+          decision is not here because it happens before the wizard. */}
       <ul className="d-entry-steps">
-        <li aria-current="step">
-          <span className="d-entry-step-num">1</span> Perfil
-        </li>
-        <li className="d-entry-step-sep" aria-hidden="true" />
-        <li>
-          <span className="d-entry-step-num">2</span> Carpeta de datos
-        </li>
-        <li className="d-entry-step-sep" aria-hidden="true" />
-        <li>
-          <span className="d-entry-step-num">3</span> Proveedor
-        </li>
+        {COPY.ONBOARDING.STEPS.map((label, index) => (
+          <Fragment key={label}>
+            {index > 0 && (
+              <li className="d-entry-step-sep" aria-hidden="true" />
+            )}
+            <li aria-current={index + 1 === currentStep ? "step" : undefined}>
+              <span className="d-entry-step-num">{index + 1}</span> {label}
+            </li>
+          </Fragment>
+        ))}
       </ul>
     </Door>
   );

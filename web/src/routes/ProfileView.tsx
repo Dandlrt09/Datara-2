@@ -1,13 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  LOCAL_PASSWORD_MIN_LENGTH,
   useActiveSessions,
-  useLocalProfileLock,
   useLocalProfileStatus,
   useMe,
   useLogout,
 } from "../queries/useAuth";
+import { LocalLockSection } from "../components/LocalLockSection";
 import { useAppConfig } from "../queries/useAppConfig";
 import { useUsage } from "../queries/useUsage";
 import {
@@ -170,13 +169,6 @@ const noticeDetailStyle = {
   color: palette.inkDim,
 } as const;
 
-const ghostButtonStyle = {
-  ...secondaryButtonStyle,
-  background: "none",
-  borderColor: "transparent",
-  color: palette.inkDim,
-} as const;
-
 const stageHeadStyle = {
   marginBottom: 18,
 } as const;
@@ -294,16 +286,6 @@ const indexAddressStyle = {
   fontSize: 11,
   color: palette.inkDim,
   overflowWrap: "anywhere",
-} as const;
-
-const inputStyle = {
-  width: "100%",
-  padding: 8,
-  boxSizing: "border-box",
-  background: palette.surfaceSunken,
-  color: palette.ink,
-  border: `1px solid ${palette.borderSubtle}`,
-  borderRadius: radius.md,
 } as const;
 
 /* ==================================================================== *
@@ -479,195 +461,6 @@ function UsageGauge() {
       reading={cost}
       sub={`${formatNumber(tokens, numberFormat)} tokens este mes`}
     />
-  );
-}
-
-/**
- * The optional local lock (F1 / T4, D4), rendered only in local mode.
- *
- * There is deliberately NO "turn the lock off" path: D4 grants the one-time
- * rescue key as the way back, not a removal, and inventing one is out of scope.
- * A locked profile changes its password from the Contraseña row above, which
- * writes the same column the lock reads.
- *
- * The rescue key lives only in this component's state, never in a store: the
- * backend keeps only its hash, so this is the single chance to copy it.
- */
-function LocalLockSection({ onCancel }: { onCancel: () => void }) {
-  const status = useLocalProfileStatus();
-  const lock = useLocalProfileLock();
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [rescueKey, setRescueKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-
-  // The key is revealed once: replace the form and keep it on screen until the
-  // analyst has copied it (nothing here persists it).
-  if (rescueKey !== null) {
-    return (
-      <section style={cardStyle}>
-        <h2 style={sectionTitleStyle}>Guarda tu clave de rescate</h2>
-        <p style={{ ...rowSublabelStyle, marginTop: 0 }}>
-          Esta clave se muestra una sola vez. Si olvidas la contraseña, es la
-          única forma de volver a entrar.
-        </p>
-        <pre
-          style={{
-            fontFamily: font.mono,
-            background: palette.surfaceSunken,
-            padding: 12,
-            borderRadius: 6,
-            overflowWrap: "anywhere",
-            whiteSpace: "pre-wrap",
-          }}
-        >
-          <code>{rescueKey}</code>
-        </pre>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12 }}>
-          <button
-            type="button"
-            onClick={() => {
-              if (navigator.clipboard) {
-                void navigator.clipboard.writeText(rescueKey);
-              }
-              setCopied(true);
-            }}
-            style={secondaryButtonStyle}
-          >
-            {copied ? "Copiada" : "Copiar"}
-          </button>
-          <span role="alert" style={{ color: palette.warning, fontSize: "0.9em" }}>
-            Guárdala en un lugar seguro. No se vuelve a mostrar.
-          </span>
-        </div>
-      </section>
-    );
-  }
-
-  if (status.isLoading) return null;
-
-  if (status.data?.locked) {
-    return (
-      <section style={cardStyle}>
-        <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
-        <p style={{ margin: 0 }}>Tu perfil está bloqueado con una contraseña.</p>
-        <p style={{ ...rowSublabelStyle, marginBottom: 0 }}>
-          Para cambiar la contraseña, usa la fila Contraseña en Tu cuenta. El
-          bloqueo no tiene un interruptor para apagarlo: mientras exista la
-          contraseña, Datara la pide al abrir.
-        </p>
-      </section>
-    );
-  }
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    if (password.length < LOCAL_PASSWORD_MIN_LENGTH) {
-      setError(
-        `La contraseña debe tener al menos ${LOCAL_PASSWORD_MIN_LENGTH} caracteres.`,
-      );
-      return;
-    }
-    if (password !== confirm) {
-      setError("Las contraseñas no coinciden.");
-      return;
-    }
-    lock.mutate(
-      { password },
-      {
-        onSuccess: (data) => setRescueKey(data.rescue_key),
-        onError: () =>
-          setError("No se pudo activar el bloqueo. Vuelve a intentarlo."),
-      },
-    );
-  };
-
-  return (
-    <section style={cardStyle}>
-      <h2 style={sectionTitleStyle}>Bloqueo del perfil</h2>
-      <p style={{ ...rowSublabelStyle, marginTop: 0 }}>
-        Protege tu perfil con una contraseña. Cada vez que abras Datara en este
-        equipo, te la vamos a pedir.
-      </p>
-
-      <div style={{ ...rowStyle, marginTop: 20 }}>
-        <div>
-          <span style={rowLabelStyle}>Estado</span>
-          <span style={rowSublabelStyle}>
-            Cualquiera que abra Datara en este equipo entra directo a tu perfil.
-          </span>
-        </div>
-        <span style={tagStyle}>Sin bloqueo</span>
-      </div>
-
-      <form onSubmit={handleSubmit} style={{ marginTop: 16 }}>
-        <div style={{ marginBottom: 12 }}>
-          <label
-            htmlFor="local-lock-password"
-            style={{ display: "block", marginBottom: 4 }}
-          >
-            Contraseña
-          </label>
-          <input
-            id="local-lock-password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            style={inputStyle}
-          />
-          <p style={helpStyle}>
-            Al menos {LOCAL_PASSWORD_MIN_LENGTH} caracteres. Mezclar mayúsculas,
-            números y algún símbolo la vuelve más difícil de adivinar.
-          </p>
-        </div>
-        <div style={{ marginBottom: 12 }}>
-          <label
-            htmlFor="local-lock-confirm"
-            style={{ display: "block", marginBottom: 4 }}
-          >
-            Repite la contraseña
-          </label>
-          <input
-            id="local-lock-confirm"
-            type="password"
-            value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
-            style={inputStyle}
-          />
-          <p style={helpStyle}>Si las dos no coinciden, no se guarda nada.</p>
-        </div>
-        {error && (
-          <p role="alert" style={{ color: palette.errorText, margin: "0 0 12px" }}>
-            {error}
-          </p>
-        )}
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            type="submit"
-            disabled={lock.isPending}
-            style={{ ...secondaryButtonStyle, padding: "8px 14px" }}
-          >
-            {lock.isPending ? "Activando..." : "Activar bloqueo"}
-          </button>
-          <button type="button" onClick={onCancel} style={ghostButtonStyle}>
-            Ahora no
-          </button>
-        </div>
-      </form>
-
-      <div role="note" style={noticeStyle}>
-        <p style={noticeTitleStyle}>
-          El bloqueo no tiene un interruptor para apagarlo
-        </p>
-        <p style={noticeDetailStyle}>
-          La contraseña y el bloqueo son el mismo dato: mientras exista la
-          contraseña, Datara la pide al abrir. No hay un camino para
-          desactivarlo sin más.
-        </p>
-      </div>
-    </section>
   );
 }
 
@@ -1167,7 +960,10 @@ export default function ProfileView() {
           )}
 
           {activeSection === "lock" && (
-            <LocalLockSection onCancel={() => setActive("account")} />
+            <LocalLockSection
+              onChangePassword={() => setDialogOpen(true)}
+              onCancel={() => setActive("account")}
+            />
           )}
 
           {activeSection === "sessions" && <ActiveSessionsCard />}

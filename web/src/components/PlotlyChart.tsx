@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Config, Data, Layout, PlotlyStatic } from "plotly.js-dist-min";
 import { ErrorCard } from "./ErrorCard";
 import { themedLayout } from "../design/plotlyTheme";
+import { saveDownload } from "../lib/downloadSurface";
 
 /** The Plotly config both render paths share. */
 const CONFIG = { displayModeBar: true, responsive: true } as unknown as Partial<Config>;
@@ -26,6 +27,9 @@ interface PlotlyChartProps {
   onExpand?: () => void;
 }
 
+/** The honest outcome of the last PNG save attempt, or null before the first. */
+type DownloadMessage = { kind: "saved"; path: string } | { kind: "failed" };
+
 export default function PlotlyChart({ plotlyJson, onExpand }: PlotlyChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const rendered = useRef(false);
@@ -41,6 +45,9 @@ export default function PlotlyChart({ plotlyJson, onExpand }: PlotlyChartProps) 
   // failure is now reported, and `attempt` re-runs the import on retry.
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [downloadMessage, setDownloadMessage] = useState<DownloadMessage | null>(
+    null,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -98,21 +105,35 @@ export default function PlotlyChart({ plotlyJson, onExpand }: PlotlyChartProps) 
     return () => observer.disconnect();
   }, []);
 
-  /** Export the current figure as a PNG data URL and trigger a download. */
+  /** Export the current figure as a PNG. The desktop shell gets the bytes
+   * through the system save dialog; a browser tab keeps the anchor download. */
   async function handleDownloadPng() {
     if (!containerRef.current || !Plotly || exporting) return;
     setExporting(true);
+    setDownloadMessage(null);
     try {
-      const dataUrl = await Plotly.toImage(containerRef.current, {
+      const graphDiv = containerRef.current;
+      const dataUrl = await Plotly.toImage(graphDiv, {
         format: "png",
         scale: 2,
       });
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = "datara-grafico.png";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const result = await saveDownload(
+        "datara-grafico.png",
+        async () => (await fetch(dataUrl)).blob(),
+        () => {
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          a.download = "datara-grafico.png";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        },
+      );
+      if (result.status === "saved") {
+        setDownloadMessage({ kind: "saved", path: result.path });
+      } else if (result.status === "failed") {
+        setDownloadMessage({ kind: "failed" });
+      }
     } catch {
       // toImage rejected (e.g. plotly not ready) — do nothing, never crash.
     } finally {
@@ -164,6 +185,16 @@ export default function PlotlyChart({ plotlyJson, onExpand }: PlotlyChartProps) 
           </button>
         )}
       </div>
+      {downloadMessage !== null &&
+        (downloadMessage.kind === "saved" ? (
+          <p className="d-status" role="status">
+            {`Guardado en ${downloadMessage.path}`}
+          </p>
+        ) : (
+          <p className="d-alert d-alert-error" role="alert">
+            No se pudo guardar el archivo. Prueba de nuevo.
+          </p>
+        ))}
       <div
         ref={containerRef}
         data-testid="plotly-chart"

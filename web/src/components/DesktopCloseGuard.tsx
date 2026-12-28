@@ -23,12 +23,11 @@ import { useRestartPending } from "../lib/restartPending";
  * The safe path depends on where the analyst is standing (H2 / S5): with a
  * restart pending after choosing a new data folder, the folder only applies on
  * the next boot, so closing and reopening is what resolves it and "Poner una
- * contraseña" would not. In that state the two actions swap — the secondary
- * button (also Escape) is the restart-consistent close, and the dialog says so
- * instead of routing to the lock section. `ConfirmDialog` fixes the danger skin
- * on its confirm button and reserves Escape for `onCancel`, so the restart
- * action rides the secondary/`onCancel` slot, exactly where the lock proposal
- * lives in the ordinary state.
+ * contraseña" would not. In that state the dialog says so instead of routing to
+ * the lock section. The explicit close action ("Cerrar igual" without a restart,
+ * "Cerrar y volver a abrir" with one) always rides the confirm slot, so Escape
+ * -- which `ConfirmDialog` reserves for `onCancel` -- is the dismissal in both
+ * variants and can never tear the window down by itself.
  */
 export function DesktopCloseGuard() {
   const navigate = useNavigate();
@@ -60,25 +59,26 @@ export function DesktopCloseGuard() {
       }
       confirmLabel={
         restartPending
-          ? COPY.PROFILE.CLOSE_GUARD_RESTART_STAY
+          ? COPY.PROFILE.CLOSE_GUARD_RESTART_SAFE
           : COPY.PROFILE.CLOSE_GUARD_CONFIRM
       }
       cancelLabel={
         restartPending
-          ? COPY.PROFILE.CLOSE_GUARD_RESTART_SAFE
+          ? COPY.PROFILE.CLOSE_GUARD_RESTART_STAY
           : COPY.PROFILE.CLOSE_GUARD_CANCEL
       }
       onConfirm={() => {
-        // With a restart pending this is "Seguir aquí": just dismiss.
+        // The explicit close action in both variants: "Cerrar igual" without a
+        // restart, "Cerrar y volver a abrir" with one. It rides the confirm
+        // slot so Escape -- ConfirmDialog's `onCancel` -- stays a dismissal.
         setOpen(false);
-        if (!restartPending) confirmDesktopClose();
+        confirmDesktopClose();
       }}
       onCancel={() => {
         setOpen(false);
-        // With a restart pending this is the safe path: close so the folder
-        // applies. Without one it is the lock section, as before.
-        if (restartPending) confirmDesktopClose();
-        else navigate(LOCK_SECTION_PATH);
+        // Escape and the secondary button dismiss. With a restart pending that
+        // is "Seguir aquí"; without one it is the lock section, as before.
+        if (!restartPending) navigate(LOCK_SECTION_PATH);
       }}
     />
   );

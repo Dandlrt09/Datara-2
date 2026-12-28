@@ -1,7 +1,21 @@
-import { Suspense, useCallback, useRef, type ReactNode } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  canRequestRestart,
+  clearRestartPending,
+  setRestartPending,
+  useBoundedRestart,
+} from "./lib/restartPending";
 import { useDataFolder } from "./queries/useDataFolder";
+import { COPY } from "./routes/setup/copy";
 import { emailFlowsEnabled, useAppConfig } from "./queries/useAppConfig";
 import { BootSplash } from "./components/BootSplash";
 import { DesktopCloseGuard } from "./components/DesktopCloseGuard";
@@ -27,6 +41,27 @@ function Loading() {
   return <div>Loading...</div>;
 }
 
+/** The `pywebview` surface the desktop shell exposes, narrowed to the verb this
+ * file needs. The bridge owns the real call; this only decides whether to offer
+ * the desktop-only button, so a browser tab keeps the manual instruction. */
+interface ShellWindow extends Window {
+  pywebview?: { api?: { restart?: () => Promise<boolean> | boolean } };
+}
+
+function useDesktopRestart(): boolean {
+  const check = () =>
+    typeof (window as ShellWindow).pywebview?.api?.restart === "function";
+  const [available, setAvailable] = useState(check);
+  useEffect(() => {
+    if (available) return;
+    const onReady = () => setAvailable(check());
+    window.addEventListener("pywebviewready", onReady);
+    onReady();
+    return () => window.removeEventListener("pywebviewready", onReady);
+  }, [available]);
+  return available;
+}
+
 /**
  * The restart notice shown after the analyst picks a new data folder in the
  * same boot (L12). The chosen folder only takes effect on the next boot -- the
@@ -36,7 +71,20 @@ function Loading() {
  * the choice in place: `window.location.reload()` reloads the SPA but does not
  * re-open the store either.
  */
-function RestartNotice() {
+export function RestartNotice() {
+  const canRestart = useDesktopRestart();
+  const { state, requestRestart } = useBoundedRestart();
+
+  useEffect(() => {
+    // The flag is the close guard's signal that a restart is pending (H2 / S5).
+    // This notice *is* that state, so it raises the flag while it is on screen
+    // and clears it on the way out: when the notice goes away the restart no
+    // longer applies, and the flag can no longer stay latched for the rest of
+    // the boot. The bounded request below keeps the button from wedging.
+    setRestartPending(true);
+    return () => clearRestartPending();
+  }, []);
+
   return (
     <div style={{ maxWidth: 400, margin: "80px auto", padding: 24 }}>
       <h1>Reinicia Datara</h1>
@@ -45,6 +93,26 @@ function RestartNotice() {
         partir del próximo arranque. Si sigues ahora, tu perfil se guardaría en
         la carpeta anterior.
       </p>
+      {canRestart && (
+        <button
+          type="button"
+          className="d-btn d-btn-primary d-btn-lg d-btn-block"
+          disabled={!canRequestRestart(state)}
+          onClick={requestRestart}
+        >
+          {state === "restarting" ? COPY.RESTART.PENDING : COPY.RESTART.BUTTON}
+        </button>
+      )}
+      {state === "refused" && (
+        <p className="d-alert d-alert-error" role="alert">
+          {COPY.RESTART.FAILED}
+        </p>
+      )}
+      {state === "unconfirmed" && (
+        <p className="d-alert d-alert-error" role="alert">
+          {COPY.RESTART.UNCONFIRMED}
+        </p>
+      )}
     </div>
   );
 }

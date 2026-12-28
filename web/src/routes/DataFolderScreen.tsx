@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../lib/api";
-import { setRestartPending } from "../lib/restartPending";
+import { pickDesktopFolder } from "../lib/desktopBridge";
+import {
+  canRequestRestart,
+  setRestartPending,
+  useBoundedRestart,
+} from "../lib/restartPending";
 import { useChooseDataFolder } from "../queries/useDataFolder";
+import { COPY } from "./setup/copy";
 
 interface DataFolderScreenProps {
   /** The folder the server would use right now (`GET path`). */
@@ -71,6 +77,39 @@ function wellState(failure: FolderFailure | null): string {
  * token-valued and colourless. */
 const stackStyle = { display: "grid", gap: 8 } as const;
 
+/** The `pywebview` surface the desktop shell exposes (`window.pywebview.api`). */
+interface ShellApi {
+  pick_folder?: () => Promise<string | null> | string | null;
+  restart?: () => Promise<boolean> | boolean;
+}
+
+interface ShellWindow extends Window {
+  pywebview?: { api?: ShellApi };
+}
+
+/** Whether a bridge verb exists at all. The bridge owns every real pywebview
+ * call; this only decides whether to offer a desktop-only control, so a browser
+ * tab never shows a button that cannot work. */
+function hasShellVerb(verb: "pick_folder" | "restart"): boolean {
+  const api = (window as ShellWindow).pywebview?.api;
+  return typeof api?.[verb] === "function";
+}
+
+/** Track a shell verb, re-checking on `pywebviewready`: the shell can inject
+ * `window.pywebview.api` after the first paint, and a one-shot read would hide
+ * the picker for good. */
+function useShellVerb(verb: "pick_folder" | "restart"): boolean {
+  const [available, setAvailable] = useState(() => hasShellVerb(verb));
+  useEffect(() => {
+    if (available) return;
+    const check = () => setAvailable(hasShellVerb(verb));
+    window.addEventListener("pywebviewready", check);
+    check();
+    return () => window.removeEventListener("pywebviewready", check);
+  }, [available, verb]);
+  return available;
+}
+
 function FolderIcon() {
   return (
     <svg
@@ -125,6 +164,15 @@ export default function DataFolderScreen({
     path: string;
     syncedClient: string | null;
   } | null>(null);
+  const canPickFolder = useShellVerb("pick_folder");
+  const canRestart = useShellVerb("restart");
+  const [pickFailed, setPickFailed] = useState(false);
+  const [picking, setPicking] = useState(false);
+  // "Reiniciar Datara" (S6 / H3) runs through the shared control: the shell
+  // spawns a replacement and destroys this window, a `refused` answer lets the
+  // analyst retry, and a request that never answers stays unconfirmed with the
+  // control off for the rest of the boot.
+  const { state: restartState, requestRestart } = useBoundedRestart();
 
   // Tell the desktop close guard a restart is pending (H2 / S5): the chosen
   // folder only applies on the next boot, so here closing and reopening is the
@@ -146,10 +194,30 @@ export default function DataFolderScreen({
     }
   };
 
+  /** "Elegir carpeta…" (S7 / H5): the picked path lands in the field and is
+   * submitted, so the rules that already exist (writability, `path_missing` /
+   * `path_not_writable`, synced-folder notice) run on it as if it had been
+   * typed. A cancelled dialog changes nothing; a failed one keeps the manual
+   * path and says so. */
+  const onPickFolder = async () => {
+    setPickFailed(false);
+    setPicking(true);
+    const result = await pickDesktopFolder();
+    setPicking(false);
+    if (result.status === "picked") {
+      setTyped(result.path);
+      await submit(result.path);
+    } else if (result.status === "failed") {
+      setPickFailed(true);
+    }
+  };
+
   if (decision) {
     return (
       <Door>
-        <p className="d-entry-eyebrow">Paso 2 de 3</p>
+        {/* The folder is the decision that comes before the wizard (S9 / H4),
+            so its eyebrow names that instead of a ladder position it never had. */}
+        <p className="d-entry-eyebrow">{COPY.DATA_FOLDER.EYEBROW}</p>
         <h1 className="d-entry-title d-entry-title--sm">
           Carpeta de datos elegida
         </h1>
@@ -165,9 +233,35 @@ export default function DataFolderScreen({
             solo tenlo en cuenta.
           </p>
         )}
+        {canRestart && (
+          <button
+            type="button"
+            className="d-btn d-btn-primary d-btn-lg d-btn-block"
+            disabled={!canRequestRestart(restartState)}
+            onClick={requestRestart}
+          >
+            {restartState === "restarting"
+              ? COPY.RESTART.PENDING
+              : COPY.RESTART.BUTTON}
+          </button>
+        )}
+        {restartState === "refused" && (
+          <p className="d-alert d-alert-error" role="alert">
+            {COPY.RESTART.FAILED}
+          </p>
+        )}
+        {restartState === "unconfirmed" && (
+          <p className="d-alert d-alert-error" role="alert">
+            {COPY.RESTART.UNCONFIRMED}
+          </p>
+        )}
         <button
           type="button"
-          className="d-btn d-btn-primary d-btn-lg d-btn-block"
+          className={
+            canRestart
+              ? "d-btn d-btn-secondary d-btn-lg d-btn-block"
+              : "d-btn d-btn-primary d-btn-lg d-btn-block"
+          }
           onClick={onContinue}
         >
           Continuar
@@ -181,7 +275,9 @@ export default function DataFolderScreen({
 
   return (
     <Door>
-      <p className="d-entry-eyebrow">Paso 2 de 3</p>
+      {/* Same as the decided state: the folder happens before the wizard, so
+          it is not a numbered step (S9 / H4). */}
+      <p className="d-entry-eyebrow">{COPY.DATA_FOLDER.EYEBROW}</p>
       <h1 className="d-entry-title d-entry-title--sm">
         ¿Dónde guardamos tus datos?
       </h1>
@@ -263,13 +359,32 @@ export default function DataFolderScreen({
           <p className="d-field-hint">
             Si la carpeta no existe, Datara la crea.
           </p>
+          {/* S7: with a shell the native dialog is the primary way, so nobody
+              has to type an absolute path. Without one the field stays the
+              primary path, exactly as before. */}
+          {canPickFolder && (
+            <button
+              type="button"
+              className="d-btn d-btn-primary d-btn-lg d-btn-block"
+              disabled={choose.isPending || picking}
+              onClick={() => void onPickFolder()}
+            >
+              Elegir carpeta…
+            </button>
+          )}
           <button
             type="submit"
-            className="d-btn d-btn-primary d-btn-lg d-btn-block"
+            className={
+              canPickFolder
+                ? "d-btn d-btn-secondary d-btn-lg d-btn-block"
+                : "d-btn d-btn-primary d-btn-lg d-btn-block"
+            }
             disabled={choose.isPending}
           >
-            Usar esta carpeta
+            Usar la carpeta del campo
           </button>
+          {/* H7: the recommended folder is a distinct, meaningful choice -- the
+              OS default -- instead of a second copy of the field action. */}
           <button
             type="button"
             className="d-btn d-btn-secondary d-btn-lg d-btn-block"
@@ -278,7 +393,15 @@ export default function DataFolderScreen({
           >
             Usar la carpeta recomendada
           </button>
-          {failure !== null && (
+          {pickFailed && (
+            <p className="d-field-error" role="alert">
+              No se pudo abrir el diálogo de carpetas del sistema. Escribe o
+              pega la ruta a mano.
+            </p>
+          )}
+          {/* With a picker the dialog is "choose another folder"; the ghost is
+              only the browser fallback that focuses the text field. */}
+          {failure !== null && !canPickFolder && (
             <button
               type="button"
               className="d-btn d-btn-ghost d-btn-lg d-btn-block"
