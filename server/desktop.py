@@ -20,11 +20,14 @@ import json
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
 import urllib.request
 from collections.abc import Callable
+
+from server.resources import is_frozen
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +59,52 @@ CLOSE_GUARD_WARN_EXPRESSION = (
 # How long the synchronous `closing` handler may wait on its own loopback server
 # before giving up and letting the window close.
 CLOSE_GUARD_PROBE_TIMEOUT_SECONDS = 5.0
+
+
+def relaunch_command() -> list[str]:
+    """The argv that starts another copy of this application (S6 / H3).
+
+    Frozen, ``sys.executable`` *is* the app, so an empty argument list starts
+    it. From source that interpreter would only open a REPL, so the same module
+    is re-entered with ``-m`` — the entry point ``pyproject.toml`` documents
+    (``uv run datara``) is the same ``server.desktop:main``. The exact original
+    command line is not reused on purpose: ``sys.argv[0]`` is the console-script
+    wrapper when the app is installed and the bare script path otherwise, and
+    re-running either can drop the repository from ``sys.path``.
+    """
+    if is_frozen():
+        return [sys.executable]
+    return [sys.executable, "-m", "server.desktop"]
+
+
+def _spawn_relaunch(command: list[str]) -> None:
+    """Start the replacement process without waiting for it.
+
+    The child outlives this one: the window is destroyed right after and the
+    server thread goes with it. Stdio is dropped so a windowed build with no
+    console (or one whose stream the parent owned) does not keep the child
+    attached to it.
+    """
+    subprocess.Popen(command, close_fds=True)
+
+
+def _dialog_path(result: object) -> str | None:
+    """Normalize the value ``create_file_dialog`` returns.
+
+    pywebview answers a tuple of paths (a one-item tuple in save mode) or
+    ``None`` when the dialog was cancelled. Older versions answered a bare
+    string; both shapes are accepted so a version drift is not a broken button.
+    """
+    if result is None:
+        return None
+    if isinstance(result, str):
+        return result or None
+    if isinstance(result, (list, tuple)):
+        for item in result:
+            if item:
+                return str(item)
+        return None
+    return str(result) or None
 
 
 def bind_loopback_socket(host: str = HOST) -> socket.socket:
@@ -182,6 +231,15 @@ class CloseGuard:
         self._confirmed = True
         self._destroy_window()
 
+    def permit_close(self) -> None:
+        """Mark the close allowed without destroying it (S6).
+
+        ``restart`` destroys the window itself, but the ``closing`` event
+        pywebview raises as the window goes down would otherwise be cancelled
+        by this very guard. Setting the flag first lets that event pass.
+        """
+        self._allow_close = True
+
     def _decide_close(self) -> None:
         """Off the GUI thread: probe the profile, then allow the close or warn."""
         if self._is_locked():
@@ -213,18 +271,90 @@ class CloseGuard:
             destroy()
 
 
-class _CloseGuardJsApi:
-    """The ``js_api`` surface pywebview exposes to the page.
+class DesktopShell:
+    """The window's ``js_api`` surface pywebview exposes to the page (S6/S7/S8).
 
-    Kept to the single method the frontend calls, so the window object's
-    internals are not spill-able into the page.
+    pywebview publishes the public methods of this object as
+    ``window.pywebview.api``. Kept to the few verbs the frontend calls, so the
+    window object's internals are not spill-able into the page.
+
+    The dialogs must never raise into the page: a cancelled dialog and a dialog
+    that could not open both come back as ``None``, and a caller that only
+    wanted a path behaves the same either way. ``restart`` is the exception
+    that must not lie — it only destroys the window after the replacement
+    process was actually started, so a failed spawn leaves the analyst in a
+    working app instead of a dead one.
     """
 
-    def __init__(self, guard: CloseGuard) -> None:
+    def __init__(
+        self,
+        guard: CloseGuard,
+        *,
+        spawn: Callable[[list[str]], None] | None = None,
+    ) -> None:
         self._guard = guard
+        self._spawn = spawn or _spawn_relaunch
+        self._window: object | None = None
+
+    def attach(self, window: object) -> None:
+        """Bind the window the dialogs and ``restart`` act on."""
+        self._window = window
 
     def confirm_close(self) -> None:
+        """The frontend's "Cerrar igual" (S2), unchanged by the additions."""
         self._guard.confirm_close()
+
+    def pick_folder(self) -> str | None:
+        """Open the OS folder picker: the absolute path, or None (S7 / H5)."""
+        return self._dialog(save=False)
+
+    def save_file(self, suggested_name: str = "") -> str | None:
+        """Open the OS save dialog seeded with ``suggested_name`` (S8 / H10)."""
+        return self._dialog(save=True, save_filename=suggested_name or "")
+
+    def restart(self) -> bool:
+        """Start a new copy of the app and close this window (S6 / H3).
+
+        Returns False without closing when the replacement could not be
+        started, so the button is never a one-way door. The listening port is
+        not a concern: a new process asks the OS for its own free loopback port
+        instead of taking this one over, so the two never fight for it.
+        """
+        try:
+            self._spawn(relaunch_command())
+        except Exception:
+            logger.warning("Could not relaunch Datara", exc_info=True)
+            return False
+        # The guard refuses every unconfirmed close; a restart is a close that
+        # must not be refused by the app's own guard.
+        self._guard.permit_close()
+        self._destroy_window()
+        return True
+
+    def _dialog(self, *, save: bool, save_filename: str = "") -> str | None:
+        window = self._window
+        create = getattr(window, "create_file_dialog", None)
+        if not callable(create):
+            return None
+        try:
+            import webview
+
+            dialog_type = webview.SAVE_DIALOG if save else webview.FOLDER_DIALOG
+            chosen = create(
+                dialog_type,
+                allow_multiple=False,
+                **({"save_filename": save_filename} if save else {}),
+            )
+        except Exception:
+            logger.warning("Desktop dialog failed", exc_info=True)
+            return None
+        return _dialog_path(chosen)
+
+    def _destroy_window(self) -> None:
+        window = self._window
+        destroy = getattr(window, "destroy", None)
+        if callable(destroy):
+            destroy()
 
 
 def _open_webview_window(url: str) -> None:
@@ -239,10 +369,12 @@ def _open_webview_window(url: str) -> None:
     import webview
 
     guard = CloseGuard(is_locked=lambda: _profile_is_locked(url))
+    shell = DesktopShell(guard)
     window = webview.create_window(
-        "Datara", url, width=1280, height=860, js_api=_CloseGuardJsApi(guard)
+        "Datara", url, width=1280, height=860, js_api=shell
     )
     guard.attach(window)
+    shell.attach(window)
     window.events.closing += guard.on_closing
     webview.start()
 

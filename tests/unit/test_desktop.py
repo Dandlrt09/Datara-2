@@ -497,3 +497,212 @@ class TestWebviewWindowWiring:
         assert window.destroyed is True
         # The allow flag survives, so a later close event is not re-deferred.
         assert handler() is True
+
+    def test_the_window_js_api_exposes_the_desktop_shell(self, monkeypatch):
+        # The same object carries the close guard and the new folder/save/restart
+        # verbs: the page reaches all of them through ``window.pywebview.api``.
+        window = _FakeWindow()
+        webview = _FakeWebviewModule(window)
+        monkeypatch.setitem(sys.modules, "webview", webview)
+        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+
+        desktop._open_webview_window("http://127.0.0.1:8000")
+
+        for name in ("confirm_close", "pick_folder", "save_file", "restart"):
+            assert callable(getattr(window.js_api, name))
+
+
+class _FakeDialogWindow:
+    """The slice of a ``pywebview`` window the shell's dialogs and restart touch."""
+
+    def __init__(self, *, dialog_result=None, dialog_error=None) -> None:
+        self.dialog_result = dialog_result
+        self.dialog_error = dialog_error
+        self.dialog_calls: list[tuple[object, dict]] = []
+        self.destroyed = False
+        self.destroy_calls = 0
+        self.events = SimpleNamespace(closing=_FakeClosingEvent())
+        self.js_api = None
+
+    def create_file_dialog(self, dialog_type, **kwargs):
+        self.dialog_calls.append((dialog_type, kwargs))
+        if self.dialog_error is not None:
+            raise self.dialog_error
+        return self.dialog_result
+
+    def destroy(self) -> None:
+        self.destroy_calls += 1
+        self.destroyed = True
+
+
+class _FakeDialogWebviewModule:
+    """A ``webview`` module just for its dialog-type constants."""
+
+    FOLDER_DIALOG = 1
+    SAVE_DIALOG = 2
+
+
+def _shell_for(window, *, spawn=None):
+    guard = desktop.CloseGuard(is_locked=lambda: True, run_async=lambda target: None)
+    shell = desktop.DesktopShell(guard, spawn=spawn or (lambda command: None))
+    shell.attach(window)
+    return shell, guard
+
+
+class TestRelaunchCommand:
+    """How the app asks for another copy of itself (S6 / H3)."""
+
+    def test_a_frozen_build_relaunches_the_executable_itself(self, monkeypatch):
+        monkeypatch.setattr(desktop, "is_frozen", lambda: True)
+
+        assert desktop.relaunch_command() == [sys.executable]
+
+    def test_from_source_reenters_the_module_with_the_same_interpreter(self, monkeypatch):
+        # ``sys.argv[0]`` is the console-script wrapper when installed and the
+        # script path otherwise; re-running either can drop the repository from
+        # ``sys.path``. ``-m`` re-enters the documented source entry point.
+        monkeypatch.setattr(desktop, "is_frozen", lambda: False)
+
+        assert desktop.relaunch_command() == [
+            sys.executable,
+            "-m",
+            "server.desktop",
+        ]
+
+
+class TestDialogPathNormalization:
+    """pywebview answers a tuple, sometimes a bare string, or None."""
+
+    def test_a_bare_string_is_accepted(self):
+        assert desktop._dialog_path("/tmp/tabla.csv") == "/tmp/tabla.csv"
+
+    def test_none_and_empty_selections_are_cancellations(self):
+        assert desktop._dialog_path(None) is None
+        assert desktop._dialog_path(()) is None
+
+    def test_a_single_element_tuple_returns_its_path(self):
+        assert desktop._dialog_path(("/tmp/datos",)) == "/tmp/datos"
+
+
+class TestShellFolderDialog:
+    """``pick_folder``: the OS folder picker behind a never-raising contract (S7/H5)."""
+
+    def test_returns_the_absolute_path_the_dialog_chose(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_result=("/home/ana/datos",))
+        shell, _guard = _shell_for(window)
+
+        assert shell.pick_folder() == "/home/ana/datos"
+        (dialog_type, kwargs), = window.dialog_calls
+        assert dialog_type == _FakeDialogWebviewModule.FOLDER_DIALOG
+        assert kwargs["allow_multiple"] is False
+        # The save-only kwarg must not leak into the folder dialog.
+        assert "save_filename" not in kwargs
+
+    def test_a_cancelled_dialog_returns_none(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_result=None)
+        shell, _guard = _shell_for(window)
+
+        assert shell.pick_folder() is None
+
+    def test_an_empty_selection_returns_none(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_result=())
+        shell, _guard = _shell_for(window)
+
+        assert shell.pick_folder() is None
+
+    def test_a_dialog_that_explodes_never_raises_into_the_page(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_error=RuntimeError("no display"))
+        shell, _guard = _shell_for(window)
+
+        assert shell.pick_folder() is None
+
+    def test_a_window_without_the_dialog_api_returns_none(self):
+        shell, _guard = _shell_for(SimpleNamespace())
+
+        assert shell.pick_folder() is None
+
+
+class TestShellSaveDialog:
+    """``save_file``: the OS save dialog seeded with the suggested name (S8/H10)."""
+
+    def test_returns_the_path_and_seeds_the_suggested_name(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_result=("/home/ana/tabla.csv",))
+        shell, _guard = _shell_for(window)
+
+        assert shell.save_file("tabla.csv") == "/home/ana/tabla.csv"
+        (dialog_type, kwargs), = window.dialog_calls
+        assert dialog_type == _FakeDialogWebviewModule.SAVE_DIALOG
+        assert kwargs["save_filename"] == "tabla.csv"
+
+    def test_a_cancelled_save_returns_none(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_result=None)
+        shell, _guard = _shell_for(window)
+
+        assert shell.save_file("grafico.png") is None
+
+    def test_a_save_dialog_that_explodes_never_raises(self, monkeypatch):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        window = _FakeDialogWindow(dialog_error=RuntimeError("no display"))
+        shell, _guard = _shell_for(window)
+
+        assert shell.save_file("analisis.md") is None
+
+
+class TestShellRestart:
+    """``restart``: a replacement process first, then this window goes away (S6/H3)."""
+
+    def test_starts_the_replacement_before_destroying_the_window(self):
+        window = _FakeDialogWindow()
+        events: list[str] = []
+
+        def spawn(command) -> None:
+            events.append("spawn")
+
+        shell, _guard = _shell_for(window, spawn=spawn)
+
+        assert shell.restart() is True
+        # Order is the whole point: the new process must exist before the old
+        # window dies, or a failed spawn would close the only copy.
+        assert events == ["spawn"]
+        assert window.destroyed is True
+        assert window.destroy_calls == 1
+
+    def test_a_failed_spawn_leaves_the_window_open(self):
+        window = _FakeDialogWindow()
+
+        def spawn(command) -> None:
+            raise OSError("no place to run")
+
+        shell, _guard = _shell_for(window, spawn=spawn)
+
+        assert shell.restart() is False
+        assert window.destroyed is False
+        assert window.destroy_calls == 0
+
+    def test_the_replacement_is_asked_for_through_the_same_command(self):
+        window = _FakeDialogWindow()
+        commands: list[list[str]] = []
+        shell, _guard = _shell_for(window, spawn=commands.append)
+
+        shell.restart()
+
+        assert commands == [desktop.relaunch_command()]
+
+    def test_the_close_is_allowed_first_so_the_guard_does_not_refuse_it(self):
+        # The guard cancels every unconfirmed close; a restart is a close that
+        # must not be refused by the app's own guard.
+        window = _FakeDialogWindow()
+        runner = _DeferredRunner()
+        guard = desktop.CloseGuard(is_locked=lambda: False, run_async=runner)
+        shell = desktop.DesktopShell(guard, spawn=lambda command: None)
+        shell.attach(window)
+
+        assert guard.on_closing() is False
+        shell.restart()
+        assert guard.on_closing() is True
