@@ -377,29 +377,31 @@ class TestCloseGuardDecision:
     """The passwordless-close rule, without pywebview installed (S1/S2/S3).
 
     ``webview`` is a desktop extra, not part of the project venv, so the rule
-    lives in a plain object with an injected ``is_locked`` reader and an injected
+    lives in a plain object with an injected ``lock_state`` reader and an injected
     thread hand-off. pywebview calls ``closing`` on the GUI thread, where
     ``evaluate_js``/``destroy`` deadlock (pywebview #1699; PR #1844 unreleased),
     so what is pinned is: the handler never probes or touches the window on the
-    calling thread; the worker it hands off to probes, then warns a passwordless
-    profile or lets a locked/incomplete close through.
+    calling thread; the worker hands off to read the profile state, then warns a
+    passwordless profile or lets any other state close.
     """
 
-    def _guard(self, *, locked: bool, warn_rendered: bool = True):
+    def _guard(self, *, state: desktop.ProfileState, warn_rendered: bool = True):
         window = _FakeWindow(warn_rendered=warn_rendered)
         runner = _DeferredRunner()
         probes: list[bool] = []
 
-        def is_locked() -> bool:
+        def lock_state() -> desktop.ProfileState:
             probes.append(True)
-            return locked
+            return state
 
-        guard = desktop.CloseGuard(is_locked=is_locked, run_async=runner)
+        guard = desktop.CloseGuard(lock_state=lock_state, run_async=runner)
         guard.attach(window)
         return guard, window, runner, probes
 
     def test_on_closing_returns_immediately_without_touching_the_window(self):
-        guard, window, runner, probes = self._guard(locked=False)
+        guard, window, runner, probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS
+        )
 
         assert guard.on_closing() is False
         # Nothing happened on the calling thread: no probe (no blocking I/O) and
@@ -410,7 +412,9 @@ class TestCloseGuardDecision:
         assert len(runner.pending) == 1
 
     def test_the_worker_warns_a_passwordless_profile(self):
-        guard, window, runner, probes = self._guard(locked=False)
+        guard, window, runner, probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS
+        )
 
         guard.on_closing()
         runner.run()
@@ -422,7 +426,7 @@ class TestCloseGuardDecision:
         assert guard.on_closing() is False
 
     def test_the_worker_allows_a_locked_profile_and_destroys_the_window(self):
-        guard, window, runner, probes = self._guard(locked=True)
+        guard, window, runner, probes = self._guard(state=desktop.ProfileState.LOCKED)
 
         assert guard.on_closing() is False
         runner.run()
@@ -434,7 +438,9 @@ class TestCloseGuardDecision:
         assert guard.on_closing() is True
 
     def test_a_confirmed_close_is_allowed_and_destroys_the_window(self):
-        guard, window, _runner, _probes = self._guard(locked=False)
+        guard, window, _runner, _probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS
+        )
 
         guard.confirm_close()
 
@@ -444,7 +450,9 @@ class TestCloseGuardDecision:
     def test_the_worker_allows_when_the_warning_renders_nothing(self):
         # The app was still booting: evaluate_js answered falsy, so nothing is
         # on screen to click and the worker must let the close through.
-        guard, window, runner, _probes = self._guard(locked=False, warn_rendered=False)
+        guard, window, runner, _probes = self._guard(
+            state=desktop.ProfileState.PASSWORDLESS, warn_rendered=False
+        )
 
         guard.on_closing()
         runner.run()
@@ -461,7 +469,9 @@ class TestCloseGuardDecision:
 
         window.evaluate_js = explode  # type: ignore[method-assign]
         runner = _DeferredRunner()
-        guard = desktop.CloseGuard(is_locked=lambda: False, run_async=runner)
+        guard = desktop.CloseGuard(
+            lock_state=lambda: desktop.ProfileState.PASSWORDLESS, run_async=runner
+        )
         guard.attach(window)
 
         guard.on_closing()
@@ -471,16 +481,22 @@ class TestCloseGuardDecision:
         assert guard.on_closing() is True
 
 
-class TestProfileIsLockedProbe:
-    """The loopback question the synchronous ``closing`` handler asks."""
+class TestProfileLockStateProbe:
+    """The loopback question the synchronous ``closing`` handler asks.
 
-    def test_reports_the_lock_state_the_endpoint_answers(self, monkeypatch):
+    The answer is a three-way state (H14): ``NO_PROFILE`` while the install is
+    still empty, ``PASSWORDLESS`` for the profile the product is forcing a
+    password onto, and ``LOCKED`` once it has one. A probe that cannot answer is
+    ``UNKNOWN``, which the guard reads as "do not trap the analyst".
+    """
+
+    def _answer(self, monkeypatch, payload: dict) -> None:
         def fake_urlopen(url: str, timeout: float | None = None):
             assert url.endswith("/api/auth/local-profile")
 
             class _Response:
                 def __enter__(self):
-                    return io.BytesIO(json.dumps({"locked": False}).encode())
+                    return io.BytesIO(json.dumps(payload).encode())
 
                 def __exit__(self, *exc):
                     return False
@@ -489,16 +505,125 @@ class TestProfileIsLockedProbe:
 
         monkeypatch.setattr(desktop.urllib.request, "urlopen", fake_urlopen)
 
-        assert desktop._profile_is_locked("http://127.0.0.1:8000") is False
+    def test_reports_a_profile_without_a_password(self, monkeypatch):
+        self._answer(monkeypatch, {"exists": True, "locked": False})
 
-    def test_a_probe_that_cannot_reach_the_server_reads_as_locked(self):
+        assert (
+            desktop._profile_lock_state("http://127.0.0.1:8000")
+            is desktop.ProfileState.PASSWORDLESS
+        )
+
+    def test_reports_no_profile_before_anything_was_created(self, monkeypatch):
+        self._answer(monkeypatch, {"exists": False, "locked": False})
+
+        assert (
+            desktop._profile_lock_state("http://127.0.0.1:8000")
+            is desktop.ProfileState.NO_PROFILE
+        )
+
+    def test_reports_a_locked_profile(self, monkeypatch):
+        self._answer(monkeypatch, {"exists": True, "locked": True})
+
+        assert (
+            desktop._profile_lock_state("http://127.0.0.1:8000")
+            is desktop.ProfileState.LOCKED
+        )
+
+    def test_a_probe_that_cannot_reach_the_server_is_unknown(self):
         # Fail open: a guard that could not confirm the profile is passwordless
         # must never trap the analyst in a window they cannot close.
         sock = desktop.bind_loopback_socket()
         port = sock.getsockname()[1]
         sock.close()
 
-        assert desktop._profile_is_locked(f"http://127.0.0.1:{port}") is True
+        assert (
+            desktop._profile_lock_state(f"http://127.0.0.1:{port}")
+            is desktop.ProfileState.UNKNOWN
+        )
+
+
+class TestCloseGuardProfileStates:
+    """H14: closing an install with no profile is normal, not a warning.
+
+    The 0.2.9 validation found the profile table empty and the status endpoint
+    answering ``exists: false, locked: false``, yet closing the app still showed
+    "Tu perfil no está protegido" -- a body about a password that did not exist
+    yet. A single boolean collapsed "no profile" into "passwordless" and the
+    guard warned in both. These tests compose the real loopback probe (with the
+    HTTP answer faked) and the window wiring, so the decision under test is the
+    one the app really takes.
+    """
+
+    def _close_with(
+        self, monkeypatch, *, payload: dict | None = None, fail: bool = False
+    ):
+        window = _FakeWindow()
+        webview = _FakeWebviewModule(window)
+        monkeypatch.setitem(sys.modules, "webview", webview)
+
+        if fail:
+
+            def fake_urlopen(url: str, timeout: float | None = None):
+                raise urllib.error.URLError("server is gone")
+
+        else:
+
+            def fake_urlopen(url: str, timeout: float | None = None):
+                assert url.endswith("/api/auth/local-profile")
+
+                class _Response:
+                    def __enter__(self):
+                        return io.BytesIO(json.dumps(payload).encode())
+
+                    def __exit__(self, *exc):
+                        return False
+
+                return _Response()
+
+        monkeypatch.setattr(desktop.urllib.request, "urlopen", fake_urlopen)
+        # Run the guard's worker inline so the decision is deterministic.
+        monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
+
+        desktop._open_webview_window("http://127.0.0.1:8000")
+        return window, window.events.closing.handlers[0]
+
+    def test_no_profile_closes_without_a_warning(self, monkeypatch):
+        window, handler = self._close_with(
+            monkeypatch, payload={"exists": False, "locked": False}
+        )
+
+        assert handler() is False
+        assert window.evaluated == []
+        assert window.destroyed is True
+        assert handler() is True
+
+    def test_a_passwordless_profile_is_warned(self, monkeypatch):
+        window, handler = self._close_with(
+            monkeypatch, payload={"exists": True, "locked": False}
+        )
+
+        assert handler() is False
+        assert window.evaluated == [desktop.CLOSE_GUARD_WARN_EXPRESSION]
+        assert window.destroyed is False
+        assert handler() is False
+
+    def test_a_locked_profile_closes_without_a_warning(self, monkeypatch):
+        window, handler = self._close_with(
+            monkeypatch, payload={"exists": True, "locked": True}
+        )
+
+        assert handler() is False
+        assert window.evaluated == []
+        assert window.destroyed is True
+        assert handler() is True
+
+    def test_a_probe_that_cannot_answer_never_traps_the_analyst(self, monkeypatch):
+        window, handler = self._close_with(monkeypatch, fail=True)
+
+        assert handler() is False
+        assert window.evaluated == []
+        assert window.destroyed is True
+        assert handler() is True
 
 
 class TestWebviewWindowWiring:
@@ -508,7 +633,9 @@ class TestWebviewWindowWiring:
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
-        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: False)
+        monkeypatch.setattr(
+            desktop, "_profile_lock_state", lambda url: desktop.ProfileState.PASSWORDLESS
+        )
         # Run the guard's worker inline so the wiring is deterministic.
         monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
 
@@ -530,7 +657,9 @@ class TestWebviewWindowWiring:
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
-        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+        monkeypatch.setattr(
+            desktop, "_profile_lock_state", lambda url: desktop.ProfileState.LOCKED
+        )
         monkeypatch.setattr(desktop, "_start_daemon_thread", lambda target: target())
 
         desktop._open_webview_window("http://127.0.0.1:8000")
@@ -548,7 +677,9 @@ class TestWebviewWindowWiring:
         window = _FakeWindow()
         webview = _FakeWebviewModule(window)
         monkeypatch.setitem(sys.modules, "webview", webview)
-        monkeypatch.setattr(desktop, "_profile_is_locked", lambda url: True)
+        monkeypatch.setattr(
+            desktop, "_profile_lock_state", lambda url: desktop.ProfileState.LOCKED
+        )
 
         desktop._open_webview_window("http://127.0.0.1:8000")
 
@@ -587,7 +718,9 @@ class _FakeDialogWebviewModule:
 
 
 def _shell_for(window, *, spawn=None):
-    guard = desktop.CloseGuard(is_locked=lambda: True, run_async=lambda target: None)
+    guard = desktop.CloseGuard(
+        lock_state=lambda: desktop.ProfileState.LOCKED, run_async=lambda target: None
+    )
     shell = desktop.DesktopShell(guard, spawn=spawn or (lambda command: None))
     shell.attach(window)
     return shell, guard
@@ -1017,7 +1150,9 @@ class TestShellRestart:
         # must not be refused by the app's own guard.
         window = _FakeDialogWindow()
         runner = _DeferredRunner()
-        guard = desktop.CloseGuard(is_locked=lambda: False, run_async=runner)
+        guard = desktop.CloseGuard(
+            lock_state=lambda: desktop.ProfileState.PASSWORDLESS, run_async=runner
+        )
         shell = desktop.DesktopShell(guard, spawn=lambda command: None)
         shell.attach(window)
 
