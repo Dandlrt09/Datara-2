@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import DataFrameTable, { buildCsv } from "../components/DataFrameTable";
 
 describe("buildCsv", () => {
@@ -190,5 +190,81 @@ describe("DataFrameTable CSV download", () => {
     fireEvent.click(screen.getByText("Descargar CSV"));
     const blob = createObjectURL.mock.calls[0][0];
     expect(await readBlobText(blob)).toBe("x\n2\n1\n");
+  });
+});
+
+describe("DataFrameTable desktop save (S8/H10)", () => {
+  interface ShellSaveResult {
+    status?: string;
+    path?: string | null;
+  }
+
+  interface ShellWindow extends Window {
+    pywebview?: {
+      api?: {
+        save_file_bytes?: (
+          name: string,
+          data: string,
+        ) => Promise<ShellSaveResult>;
+      };
+    };
+  }
+
+  function installShell(
+    save: (name: string, data: string) => Promise<ShellSaveResult>,
+  ): void {
+    (window as ShellWindow).pywebview = { api: { save_file_bytes: save } };
+  }
+
+  function decodeBase64(encoded: string): number[] {
+    const binary = atob(encoded);
+    return Array.from(binary, (char) => char.charCodeAt(0));
+  }
+
+  afterEach(() => {
+    delete (window as ShellWindow).pywebview;
+  });
+
+  it("hands the CSV bytes and datara-tabla.csv to the shell and confirms the path", async () => {
+    const save = vi.fn(async (_name: string, _data: string) => ({
+      status: "saved",
+      path: "/home/ana/datara-tabla.csv",
+    }));
+    installShell(save);
+
+    render(<DataFrameTable columns={["ciudad", "ventas"]} rows={[["Rosario", 20]]} />);
+    fireEvent.click(screen.getByText("Descargar CSV"));
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    const [name, encoded] = save.mock.calls[0];
+    expect(name).toBe("datara-tabla.csv");
+    const csv = buildCsv(["ciudad", "ventas"], [["Rosario", 20]]);
+    expect(decodeBase64(encoded)).toEqual(
+      Array.from(new TextEncoder().encode(csv)),
+    );
+    await screen.findByText(/\/home\/ana\/datara-tabla\.csv/);
+  });
+
+  it("stays silent when the save dialog is cancelled", async () => {
+    const save = vi.fn(async () => ({ status: "cancelled" }));
+    installShell(save);
+
+    render(<DataFrameTable columns={["x"]} rows={[[1]]} />);
+    fireEvent.click(screen.getByText("Descargar CSV"));
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("announces a failed write instead of pretending the file exists", async () => {
+    installShell(async () => ({ status: "failed" }));
+
+    render(<DataFrameTable columns={["x"]} rows={[[1]]} />);
+    fireEvent.click(screen.getByText("Descargar CSV"));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /No se pudo guardar/,
+    );
   });
 });

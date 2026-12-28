@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { usePreferences, formatNumber, formatTableValue } from "../lib/preferences";
+import { saveDownload } from "../lib/downloadSurface";
 
 interface DataFrameTableProps {
   columns: string[];
@@ -17,6 +18,9 @@ interface DataFrameTableProps {
    * `Descargar CSV`; when absent, the controls stay exactly as they were. */
   onExpand?: () => void;
 }
+
+/** The honest outcome of the last CSV save attempt, or null before the first. */
+type DownloadMessage = { kind: "saved"; path: string } | { kind: "failed" };
 
 /** Escape a single CSV field: quote and double-quote fields that contain
  * commas, quotes or newlines (RFC 4180 subset). Null/undefined → empty. */
@@ -63,6 +67,9 @@ export default function DataFrameTable({
   const { numberFormat } = usePreferences();
   const [sortKey, setSortKey] = useState<number | null>(null);
   const [sortAsc, setSortAsc] = useState(true);
+  const [downloadMessage, setDownloadMessage] = useState<DownloadMessage | null>(
+    null,
+  );
 
   const sortedRows = useMemo(() => {
     if (sortKey === null) return rows;
@@ -105,13 +112,27 @@ export default function DataFrameTable({
     }
   }
 
-  /** Export the currently visible (sorted) rows as CSV. */
-  function handleDownloadCsv() {
+  /** Export the currently visible (sorted) rows as CSV. In the desktop shell
+   * the bytes go through the system save dialog; in a tab the anchor download
+   * below is exactly what shipped before. */
+  async function handleDownloadCsv() {
     const csv = buildCsv(columns, sortedRows);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    downloadDataUrl(url, "datara-tabla.csv");
-    URL.revokeObjectURL(url);
+    setDownloadMessage(null);
+    const result = await saveDownload(
+      "datara-tabla.csv",
+      () => new Blob([csv], { type: "text/csv;charset=utf-8" }),
+      () => {
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        downloadDataUrl(url, "datara-tabla.csv");
+        URL.revokeObjectURL(url);
+      },
+    );
+    if (result.status === "saved") {
+      setDownloadMessage({ kind: "saved", path: result.path });
+    } else if (result.status === "failed") {
+      setDownloadMessage({ kind: "failed" });
+    }
   }
 
   return (
@@ -142,6 +163,16 @@ export default function DataFrameTable({
           </button>
         )}
       </div>
+      {downloadMessage !== null &&
+        (downloadMessage.kind === "saved" ? (
+          <p className="d-status" role="status">
+            {`Guardado en ${downloadMessage.path}`}
+          </p>
+        ) : (
+          <p className="d-alert d-alert-error" role="alert">
+            No se pudo guardar el archivo. Prueba de nuevo.
+          </p>
+        ))}
       <div className="d-table-scroll">
       <table className="d-table">
         <thead>

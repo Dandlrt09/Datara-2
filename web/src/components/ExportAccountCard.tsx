@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { palette, radius, text } from "../design/tokens";
+import { saveDownload } from "../lib/downloadSurface";
 
 /* Dark Cockpit (T7b.3). The board `09-exportar-mi-cuenta.html` promises one
  * format and one action: a single button that navigates to the zip endpoint,
@@ -162,16 +163,65 @@ function ArchiveItem({ children }: { children: ReactNode }) {
 export const EXPORT_URL = "/api/export/account";
 
 /**
- * Account export (T5): one button that downloads the whole account as a zip.
+ * The default name of the account zip. It mirrors the server's own
+ * `datara-export-<date>.zip` (`server/api/routers/export.py`), so the file the
+ * analyst picks in the desktop save dialog matches the one a browser tab would
+ * stream.
+ */
+export function exportAccountZipFilename(now: Date): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `datara-export-${year}-${month}-${day}.zip`;
+}
+
+/** The honest outcome of the last save attempt, or null before the first. */
+type ExportMessage = { kind: "saved"; path: string } | { kind: "failed" };
+
+/**
+ * Account export (T5, desktop save T4b/S8): one button that puts the whole
+ * account on disk as a zip.
  *
- * The click is a real navigation, not a `fetch`: the browser streams the zip
- * straight to disk, so a multi-gigabyte export never gets buffered in a JS
- * `Blob`. The server reads the stored API key back in the same row as the
- * preferences, but the export excludes it (D3), so nothing secret is downloaded.
+ * In a browser tab the click is still a real navigation: the browser streams
+ * the zip straight to disk, so a multi-gigabyte export never gets buffered in
+ * a JS `Blob`. In the desktop shell that navigation downloads nothing, so the
+ * zip is fetched and handed to the system save dialog instead; a cancelled
+ * dialog stays silent and a failed write is said out loud. The server reads the
+ * stored API key back in the same row as the preferences, but the export
+ * excludes it (D3), so nothing secret is downloaded.
  */
 export default function ExportAccountCard() {
-  const handleExport = () => {
-    window.location.assign(EXPORT_URL);
+  const [message, setMessage] = useState<ExportMessage | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setMessage(null);
+    try {
+      const result = await saveDownload(
+        exportAccountZipFilename(new Date()),
+        async () => {
+          const response = await fetch(EXPORT_URL);
+          if (!response.ok) {
+            throw new Error(`Export failed with status ${response.status}`);
+          }
+          return response.blob();
+        },
+        () => {
+          window.location.assign(EXPORT_URL);
+        },
+      );
+      if (result.status === "saved") {
+        setMessage({ kind: "saved", path: result.path });
+      } else if (result.status === "failed") {
+        setMessage({ kind: "failed" });
+      }
+    } catch {
+      setMessage({ kind: "failed" });
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -218,6 +268,17 @@ export default function ExportAccountCard() {
           mientras baja.
         </span>
       </div>
+
+      {message !== null &&
+        (message.kind === "saved" ? (
+          <p className="d-status" role="status">
+            {`Guardado en ${message.path}`}
+          </p>
+        ) : (
+          <p className="d-alert d-alert-error" role="alert">
+            No se pudo guardar el archivo. Prueba de nuevo.
+          </p>
+        ))}
     </section>
   );
 }

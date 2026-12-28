@@ -5,6 +5,7 @@
  * to whatever is readable and never throws, because it runs straight from a
  * stored JSON blob that may predate the current schema.
  */
+import { saveDownload, type DownloadSurfaceResult } from "./downloadSurface";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -141,16 +142,28 @@ export function archiveMarkdownFilename(name: string): string {
   return `${base || "analisis"}.md`;
 }
 
-/** Trigger a client-side download of a text file (mirrors
- * `DataFrameTable`'s data-URL download). */
-export function downloadTextFile(text: string, filename: string): void {
-  const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+/** Save a text file. In the desktop shell (S8/H10) the bytes go through the
+ * system save dialog; in a browser tab the anchor download mirrors
+ * `DataFrameTable`'s data-URL download and is unchanged. The returned outcome
+ * lets the caller tell a cancelled dialog (stay silent) from a failed write
+ * (which must be said out loud). */
+export async function downloadTextFile(
+  text: string,
+  filename: string,
+): Promise<DownloadSurfaceResult> {
+  return saveDownload(
+    filename,
+    () => new Blob([text], { type: "text/markdown;charset=utf-8" }),
+    () => {
+      const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    },
+  );
 }
