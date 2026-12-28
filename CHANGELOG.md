@@ -7,6 +7,22 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-28
+
+Dos defectos que aparecieron al validar la 0.2.9 a mano, los dos en el arranque.
+
+### Fixed
+
+- Reiniciar desde la app dejaba la ventana sin poder escribir nada: el proceso nuevo
+  heredaba la dirección que publicó el anterior, el guardia CSRF seguía confiando en el
+  puerto muerto y todo POST respondía `csrf_origin_rejected` mientras los GET andaban
+  normalmente. El relanzamiento ya no hereda la dirección que escribió el propio shell;
+  una `DATARA_APP_URL` configurada a mano sigue ganando.
+- El aviso de cierre hablaba de un perfil que todavía no existía: el guardia distinguía
+  «bloqueado» de «sin contraseña» pero no «sin perfil», así que cerrar durante el setup
+  mostraba una alarma de seguridad por algo que nunca se creó. Ahora distingue cuatro
+  estados y solo avisa cuando hay un perfil real sin contraseña.
+
 ## [0.2.9] - 2026-12-28
 
 ### Added
