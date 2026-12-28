@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { ApiError } from "../lib/api";
 
@@ -536,6 +536,40 @@ describe("DataFolderScreen restart button (S6 / H3)", () => {
     expect(
       screen.getByRole("button", { name: "Reiniciar Datara" })
     ).toBeTruthy();
+  });
+
+  it("re-enables the button when the shell never answers the restart", async () => {
+    // A bridge call that never settles used to leave the button latched on
+    // "Reiniciando…" forever. The wait is bounded, so the analyst can try again.
+    installShell({ restart: () => new Promise<boolean>(() => {}) });
+    await decide();
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Reiniciar Datara" }));
+      expect(
+        (
+          screen.getByRole("button", { name: "Reiniciando…" }) as HTMLButtonElement
+        ).disabled
+      ).toBe(true);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+
+      const button = screen.getByRole("button", {
+        name: "Reiniciar Datara",
+      }) as HTMLButtonElement;
+      expect(button.disabled).toBe(false);
+      // The manual instruction stays and the failure is named; nothing claims a
+      // restart happened.
+      expect(screen.getByText(/vuelve a abrir Datara/i)).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /no se pudo reiniciar/i
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

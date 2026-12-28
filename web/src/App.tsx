@@ -8,7 +8,11 @@ import {
 } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { restartDesktopApp } from "./lib/desktopBridge";
+import {
+  clearRestartPending,
+  restartDesktopAppBounded,
+  setRestartPending,
+} from "./lib/restartPending";
 import { useDataFolder } from "./queries/useDataFolder";
 import { COPY } from "./routes/setup/copy";
 import { emailFlowsEnabled, useAppConfig } from "./queries/useAppConfig";
@@ -71,10 +75,20 @@ export function RestartNotice() {
   const [restarting, setRestarting] = useState(false);
   const [restartFailed, setRestartFailed] = useState(false);
 
+  useEffect(() => {
+    // The flag is the close guard's signal that a restart is pending (H2 / S5).
+    // This notice *is* that state, so it raises the flag while it is on screen
+    // and clears it on the way out: when the notice goes away the restart no
+    // longer applies, and the flag can no longer stay latched for the rest of
+    // the boot. The bounded request below keeps the button from wedging.
+    setRestartPending(true);
+    return () => clearRestartPending();
+  }, []);
+
   const onRestart = async () => {
     setRestartFailed(false);
     setRestarting(true);
-    const ok = await restartDesktopApp();
+    const ok = await restartDesktopAppBounded();
     setRestarting(false);
     if (!ok) setRestartFailed(true);
   };

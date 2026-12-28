@@ -191,6 +191,35 @@ describe("LocalLockSection locked state (S3)", () => {
     // The form stays usable instead of locking the analyst out.
     expect(screen.getByLabelText("Contraseña actual")).toBeTruthy();
   });
+
+  it("never spends a server attempt on an empty password (S3)", () => {
+    statusMock.mockReturnValue(lockedStatus());
+    renderSection();
+
+    openRotateForm();
+    // A stray Enter on the field must not be a request.
+    fireEvent.click(screen.getByRole("button", { name: "Generar clave nueva" }));
+
+    expect(postMock).not.toHaveBeenCalled();
+    // The analyst stays on the field that can fix it.
+    const field = screen.getByLabelText("Contraseña actual") as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("never spends a server attempt on a whitespace-only password (S3)", () => {
+    statusMock.mockReturnValue(lockedStatus());
+    renderSection();
+
+    openRotateForm();
+    fireEvent.change(screen.getByLabelText("Contraseña actual"), {
+      target: { value: "   " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Generar clave nueva" }));
+
+    expect(postMock).not.toHaveBeenCalled();
+    const field = screen.getByLabelText("Contraseña actual") as HTMLInputElement;
+    expect(document.activeElement).toBe(field);
+  });
 });
 
 describe("LocalLockSection activation form (preserve)", () => {

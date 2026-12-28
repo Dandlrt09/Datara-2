@@ -23,6 +23,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -61,6 +62,12 @@ CLOSE_GUARD_WARN_EXPRESSION = (
 # before giving up and letting the window close.
 CLOSE_GUARD_PROBE_TIMEOUT_SECONDS = 5.0
 
+# How long `restart` watches the replacement process before it trusts it enough
+# to give up the only window. A spawned-process handle that is still alive after
+# this short grace was not an immediate crash; a longer wait buys nothing and
+# would delay every real restart.
+RELAUNCH_GRACE_SECONDS = 0.5
+
 
 def relaunch_command() -> list[str]:
     """The argv that starts another copy of this application (S6 / H3).
@@ -78,15 +85,25 @@ def relaunch_command() -> list[str]:
     return [sys.executable, "-m", "server.desktop"]
 
 
-def _spawn_relaunch(command: list[str]) -> None:
+def _spawn_relaunch(command: list[str]) -> subprocess.Popen:
     """Start the replacement process without waiting for it.
 
     The child outlives this one: the window is destroyed right after and the
-    server thread goes with it. Stdio is dropped so a windowed build with no
-    console (or one whose stream the parent owned) does not keep the child
-    attached to it.
+    server thread goes with it. Its standard streams are detached to
+    ``DEVNULL`` because the frozen build is windowed: it has no console, so the
+    replacement must not inherit handles the parent owns (a console the parent
+    is about to lose, or a pipe that would keep this process's writers alive).
+    ``close_fds`` does the same for every other descriptor. The returned
+    ``Popen`` lets :meth:`DesktopShell.restart` watch the child for a short
+    moment before it gives up the only window.
     """
-    subprocess.Popen(command, close_fds=True)
+    return subprocess.Popen(
+        command,
+        close_fds=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
 
 
 def _dialog_path(result: object) -> str | None:
@@ -284,15 +301,16 @@ class DesktopShell:
     wanted a path behaves the same either way. ``save_file_bytes`` is the one
     that also writes, so it distinguishes the cancelled dialog from the failed
     one; ``restart`` is the exception that must not lie — it only destroys the
-    window after the replacement process was actually started, so a failed
-    spawn leaves the analyst in a working app instead of a dead one.
+    window after the replacement process was started *and* survived a short
+    startup grace, so a failed or immediately-crashing spawn leaves the analyst
+    in a working app instead of a dead one.
     """
 
     def __init__(
         self,
         guard: CloseGuard,
         *,
-        spawn: Callable[[list[str]], None] | None = None,
+        spawn: Callable[[list[str]], object | None] | None = None,
     ) -> None:
         self._guard = guard
         self._spawn = spawn or _spawn_relaunch
@@ -356,11 +374,33 @@ class DesktopShell:
         if outcome != "ok" or path is None:
             return {"status": "failed"}
 
+        # Write to a temporary file in the destination's own directory and
+        # rename it into place only once the payload is complete. Opening the
+        # destination directly truncates it before the first byte lands, so a
+        # failed or partial write would destroy the file the analyst already
+        # had; the atomic rename replaces it in one step instead. A failure
+        # removes the temporary and leaves the destination untouched.
+        temp_path: str | None = None
         try:
-            with open(path, "wb") as handle:
+            directory = os.path.dirname(path) or "."
+            with tempfile.NamedTemporaryFile(
+                "wb",
+                dir=directory,
+                prefix=".datara-save-",
+                suffix=".tmp",
+                delete=False,
+            ) as handle:
+                temp_path = handle.name
                 handle.write(payload)
+            os.replace(temp_path, path)
+            temp_path = None
         except Exception:
             logger.warning("Could not write the chosen file", exc_info=True)
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except OSError:
+                    logger.warning("Could not remove the partial file", exc_info=True)
             return {"status": "failed"}
         return {"status": "saved", "path": path}
 
@@ -368,19 +408,48 @@ class DesktopShell:
         """Start a new copy of the app and close this window (S6 / H3).
 
         Returns False without closing when the replacement could not be
-        started, so the button is never a one-way door. The listening port is
-        not a concern: a new process asks the OS for its own free loopback port
-        instead of taking this one over, so the two never fight for it.
+        started or died immediately, so the button is never a one-way door. A
+        successful spawn is not by itself proof of a relaunch: the child is
+        watched for a short bounded moment and the window is only destroyed
+        once it is still alive, because giving up the only window for a process
+        that already crashed would leave the analyst with nothing. The
+        listening port is not a concern: a new process asks the OS for its own
+        free loopback port instead of taking this one over, so the two never
+        fight for it.
         """
         try:
-            self._spawn(relaunch_command())
+            process = self._spawn(relaunch_command())
         except Exception:
             logger.warning("Could not relaunch Datara", exc_info=True)
+            return False
+        if not self._child_still_alive(process):
+            logger.warning("The relaunched Datara died before it could start")
             return False
         # The guard refuses every unconfirmed close; a restart is a close that
         # must not be refused by the app's own guard.
         self._guard.permit_close()
         self._destroy_window()
+        return True
+
+    def _child_still_alive(self, process: object | None) -> bool:
+        """Whether the spawned replacement survived the startup grace.
+
+        A ``Popen`` exposes ``poll``; an injected test double or a spawn seam
+        that answers ``None`` has nothing to watch, and trusting it keeps the
+        seam usable. The check is a short, bounded loop: one poll, then a few
+        small sleeps until the grace is spent. It never waits for the server to
+        answer -- that is the window's job -- only for an immediate crash.
+        """
+        poll = getattr(process, "poll", None)
+        if not callable(poll):
+            return True
+        if poll() is not None:
+            return False
+        deadline = time.monotonic() + RELAUNCH_GRACE_SECONDS
+        while time.monotonic() < deadline:
+            time.sleep(_POLL_SECONDS)
+            if poll() is not None:
+                return False
         return True
 
     def _dialog(self, *, save: bool, save_filename: str = "") -> str | None:

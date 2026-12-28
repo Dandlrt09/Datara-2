@@ -116,6 +116,16 @@ describe("DesktopCloseGuard (S2/S3)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("keeps Escape on the dismissal path without a restart pending (PRESERVE)", () => {
+    renderWithProviders(<DesktopCloseGuard />);
+    act(() => warnFromShell());
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(navigateMock).toHaveBeenCalledWith("/app/profile#local-lock");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("does not throw when the shell call happens with no js_api (browser tab)", () => {
     renderWithProviders(<DesktopCloseGuard />);
     act(() => warnFromShell());
@@ -170,6 +180,24 @@ describe("DesktopCloseGuard restart context (S5 / H2)", () => {
       }),
     );
 
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not destroy the app on Escape with a restart pending (H2 / S5)", () => {
+    // Escape is the dismissal gesture, not the restart: it must follow the
+    // "Seguir aquí" path instead of tearing the window down.
+    const confirmClose = vi.fn();
+    (window as PywebviewWindow).pywebview = {
+      api: { confirm_close: confirmClose },
+    };
+    setRestartPending(true);
+    renderWithProviders(<DesktopCloseGuard />);
+    act(() => warnFromShell());
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(confirmClose).not.toHaveBeenCalled();
     expect(navigateMock).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
   });

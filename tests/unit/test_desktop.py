@@ -747,6 +747,95 @@ class TestShellSaveBytes:
         assert result == {"status": "failed"}
         assert not target.exists()
 
+    def test_a_failed_write_keeps_the_destination_bytes_and_drops_the_temporary(
+        self, monkeypatch, tmp_path
+    ):
+        # The whole point of the temp-and-rename dance: a failure may not
+        # truncate the file the analyst already had. The old direct ``open``
+        # would have destroyed ``contenido viejo`` before the first new byte.
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        target = tmp_path / "salida.bin"
+        target.write_bytes(b"contenido viejo")
+        window = _FakeDialogWindow(dialog_result=(str(target),))
+        shell, _guard = _shell_for(window)
+
+        def boom(*args, **kwargs):
+            raise OSError("rename failed")
+
+        monkeypatch.setattr(desktop.os, "replace", boom)
+
+        result = shell.save_file_bytes(
+            "salida.bin", base64.b64encode(b"nuevo").decode("ascii")
+        )
+
+        assert result == {"status": "failed"}
+        assert target.read_bytes() == b"contenido viejo"
+        # The temporary is not left behind.
+        assert [path.name for path in tmp_path.iterdir()] == ["salida.bin"]
+
+    def test_a_payload_that_cannot_be_written_keeps_the_destination(
+        self, monkeypatch, tmp_path
+    ):
+        monkeypatch.setitem(sys.modules, "webview", _FakeDialogWebviewModule())
+        target = tmp_path / "salida.bin"
+        target.write_bytes(b"contenido viejo")
+        window = _FakeDialogWindow(dialog_result=(str(target),))
+        shell, _guard = _shell_for(window)
+
+        temporary = tmp_path / ".datara-save-abc.tmp"
+
+        class _ExplodingHandle:
+            name = str(temporary)
+
+            def __enter__(self):
+                temporary.write_bytes(b"")
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def write(self, _data):
+                raise OSError("disk full")
+
+        monkeypatch.setattr(
+            desktop.tempfile,
+            "NamedTemporaryFile",
+            lambda *args, **kwargs: _ExplodingHandle(),
+        )
+
+        result = shell.save_file_bytes(
+            "salida.bin", base64.b64encode(b"nuevo").decode("ascii")
+        )
+
+        assert result == {"status": "failed"}
+        assert target.read_bytes() == b"contenido viejo"
+        assert [path.name for path in tmp_path.iterdir()] == ["salida.bin"]
+
+
+class TestRelaunchSpawn:
+    """``_spawn_relaunch``: a detached replacement that outlives this process (S6/H3)."""
+
+    def test_the_replacement_gets_detached_standard_streams(self, monkeypatch):
+        # The frozen build is windowed and has no console. If the child inherited
+        # the parent's streams it would keep a console or a pipe the dying parent
+        # owned alive; DEVNULL makes the docstring's promise true.
+        captured: dict = {}
+
+        def fake_popen(command, **kwargs):
+            captured["command"] = command
+            captured["kwargs"] = kwargs
+            return SimpleNamespace()
+
+        monkeypatch.setattr(desktop.subprocess, "Popen", fake_popen)
+
+        desktop._spawn_relaunch(["/opt/datara/datara"])
+
+        assert captured["command"] == ["/opt/datara/datara"]
+        assert captured["kwargs"]["stdin"] == subprocess.DEVNULL
+        assert captured["kwargs"]["stdout"] == subprocess.DEVNULL
+        assert captured["kwargs"]["stderr"] == subprocess.DEVNULL
+        assert captured["kwargs"]["close_fds"] is True
+
 
 class TestShellRestart:
     """``restart``: a replacement process first, then this window goes away (S6/H3)."""
@@ -778,6 +867,47 @@ class TestShellRestart:
         assert shell.restart() is False
         assert window.destroyed is False
         assert window.destroy_calls == 0
+
+    def test_a_replacement_that_died_immediately_keeps_the_window(self):
+        # A successful spawn is not a relaunch: if the child is already gone,
+        # destroying the only window would leave the analyst with nothing.
+        window = _FakeDialogWindow()
+
+        class _DeadProcess:
+            def poll(self):
+                return 1
+
+        shell, _guard = _shell_for(window, spawn=lambda command: _DeadProcess())
+
+        assert shell.restart() is False
+        assert window.destroyed is False
+        assert window.destroy_calls == 0
+
+    def test_a_replacement_that_dies_inside_the_grace_keeps_the_window(self):
+        window = _FakeDialogWindow()
+        polls = {"count": 0}
+
+        class _FlakyProcess:
+            def poll(self):
+                polls["count"] += 1
+                return None if polls["count"] < 2 else 1
+
+        shell, _guard = _shell_for(window, spawn=lambda command: _FlakyProcess())
+
+        assert shell.restart() is False
+        assert window.destroyed is False
+
+    def test_a_living_replacement_lets_the_window_go(self):
+        window = _FakeDialogWindow()
+
+        class _LiveProcess:
+            def poll(self):
+                return None
+
+        shell, _guard = _shell_for(window, spawn=lambda command: _LiveProcess())
+
+        assert shell.restart() is True
+        assert window.destroyed is True
 
     def test_the_replacement_is_asked_for_through_the_same_command(self):
         window = _FakeDialogWindow()

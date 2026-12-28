@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../lib/api";
 import {
   LOCAL_PASSWORD_MIN_LENGTH,
@@ -194,9 +194,17 @@ function RotateRescueForm({
 }) {
   const rotate = useLocalProfileRotateRescue();
   const [password, setPassword] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    // A stray Enter on an empty field must not spend one of the five shared
+    // server attempts. An all-whitespace value is the same stray keystroke, so
+    // the request never leaves the page and the analyst stays on the field.
+    if (password.trim().length === 0) {
+      passwordRef.current?.focus();
+      return;
+    }
     rotate.mutate(
       { password },
       { onSuccess: (data) => onRevealed(data.rescue_key) },
@@ -219,6 +227,7 @@ function RotateRescueForm({
         <input
           id="local-rotate-password"
           type="password"
+          ref={passwordRef}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           style={inputStyle}

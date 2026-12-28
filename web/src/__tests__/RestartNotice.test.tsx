@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { RestartNotice } from "../App";
 import { COPY } from "../routes/setup/copy";
+import { isRestartPending, setRestartPending } from "../lib/restartPending";
 
 /* S6 / H3 (odd/tasks/arreglos-0-2-9.md): the full-screen "Reinicia Datara"
  * notice asks the analyst to close and reopen the app. In the desktop build it
@@ -24,6 +25,7 @@ function installShell(api: ShellApi): void {
 beforeEach(() => {
   vi.clearAllMocks();
   delete (window as ShellWindow).pywebview;
+  setRestartPending(false);
 });
 
 describe("RestartNotice restart button (S6 / H3)", () => {
@@ -87,5 +89,55 @@ describe("RestartNotice restart button (S6 / H3)", () => {
     expect(
       screen.queryByText(/reiniciando/i)
     ).toBeNull();
+  });
+
+  it("re-enables the button when the shell never answers the restart", async () => {
+    // The bridge call can wedge; the wait is bounded so the control comes back.
+    installShell({ restart: () => new Promise<boolean>(() => {}) });
+    render(<RestartNotice />);
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: COPY.RESTART.BUTTON }));
+      expect(
+        (
+          screen.getByRole("button", {
+            name: COPY.RESTART.PENDING,
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(true);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(
+        (
+          screen.getByRole("button", {
+            name: COPY.RESTART.BUTTON,
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(false);
+      expect((screen.getByRole("alert")).textContent).toMatch(
+        /no se pudo reiniciar/i
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+/* H2 / S5: the flag is the close guard's only signal that a restart is pending.
+ * It used to be a one-way latch; the notice now owns it, so when the notice goes
+ * away the restart no longer applies and the flag is cleared for the same boot. */
+describe("RestartNotice owns the restart-pending flag (H2 / S5)", () => {
+  it("raises the flag while it is on screen and clears it when it unmounts", () => {
+    const { unmount } = render(<RestartNotice />);
+
+    expect(isRestartPending()).toBe(true);
+
+    unmount();
+
+    expect(isRestartPending()).toBe(false);
   });
 });

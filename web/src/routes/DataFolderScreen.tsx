@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../lib/api";
+import { pickDesktopFolder } from "../lib/desktopBridge";
 import {
-  pickDesktopFolder,
-  restartDesktopApp,
-} from "../lib/desktopBridge";
-import { setRestartPending } from "../lib/restartPending";
+  restartDesktopAppBounded,
+  setRestartPending,
+} from "../lib/restartPending";
 import { useChooseDataFolder } from "../queries/useDataFolder";
 import { COPY } from "./setup/copy";
 
@@ -209,12 +209,13 @@ export default function DataFolderScreen({
   };
 
   /** "Reiniciar Datara" (S6 / H3): the shell spawns a replacement and destroys
-   * this window. False means it could not, so the window stays and the manual
-   * instruction keeps its place; true never needs an in-app confirmation. */
+   * this window. False means it could not (or did not answer within the bound),
+   * so the button comes back and the manual instruction keeps its place; true
+   * never needs an in-app confirmation. */
   const onRestart = async () => {
     setRestartFailed(false);
     setRestarting(true);
-    const ok = await restartDesktopApp();
+    const ok = await restartDesktopAppBounded();
     setRestarting(false);
     if (!ok) setRestartFailed(true);
   };
