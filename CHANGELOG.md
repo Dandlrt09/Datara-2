@@ -7,6 +7,29 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-29
+
+Dos hallazgos de la validación manual de la 0.2.10, más un detalle visual del arranque.
+
+### Fixed
+
+- La app adoptaba una carpeta de datos que ya no existía: si el puntero apuntaba a una carpeta
+  borrada (un pendrive desconectado, una unidad de red caída, una carpeta de nube sin sincronizar),
+  el arranque la recreaba vacía, abría una base nueva adentro y mostraba el asistente de perfil como
+  si fuera una instalación nueva. Ahora no la crea, no se cae si no puede crearla, y la pantalla de
+  carpeta nombra la ruta perdida antes de pedir una nueva; la elección de carpeta sigue siendo la
+  única salida.
+- La pantalla de confirmación de carpeta no dejaba volver: después de la advertencia de carpeta
+  sincronizada, cambiar de idea exigía reiniciar con la carpeta que no se quería. Ahora ofrece
+  «Elegir otra carpeta» con la ruta escrita conservada, y la re-elección surte efecto en el mismo
+  arranque.
+- «Continuar» prometía un paso que no daba: llevaba al mismo aviso de reinicio que el botón primario.
+  Ahora solo aparece cuando no hay verbo de reinicio del escritorio, y en la app de escritorio la
+  acción primaria es reiniciar.
+- La animación de inicio se dibujaba sobre un panel claro propio, así que arrancar la app producía un
+  destello blanco antes de la interfaz oscura y el isotipo perdía el contraste para el que fue dibujado.
+  Ahora usa el fondo de la app.
+
 ## [0.2.10] - 2026-12-28
 
 Dos defectos que aparecieron al validar la 0.2.9 a mano, los dos en el arranque.
