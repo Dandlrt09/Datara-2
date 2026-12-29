@@ -40,3 +40,25 @@ export function useChooseDataFolder() {
       api.put<DataFolderDecision>("/api/data-folder", { path }),
   });
 }
+
+/** The outcome of moving an already-decided data folder to a new location.
+ *
+ * `previous_path` is the source folder, left in place as the backup (S3);
+ * `verified_rows` is the per-table count the server compared before rewriting
+ * the pointer (S4). */
+export interface DataFolderMoveResult {
+  path: string;
+  previous_path: string;
+  default_path: string;
+  verified_rows: Record<string, number>;
+}
+
+/** Move the data folder (the Ajustes section, S1). Only valid once a folder is
+ * decided; the server answers 409 `not_decided` otherwise. The change applies
+ * on the next boot, so the caller must offer a restart afterwards (S7). */
+export function useMoveDataFolder() {
+  return useMutation({
+    mutationFn: (path: string) =>
+      api.post<DataFolderMoveResult>("/api/data-folder/move", { path }),
+  });
+}

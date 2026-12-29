@@ -13,6 +13,8 @@ const {
   useFetchModelsMock,
   useAppConfigMock,
   useLatestReleaseMock,
+  useDataFolderMock,
+  useMoveDataFolderMock,
 } = vi.hoisted(() => ({
   useSettingsMock: vi.fn(),
   mutateAsyncMock: vi.fn(),
@@ -21,6 +23,8 @@ const {
   useFetchModelsMock: vi.fn(),
   useAppConfigMock: vi.fn(),
   useLatestReleaseMock: vi.fn(),
+  useDataFolderMock: vi.fn(),
+  useMoveDataFolderMock: vi.fn(),
 }));
 
 vi.mock("../queries/useSettings", () => ({
@@ -45,6 +49,13 @@ vi.mock("../queries/useAppConfig", async () => ({
 // replaced, so the real banner component renders and its wiring is covered.
 vi.mock("../queries/useLatestRelease", () => ({
   useLatestRelease: () => useLatestReleaseMock(),
+}));
+
+// S1: the Ajustes screen hosts the data-folder section. Only the queries are
+// replaced, so the real section renders and its wiring is covered.
+vi.mock("../queries/useDataFolder", () => ({
+  useDataFolder: () => useDataFolderMock(),
+  useMoveDataFolder: () => useMoveDataFolderMock(),
 }));
 
 const emptySettings = {
@@ -91,6 +102,25 @@ function setupMocks(settingsOverrides: Record<string, unknown> = {}) {
   // No update due by default: every existing test keeps its original screen.
   useLatestReleaseMock.mockReset();
   useLatestReleaseMock.mockReturnValue({ data: undefined, isError: false });
+  // S9: by default no folder is decided, so the data-folder section renders
+  // nothing and every existing test keeps its original screen.
+  useDataFolderMock.mockReset();
+  useDataFolderMock.mockReturnValue({
+    data: {
+      decided: false,
+      path: "/home/dan/datos",
+      default_path: "/home/dan/.local/share/datara",
+      missing_path: null,
+    },
+    isLoading: false,
+    isError: false,
+  });
+  useMoveDataFolderMock.mockReset();
+  useMoveDataFolderMock.mockReturnValue({
+    mutateAsync: vi.fn(),
+    isPending: false,
+    error: null,
+  });
   fetchModelsMock.mockResolvedValue({ models: [], error: null });
   // The connection test is a real call now, not a model listing.
   probeConnectionMock.mockResolvedValue({ ok: true, model: "gpt-4o", error: null });
@@ -457,6 +487,29 @@ describe("SettingsView — sin modos", () => {
         .getByRole("link", { name: "Volver a configurar desde el inicio" })
         .getAttribute("href"),
     ).toBe("/app/setup");
+  });
+});
+
+describe("SettingsView — la sección de carpeta de datos (S1)", () => {
+  it("offers the data-folder section when a folder is decided", () => {
+    setupMocks();
+    useDataFolderMock.mockReturnValue({
+      data: {
+        decided: true,
+        path: "/home/dan/datos",
+        default_path: "/home/dan/.local/share/datara",
+        missing_path: null,
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    renderWithProviders(<SettingsView />, { route: "/app/settings" });
+
+    expect(
+      screen.getByRole("heading", { name: "Carpeta de datos" })
+    ).toBeTruthy();
+    expect(screen.getByText("/home/dan/datos")).toBeTruthy();
   });
 });
 

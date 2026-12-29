@@ -344,7 +344,8 @@ export default function DataFolderScreen({
 
       <p className="d-field-hint">
         Carpeta recomendada: <strong>{defaultPath}</strong>. Puedes cambiarla hoy
-        y, después, solo desde Ajustes con un reinicio.
+        y, después, desde la sección Carpeta de datos, en Ajustes, con un
+        reinicio.
       </p>
 
       <p className="d-entry-note">

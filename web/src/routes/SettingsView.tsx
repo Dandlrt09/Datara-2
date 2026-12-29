@@ -16,6 +16,7 @@ import { ErrorCard, QueryError } from "../components/ErrorCard";
 import { queryUiState } from "../lib/queryState";
 import { useAppConfig } from "../queries/useAppConfig";
 import { Loading } from "../components/Loading";
+import DataFolderSection from "./settings/DataFolderSection";
 import ProviderGuide from "./settings/ProviderGuide";
 import {
   ApiKeyField,
@@ -186,6 +187,11 @@ export default function SettingsView() {
 
         <AdvancedView setup={setup} />
       </QueryError>
+
+      {/* S1: where the data lives, readable and changeable from Ajustes. It
+          has its own query and hides itself while no folder is decided (S9),
+          so it sits outside the provider form's failure surface. */}
+      <DataFolderSection />
 
       {/* The way back is explicit and does not re-open a mode: the step-by-step
           is a route, not a switch. */}

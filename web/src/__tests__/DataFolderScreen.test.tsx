@@ -280,6 +280,14 @@ describe("DataFolderScreen (S1/S6)", () => {
     expect(screen.getByText("vacía")).toBeTruthy();
   });
 
+  it("points a later change at the Ajustes section by name", () => {
+    renderScreen();
+
+    // The first-run screen promised "solo desde Ajustes con un reinicio"; now
+    // that the section exists, the promise names where the control lives.
+    expect(screen.getByText(/sección Carpeta de datos/i)).toBeTruthy();
+  });
+
   it("warns that a missing folder is created before the analyst confirms", () => {
     renderScreen();
 
