@@ -222,6 +222,10 @@ class TestDataLocationPointer:
     def test_pointer_decides_the_database_location(self, monkeypatch, tmp_path):
         os_dir = self._isolate(monkeypatch, tmp_path)
         chosen = tmp_path / "chosen"
+        # A real choice always names an existing folder: the PUT creates it
+        # before writing the pointer. A pointer to a missing folder is the
+        # defect this suite now covers separately (S1/S2).
+        chosen.mkdir()
 
         pointer = write_data_location(chosen)
 

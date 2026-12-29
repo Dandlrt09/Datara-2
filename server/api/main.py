@@ -95,6 +95,13 @@ async def lifespan(app: FastAPI):
     # host already owns the root logger.
     configure_logging()
 
+    # Step 0b: freeze the data-folder decision this boot started with, before
+    # any request can write a pointer. The first-run PUT guard reads this, not
+    # the live pointer, so a boot that began undecided may still replace its own
+    # choice on the confirmation screen (S7); a boot that started decided keeps
+    # answering 409.
+    data_folder.record_boot_decision(app)
+
     # Step 1: database setup
     # Design: the DB lives in the per-user data directory for this operating
     # system (outside the repo; see server.db_path), or in the pre-F3

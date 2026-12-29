@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import os
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel
 
 from server.db_path import (
     legacy_db_path_if_present,
+    missing_data_location,
     os_default_data_dir,
     read_data_location,
     resolve_db_path,
@@ -42,6 +44,11 @@ class DataFolderResponse(BaseModel):
     decided: bool
     path: str
     default_path: str
+    # The folder the pointer names when it no longer exists, so the first-run
+    # picker can name it before the analyst chooses again. ``None`` when the
+    # pointer is healthy or absent. The path is reported exactly as recorded,
+    # without normalising it.
+    missing_path: str | None = None
 
 
 class DataFolderUpdateResponse(DataFolderResponse):
@@ -54,17 +61,61 @@ class DataFolderUpdateRequest(BaseModel):
     path: str
 
 
+_BOOT_DECISION_ATTR = "data_folder_boot_decision"
+
+
+@dataclass(frozen=True)
+class BootDecision:
+    """Whether the data location was already decided when this boot started.
+
+    The first-run guard is about the state the process started in, not the
+    pointer as it is right now (S7): a boot that began undecided may still
+    replace its own choice on the confirmation screen, because the app has not
+    opened that folder yet -- it is only a pointer.
+    """
+
+    started_decided: bool
+
+
+def record_boot_decision(app: FastAPI) -> None:
+    """Freeze *app*'s boot-time decision, once, before any request runs.
+
+    Called from the lifespan, so a request that writes a pointer later in the
+    same boot cannot move the answer the guard reads.
+    """
+    setattr(app.state, _BOOT_DECISION_ATTR, BootDecision(started_decided=_decided()))
+
+
+def _boot_decision(app: FastAPI) -> BootDecision:
+    """The decision recorded at boot, or the live one for an app without it.
+
+    A bare app -- a router mounted on its own, or the test seam -- never ran
+    the lifespan, so the live state is the only answer available and it keeps
+    the behaviour that existed before this state did.
+    """
+    decision = getattr(app.state, _BOOT_DECISION_ATTR, None)
+    if isinstance(decision, BootDecision):
+        return decision
+    return BootDecision(started_decided=_decided())
+
+
 def _decided() -> bool:
     """Whether a data location is already decided.
 
-    A pointer is the decision itself. A database in the pre-F3 location is a
-    live install: S3 keeps reassigning one out of scope, and since the pointer
-    outranks the legacy shim at the next boot, offering the picker there would
-    silently move the analyst's data. The OS default's database is deliberately
-    NOT a signal — under enfoque A the app creates an empty one at every boot,
-    so counting it would hide the picker forever.
+    A pointer is the decision itself, but only while the folder it names still
+    exists: a pointer to a folder that is gone is not a live install, and
+    counting it as one would boot the app into the default as if the choice
+    still stood (S1/S2). A database in the pre-F3 location is a live install:
+    S3 keeps reassigning one out of scope, and since the pointer outranks the
+    legacy shim at the next boot, offering the picker there would silently move
+    the analyst's data. The OS default's database is deliberately NOT a signal —
+    under enfoque A the app creates an empty one at every boot, so counting it
+    would hide the picker forever.
     """
-    return read_data_location() is not None or legacy_db_path_if_present() is not None
+    chosen = read_data_location()
+    if chosen is not None:
+        return chosen.is_dir()
+    return legacy_db_path_if_present() is not None
 
 
 def _current_folder() -> Path:
@@ -176,17 +227,25 @@ def _prepare_folder(folder: Path) -> None:
 @router.get("", response_model=DataFolderResponse)
 async def get_data_folder():
     """Report the current data folder and whether the choice is still open."""
+    missing = missing_data_location()
     return DataFolderResponse(
         decided=_decided(),
         path=str(_current_folder()),
         default_path=str(os_default_data_dir()),
+        missing_path=str(missing) if missing is not None else None,
     )
 
 
 @router.put("", response_model=DataFolderUpdateResponse)
-async def update_data_folder(body: DataFolderUpdateRequest):
-    """Decide the data folder (first run only) and report its sync client."""
-    if _decided():
+async def update_data_folder(body: DataFolderUpdateRequest, request: Request):
+    """Decide the data folder (first run only) and report its sync client.
+
+    The 409 reads the decision this boot STARTED with, not the live pointer
+    (S7). A boot that began undecided may write and then replace its own choice
+    on the confirmation screen -- the app has not opened that folder yet. A
+    boot that started decided keeps rejecting exactly as before.
+    """
+    if _boot_decision(request.app).started_decided:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "already_decided", "message": _ALREADY_DECIDED},
