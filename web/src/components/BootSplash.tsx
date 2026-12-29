@@ -55,7 +55,11 @@ export function BootSplash() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#f8f9fa",
+        /* The overlay paints the app's own background token, not a light panel
+         * of its own: a hardcoded light colour made the hand-off into the dark
+         * app read as a white flash right at start. The token lives on `:root`
+         * in `styles/global.css`, so it resolves before the splash fades. */
+        background: "var(--d-bg-base)",
         pointerEvents: "none",
       }}
     >
