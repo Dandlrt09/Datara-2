@@ -23,7 +23,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from server import db_path
-from server.api.routers.data_folder import router as data_folder_router
+from server.api.routers.data_folder import (
+    record_boot_decision,
+    router as data_folder_router,
+)
 
 POINTER_NAME = "data-location.txt"
 
@@ -61,13 +64,15 @@ class TestGetDataFolder:
 
         assert response.status_code == 200
         data = response.json()
-        assert set(data) == {"decided", "path", "default_path"}
+        assert set(data) == {"decided", "path", "default_path", "missing_path"}
         assert data["decided"] is False
         assert data["default_path"] == str(isolated_os_dir)
         assert data["path"] == str(isolated_os_dir)
+        assert data["missing_path"] is None
 
     def test_a_written_pointer_makes_it_decided(self, client, isolated_os_dir, tmp_path):
         chosen = tmp_path / "chosen"
+        chosen.mkdir()
         db_path.write_data_location(chosen)
 
         data = client.get("/api/data-folder").json()
@@ -75,6 +80,32 @@ class TestGetDataFolder:
         assert data["decided"] is True
         assert data["path"] == str(chosen)
         assert data["default_path"] == str(isolated_os_dir)
+        assert data["missing_path"] is None
+
+    def test_a_pointer_to_a_missing_folder_reports_undecided_and_names_it(
+        self, client, isolated_os_dir, tmp_path
+    ):
+        """S1/S2: the chosen folder is gone, so the app is undecided again.
+
+        The pointer still names the path (the notice needs it), but the app
+        must not boot as if the missing folder were a live install, and reading
+        the state must not recreate it.
+        """
+        missing = tmp_path / "unplugged" / "datara-data"
+        db_path.write_data_location(missing)
+        assert not missing.exists()
+
+        response = client.get("/api/data-folder")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["decided"] is False
+        assert data["missing_path"] == str(missing)
+        # What the server would use right now is the OS default, never the gone
+        # folder; the missing path travels only in the notice field.
+        assert data["path"] == str(isolated_os_dir)
+        # The read never creates the folder the pointer names.
+        assert not missing.exists()
 
     def test_a_legacy_install_is_already_decided(self, client, tmp_path):
         """S3: a live pre-F3 install is not a first run — it is out of scope."""
@@ -103,6 +134,7 @@ class TestPutDataFolder:
         assert data["path"] == str(chosen)
         assert data["default_path"] == str(isolated_os_dir)
         assert data["synced_client"] is None
+        assert data["missing_path"] is None
         # The folder exists, the pointer holds exactly the chosen path...
         assert chosen.is_dir()
         pointer = isolated_os_dir / POINTER_NAME
@@ -111,15 +143,37 @@ class TestPutDataFolder:
         assert db_path.resolve_db_path() == str(chosen / "datara.db")
         assert client.get("/api/data-folder").json()["path"] == str(chosen)
 
-    def test_put_is_refused_once_a_location_is_decided(self, client, tmp_path):
+    def test_put_is_refused_when_the_boot_started_decided(
+        self, isolated_os_dir, tmp_path
+    ):
+        """S7: a boot that started with a live install keeps the same 409.
+
+        The guard is about the state the process started in, not the live
+        pointer: replacing the folder from a machine that already had one still
+        goes through Ajustes and a restart, so the answer and its detail
+        payload are unchanged.
+        """
         first = tmp_path / "first"
-        client.put("/api/data-folder", json={"path": str(first)})
+        first.mkdir()
+        db_path.write_data_location(first)
+
+        application = FastAPI()
+        application.include_router(data_folder_router)
+        record_boot_decision(application)
+        client = TestClient(application)
         second = tmp_path / "second"
 
         response = client.put("/api/data-folder", json={"path": str(second)})
 
         assert response.status_code == 409
-        assert response.json()["detail"]["code"] == "already_decided"
+        # The detail payload is byte-identical to the pre-T5 one.
+        assert response.json()["detail"] == {
+            "code": "already_decided",
+            "message": (
+                "La carpeta de datos ya está decidida: solo se puede elegir en "
+                "el primer arranque."
+            ),
+        }
         # Nothing was created and the stored decision is untouched.
         assert not second.exists()
         assert db_path.read_data_location() == first

@@ -85,6 +85,21 @@ def read_data_location() -> Path | None:
     return location
 
 
+def missing_data_location() -> Path | None:
+    """The pointer's folder when it no longer exists, otherwise ``None``.
+
+    :func:`read_data_location` deliberately keeps returning the recorded path
+    even when the folder is gone, because the first-run notice needs to name
+    what is missing. This helper answers the other half of the question — is
+    the folder still there? — in the one place both the resolver and the API
+    can consult, so the two never disagree about what "missing" means.
+    """
+    chosen = read_data_location()
+    if chosen is not None and not chosen.is_dir():
+        return chosen
+    return None
+
+
 def write_data_location(path: str | os.PathLike[str]) -> Path:
     """Record *path* as the data folder and return the pointer file.
 
@@ -126,7 +141,15 @@ def resolve_db_path(explicit: str | None = None) -> str:
         else:
             chosen = read_data_location()
             if chosen is not None:
-                return str(chosen / _DB_FILENAME)
+                if chosen.is_dir():
+                    return str(chosen / _DB_FILENAME)
+                # The pointer names a folder that is gone (a deleted directory,
+                # an unplugged drive, a dropped network share). Never recreate
+                # it and never open a database inside it: an empty store there
+                # would boot the app as if it were the analyst's own install.
+                # Fall back to the OS default for this boot only; the first-run
+                # gate asks for a folder before the app goes on.
+                return str(os_default_data_dir() / _DB_FILENAME)
             legacy = legacy_db_path_if_present()
             if legacy is not None:
                 return str(legacy)

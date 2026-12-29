@@ -10,6 +10,12 @@ export interface DataFolderStatus {
   path: string;
   /** The recommended folder (the OS default directory). */
   default_path: string;
+  /**
+   * The folder the pointer names when it no longer exists, so the picker can
+   * say which one is gone before the analyst chooses again. Null when the
+   * pointer is healthy or absent.
+   */
+  missing_path: string | null;
 }
 
 /** The result of deciding: the status plus the cloud client syncing the

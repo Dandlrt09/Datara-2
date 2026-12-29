@@ -161,15 +161,19 @@ describe("data-folder gate restart latch (F1 / T2c, L12)", () => {
   });
 
   it("offers the restart button in the notice when the desktop shell is present (S6)", async () => {
+    // S5 changed the path here: with a restart verb the confirmation no longer
+    // shows "Continuar", so the notice is reached through the gate's refetch
+    // instead. The notice itself still offers the shell restart.
     folderReads = [UNDECIDED, DECIDED];
     const restart = vi.fn(async () => true);
     (window as ShellWindow).pywebview = { api: { restart } };
 
-    renderWithProviders(<App />, { route: "/first-run" });
+    const { qc } = renderWithProviders(<App />, { route: "/first-run" });
     fireEvent.click(
       await screen.findByRole("button", { name: "Usar la carpeta recomendada" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Continuar" }));
+    // The gate sees the folder decided on a later read and swaps in the notice.
+    await qc.invalidateQueries({ queryKey: ["data-folder"] });
     await screen.findByText(/se usa a partir del próximo arranque/i);
 
     fireEvent.click(screen.getByRole("button", { name: "Reiniciar Datara" }));

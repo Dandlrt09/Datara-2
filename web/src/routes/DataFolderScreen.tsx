@@ -14,6 +14,12 @@ interface DataFolderScreenProps {
   currentPath: string;
   /** The recommended folder, the OS default (`GET default_path`). */
   defaultPath: string;
+  /**
+   * The pointer's folder when it no longer exists (`GET missing_path`), so the
+   * picker can name it before the analyst chooses again. Null/undefined when
+   * the pointer is healthy or absent.
+   */
+  missingPath?: string | null;
   /** Called when the analyst carries on after a successful decision. */
   onContinue?: () => void;
 }
@@ -152,6 +158,7 @@ function Door({ children }: { children: ReactNode }) {
 export default function DataFolderScreen({
   currentPath,
   defaultPath,
+  missingPath,
   onContinue,
 }: DataFolderScreenProps) {
   const [typed, setTyped] = useState(currentPath);
@@ -255,16 +262,29 @@ export default function DataFolderScreen({
             {COPY.RESTART.UNCONFIRMED}
           </p>
         )}
+        {/* S5: the old "Continuar" led straight to a restart button, so it
+            promised a step it did not take. Where the shell can restart, the
+            restart is the primary exit and "Continuar" is not shown; in a
+            browser there is no restart, so "Continuar" stays the only way on
+            and is shown primary. */}
+        {!canRestart && (
+          <button
+            type="button"
+            className="d-btn d-btn-primary d-btn-lg d-btn-block"
+            onClick={onContinue}
+          >
+            Continuar
+          </button>
+        )}
+        {/* S4: the synced-folder warning must not be a dead end. This returns
+            to the picker with the typed path still in the field, so choosing
+            another folder costs nothing. */}
         <button
           type="button"
-          className={
-            canRestart
-              ? "d-btn d-btn-secondary d-btn-lg d-btn-block"
-              : "d-btn d-btn-primary d-btn-lg d-btn-block"
-          }
-          onClick={onContinue}
+          className="d-btn d-btn-secondary d-btn-lg d-btn-block"
+          onClick={() => setDecision(null)}
         >
-          Continuar
+          Elegir otra carpeta
         </button>
       </Door>
     );
@@ -285,6 +305,17 @@ export default function DataFolderScreen({
         Datara crea una carpeta con la base de datos y los archivos que subas.
         Elige una carpeta de este equipo.
       </p>
+
+      {/* S1/S3: the folder chosen on a previous boot is gone (deleted, or a
+          drive/share that is not there). The app cannot boot from it, so the
+          notice names it as recorded and the only way on is choosing again. */}
+      {missingPath && (
+        <p className="d-alert d-alert-error" role="alert">
+          La carpeta que elegiste antes ya no está:{" "}
+          <strong lang="en">{missingPath}</strong>. Elige otra carpeta para
+          continuar.
+        </p>
+      )}
 
       {/* The chosen folder is a value the person reads, not one they type: it
           is a well, not an input (board 06). */}
