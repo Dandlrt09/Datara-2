@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, waitFor } from "@testing-library/react";
+import { screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { setRestartPending, setRestartState } from "../lib/restartPending";
 
@@ -178,5 +178,41 @@ describe("DataFolderSection undecided (S9)", () => {
     expect(
       screen.queryByRole("button", { name: "Mover los datos" })
     ).toBeNull();
+  });
+});
+
+/* A: a failed read must not make the section disappear with no reason. It
+ * shows the same card the other surfaces show, with a retry that refetches the
+ * status. A failed REVALIDATION keeps the folder on screen behind the stale
+ * marker instead of replacing it. */
+describe("DataFolderSection unreadable status (A)", () => {
+  it("shows an error card with a retry when the status cannot be read", async () => {
+    getMock.mockRejectedValue(new ApiError(500, { detail: "boom" }));
+    renderWithProviders(<DataFolderSection />, { route: "/app/settings" });
+
+    expect(
+      await screen.findByRole("heading", { name: "Carpeta de datos" })
+    ).toBeTruthy();
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps the folder on screen with the stale marker when a revalidation fails", async () => {
+    getMock
+      .mockResolvedValueOnce(DECIDED)
+      .mockRejectedValue(new ApiError(500, { detail: "boom" }));
+    const { qc } = renderWithProviders(<DataFolderSection />, {
+      route: "/app/settings",
+    });
+    await screen.findByText(DECIDED.path);
+
+    await act(async () => {
+      await qc.invalidateQueries({ queryKey: ["data-folder"] });
+    });
+
+    expect(await screen.findByText(/sin actualizar/i)).toBeTruthy();
+    expect(screen.getByText(DECIDED.path)).toBeTruthy();
   });
 });

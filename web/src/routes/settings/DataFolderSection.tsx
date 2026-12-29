@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../lib/api";
 import { pickDesktopFolder } from "../../lib/desktopBridge";
 import { useDesktopVerb } from "../../lib/desktopShell";
+import { queryUiState } from "../../lib/queryState";
 import {
   canRequestRestart,
   setRestartPending,
   useBoundedRestart,
 } from "../../lib/restartPending";
+import { ErrorCard, QueryError } from "../../components/ErrorCard";
+import { StaleDataNotice } from "../../components/StaleDataNotice";
 import {
   useDataFolder,
   useMoveDataFolder,
@@ -65,6 +68,17 @@ export default function DataFolderSection() {
   const [moved, setMoved] = useState<DataFolderMoveResult | null>(null);
   const [pickFailed, setPickFailed] = useState(false);
 
+  // The observer's honest state: a failed FIRST read is an error card (there
+  // is nothing to show), a failed REVALIDATION keeps the folder on screen
+  // behind the stale marker, and a browser offline gives the paused card.
+  const state = queryUiState({
+    isPending: status.isPending,
+    isError: status.isError,
+    isFetching: status.isFetching,
+    fetchStatus: status.fetchStatus,
+    hasData: status.data !== undefined,
+  });
+
   // A successful move leaves this boot waiting for a restart, exactly like the
   // first-run decision: the desktop close guard reads this flag to propose the
   // restart-consistent action. A process restart resets it, which is the moment
@@ -73,6 +87,39 @@ export default function DataFolderSection() {
     setRestartPending(moved !== null);
   }, [moved]);
 
+  const sectionStyle = { ...CARD, marginTop: 24 };
+  const heading = <h2 style={SECTION_TITLE}>Carpeta de datos</h2>;
+
+  // The read failed: the control must not vanish with no reason. The retry
+  // refetches the status, on the same card the other surfaces show.
+  if (state === "error") {
+    return (
+      <section style={sectionStyle}>
+        {heading}
+        <QueryError error={status.error} onRetry={() => void status.refetch()}>
+          <></>
+        </QueryError>
+      </section>
+    );
+  }
+
+  if (state === "paused") {
+    return (
+      <section style={sectionStyle}>
+        {heading}
+        <ErrorCard
+          variant="warning"
+          title="Sin conexión"
+          message="No se pudo consultar la carpeta de datos porque el navegador está sin conexión. Vuelve a intentarlo cuando recuperes la red."
+          actionLabel="Reintentar"
+          onRetry={() => void status.refetch()}
+        />
+      </section>
+    );
+  }
+
+  // S9: with no folder decided there is nothing to move, and that decision
+  // belongs to the first-run gate. The section does not render at all.
   if (!status.data?.decided) return null;
 
   const currentPath = status.data.path;
@@ -99,8 +146,11 @@ export default function DataFolderSection() {
   };
 
   return (
-    <section style={{ ...CARD, marginTop: 24 }}>
-      <h2 style={SECTION_TITLE}>Carpeta de datos</h2>
+    <section style={sectionStyle}>
+      {heading}
+      {state === "stale" && (
+        <StaleDataNotice onRetry={() => void status.refetch()} />
+      )}
       <p style={{ ...HINT, marginBottom: 12 }}>
         Datara guarda aquí la base de datos y los archivos que subes.
       </p>
