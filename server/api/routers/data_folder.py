@@ -5,11 +5,16 @@ from :func:`server.db_path.resolve_db_path` in the lifespan, before any account
 exists. The choice itself is the one-line pointer file in the OS default data
 directory, so this router only reads and writes that pointer.
 
-Both routes are deliberately UNAUTHENTICATED: the screen that makes the choice
-runs on first start, before registration, when there is no session to present.
+The folder routes are deliberately UNAUTHENTICATED: the screen that makes the
+choice runs on first start, before registration, when there is no session to
+present. The move route (T1 of ``cambiar-carpeta``) is unauthenticated for the
+same reason: it is the first-run screen's sibling in Ajustes and copies data
+only after the choice already exists.
 
 Changing the folder takes effect on the next boot (enfoque A: pointer +
-restart). Nothing here re-opens the store or migrates data.
+restart). The move route copies and verifies the new folder before it rewrites
+the pointer, but it still does not re-open the store: the running process keeps
+using the database it opened at boot.
 """
 
 from __future__ import annotations
@@ -30,6 +35,11 @@ from server.db_path import (
     resolve_db_path,
     write_data_location,
 )
+from server.services.data_folder_move import (
+    DB_FILENAME,
+    DataFolderMoveError,
+    move_data_folder,
+)
 from server.synced_folders import detect_synced_client
 
 router = APIRouter(prefix="/api/data-folder", tags=["data-folder"])
@@ -37,6 +47,16 @@ router = APIRouter(prefix="/api/data-folder", tags=["data-folder"])
 _ALREADY_DECIDED = (
     "La carpeta de datos ya está decidida: solo se puede elegir en el primer "
     "arranque."
+)
+
+_NOT_DECIDED = (
+    "Todavía no hay una carpeta de datos en uso: la elección se hace en el "
+    "primer arranque."
+)
+
+_DESTINATION_HAS_DATABASE = (
+    "La carpeta elegida ya contiene una instalación de Datara (datara.db). "
+    "Elige una carpeta distinta que esté vacía."
 )
 
 
@@ -59,6 +79,20 @@ class DataFolderUpdateResponse(DataFolderResponse):
 
 class DataFolderUpdateRequest(BaseModel):
     path: str
+
+
+class DataFolderMoveRequest(BaseModel):
+    path: str
+
+
+class DataFolderMoveResponse(BaseModel):
+    # The folder now recorded, the folder the data came from, and the per-table
+    # row counts the verification compared (S2/S4). The source folder is left in
+    # place as the backup (S3).
+    path: str
+    previous_path: str
+    default_path: str
+    verified_rows: dict[str, int]
 
 
 _BOOT_DECISION_ATTR = "data_folder_boot_decision"
@@ -173,6 +207,31 @@ def _chosen_folder(raw: str) -> Path:
     return folder
 
 
+def _destination_conflict() -> HTTPException:
+    """Build the 409 rejection for a destination that already holds a database."""
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "destination_has_database",
+            "message": _DESTINATION_HAS_DATABASE,
+        },
+    )
+
+
+def _remove_created_folder(folder: Path) -> None:
+    """Remove the destination folder only when this request created it.
+
+    ``rmdir`` refuses a non-empty folder on its own, so a destination that held
+    anything the analyst put there is never touched. A failure must not leave a
+    half install behind (S8).
+    """
+    try:
+        folder.rmdir()
+    except OSError:
+        # Not empty, or already gone: leave whatever is inside alone.
+        pass
+
+
 def _prepare_folder(folder: Path) -> None:
     """Create *folder* when missing and prove it can be written to.
 
@@ -258,4 +317,50 @@ async def update_data_folder(body: DataFolderUpdateRequest, request: Request):
         path=str(folder),
         default_path=str(os_default_data_dir()),
         synced_client=detect_synced_client(folder),
+    )
+
+
+@router.post("/move", response_model=DataFolderMoveResponse)
+async def move_data_folder_endpoint(
+    body: DataFolderMoveRequest, request: Request
+):
+    """Copy the data folder to a new location and record it (S2-S9).
+
+    The endpoint refuses a boot that started undecided, a destination that
+    already holds an install (S6), and any copy/verification failure (S8). The
+    pointer is rewritten only after the copy verified; the source folder is
+    left in place as the backup (S3).
+    """
+    if not _boot_decision(request.app).started_decided:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "not_decided", "message": _NOT_DECIDED},
+        )
+
+    destination = _chosen_folder(body.path)
+    if (destination / DB_FILENAME).exists():
+        raise _destination_conflict()
+
+    # Remember whether the folder was already there: only a folder this request
+    # created is removed again when the copy fails (S8).
+    existed = destination.is_dir()
+    _prepare_folder(destination)
+
+    source = _current_folder()
+    try:
+        outcome = move_data_folder(source, destination)
+    except DataFolderMoveError as exc:
+        if not existed:
+            _remove_created_folder(destination)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "move_failed", "message": str(exc)},
+        ) from exc
+
+    write_data_location(destination)
+    return DataFolderMoveResponse(
+        path=str(destination),
+        previous_path=str(outcome.source),
+        default_path=str(os_default_data_dir()),
+        verified_rows=outcome.verified_rows,
     )
