@@ -57,11 +57,12 @@ function setDecisionError(error: unknown = null) {
   });
 }
 
-function renderScreen(onContinue?: () => void) {
+function renderScreen(onContinue?: () => void, missingPath?: string) {
   return renderWithProviders(
     <DataFolderScreen
       currentPath={UNDECIDED.path}
       defaultPath={UNDECIDED.default_path}
+      missingPath={missingPath}
       onContinue={onContinue}
     />
   );
@@ -113,6 +114,43 @@ describe("data-folder gate (S1/S5)", () => {
 
     expect(await screen.findByText("login-screen")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: HEADING })).toBeNull();
+  });
+});
+
+/* S1/S3: a pointer whose folder disappeared must send the analyst back to the
+ * picker with the gone path named before choosing again. The path is shown as
+ * recorded, never normalised nor replaced by a generic "not found". */
+describe("DataFolderScreen missing folder notice (S1/S3)", () => {
+  it("sends the gate back to the picker, not the wizard, when the folder is gone", async () => {
+    useDataFolderMock.mockReturnValue({
+      data: { ...UNDECIDED, missing_path: "/unidad/de-red/borrada/../datos" },
+      isLoading: false,
+      isError: false,
+    });
+
+    renderWithProviders(<App />, { route: "/login" });
+
+    expect(await screen.findByRole("heading", { name: HEADING })).toBeTruthy();
+    expect(
+      screen.getByText("/unidad/de-red/borrada/../datos")
+    ).toBeTruthy();
+    expect(screen.queryByText("login-screen")).toBeNull();
+  });
+
+  it("names the missing path exactly as recorded and still offers to pick", () => {
+    renderScreen(undefined, "/unidad/de-red/borrada/../datos");
+
+    // Verbatim: a normalised display would swallow the redundant ``..``.
+    expect(
+      screen.getByText("/unidad/de-red/borrada/../datos")
+    ).toBeTruthy();
+    // The available action is choosing a folder, not continuing with the gap.
+    expect(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Usar la carpeta recomendada" })
+    ).toBeTruthy();
   });
 });
 
@@ -483,6 +521,51 @@ describe("DataFolderScreen action hierarchy (H7)", () => {
       name: "Usar la carpeta del campo",
     });
     expect(fieldAction.className).not.toContain("d-btn-primary");
+  });
+});
+
+/* S4/S5: the confirmation is not a dead end and does not promise a restart
+ * it then asks for again. "Elegir otra carpeta" returns to the picker with the
+ * typed path intact; "Continuar" only stays where the shell cannot restart. */
+describe("DataFolderScreen confirmation actions (S4/S5)", () => {
+  async function decide() {
+    chooseMock.mockResolvedValue({
+      ...UNDECIDED,
+      decided: true,
+      path: "/datos/resuelta",
+      synced_client: null,
+    });
+    renderScreen();
+    fireEvent.change(screen.getByLabelText("Carpeta de datos"), {
+      target: { value: "/escrita/a/mano" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Usar la carpeta del campo" })
+    );
+    await screen.findByRole("heading", { name: "Carpeta de datos elegida" });
+  }
+
+  it("returns to the picker from the confirmation, keeping the typed path", async () => {
+    await decide();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Elegir otra carpeta" })
+    );
+
+    expect(screen.getByRole("heading", { name: HEADING })).toBeTruthy();
+    // The form keeps what the analyst wrote, not the server's resolved path.
+    expect(
+      (screen.getByLabelText("Carpeta de datos") as HTMLInputElement).value
+    ).toBe("/escrita/a/mano");
+  });
+
+  it("makes restart the primary exit and hides Continuar when the shell can restart", async () => {
+    installShell({ restart: async () => true });
+    await decide();
+
+    expect(screen.queryByRole("button", { name: "Continuar" })).toBeNull();
+    const restart = screen.getByRole("button", { name: "Reiniciar Datara" });
+    expect(restart.className).toContain("d-btn-primary");
   });
 });
 

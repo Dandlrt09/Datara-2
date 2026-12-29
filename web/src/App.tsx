@@ -143,6 +143,7 @@ function DataFolderGate({ children }: { children: ReactNode }) {
   // `load` changes, which would remount the screen and lose the picked path.
   const folderPath = data?.path ?? "";
   const defaultFolderPath = data?.default_path ?? "";
+  const missingFolderPath = data?.missing_path ?? null;
   const loadDataFolderScreen = useCallback(
     () =>
       import("./routes/DataFolderScreen").then((mod) => ({
@@ -150,13 +151,14 @@ function DataFolderGate({ children }: { children: ReactNode }) {
           <mod.default
             currentPath={folderPath}
             defaultPath={defaultFolderPath}
+            missingPath={missingFolderPath}
             onContinue={() => {
               void queryClient.invalidateQueries({ queryKey: ["data-folder"] });
             }}
           />
         ),
       })),
-    [folderPath, defaultFolderPath, queryClient],
+    [folderPath, defaultFolderPath, missingFolderPath, queryClient],
   );
 
   // Evaluated first (D1/S1): once this boot saw the folder undecided, only an
