@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../lib/api";
 import { pickDesktopFolder } from "../lib/desktopBridge";
+import { useDesktopVerb } from "../lib/desktopShell";
 import {
   canRequestRestart,
   setRestartPending,
@@ -83,39 +84,6 @@ function wellState(failure: FolderFailure | null): string {
  * token-valued and colourless. */
 const stackStyle = { display: "grid", gap: 8 } as const;
 
-/** The `pywebview` surface the desktop shell exposes (`window.pywebview.api`). */
-interface ShellApi {
-  pick_folder?: () => Promise<string | null> | string | null;
-  restart?: () => Promise<boolean> | boolean;
-}
-
-interface ShellWindow extends Window {
-  pywebview?: { api?: ShellApi };
-}
-
-/** Whether a bridge verb exists at all. The bridge owns every real pywebview
- * call; this only decides whether to offer a desktop-only control, so a browser
- * tab never shows a button that cannot work. */
-function hasShellVerb(verb: "pick_folder" | "restart"): boolean {
-  const api = (window as ShellWindow).pywebview?.api;
-  return typeof api?.[verb] === "function";
-}
-
-/** Track a shell verb, re-checking on `pywebviewready`: the shell can inject
- * `window.pywebview.api` after the first paint, and a one-shot read would hide
- * the picker for good. */
-function useShellVerb(verb: "pick_folder" | "restart"): boolean {
-  const [available, setAvailable] = useState(() => hasShellVerb(verb));
-  useEffect(() => {
-    if (available) return;
-    const check = () => setAvailable(hasShellVerb(verb));
-    window.addEventListener("pywebviewready", check);
-    check();
-    return () => window.removeEventListener("pywebviewready", check);
-  }, [available, verb]);
-  return available;
-}
-
 function FolderIcon() {
   return (
     <svg
@@ -171,8 +139,8 @@ export default function DataFolderScreen({
     path: string;
     syncedClient: string | null;
   } | null>(null);
-  const canPickFolder = useShellVerb("pick_folder");
-  const canRestart = useShellVerb("restart");
+  const canPickFolder = useDesktopVerb("pick_folder");
+  const canRestart = useDesktopVerb("restart");
   const [pickFailed, setPickFailed] = useState(false);
   const [picking, setPicking] = useState(false);
   // "Reiniciar Datara" (S6 / H3) runs through the shared control: the shell

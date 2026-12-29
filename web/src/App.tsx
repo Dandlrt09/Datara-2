@@ -3,7 +3,6 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
@@ -14,6 +13,7 @@ import {
   setRestartPending,
   useBoundedRestart,
 } from "./lib/restartPending";
+import { useDesktopVerb } from "./lib/desktopShell";
 import { useDataFolder } from "./queries/useDataFolder";
 import { COPY } from "./routes/setup/copy";
 import { emailFlowsEnabled, useAppConfig } from "./queries/useAppConfig";
@@ -41,27 +41,6 @@ function Loading() {
   return <div>Loading...</div>;
 }
 
-/** The `pywebview` surface the desktop shell exposes, narrowed to the verb this
- * file needs. The bridge owns the real call; this only decides whether to offer
- * the desktop-only button, so a browser tab keeps the manual instruction. */
-interface ShellWindow extends Window {
-  pywebview?: { api?: { restart?: () => Promise<boolean> | boolean } };
-}
-
-function useDesktopRestart(): boolean {
-  const check = () =>
-    typeof (window as ShellWindow).pywebview?.api?.restart === "function";
-  const [available, setAvailable] = useState(check);
-  useEffect(() => {
-    if (available) return;
-    const onReady = () => setAvailable(check());
-    window.addEventListener("pywebviewready", onReady);
-    onReady();
-    return () => window.removeEventListener("pywebviewready", onReady);
-  }, [available]);
-  return available;
-}
-
 /**
  * The restart notice shown after the analyst picks a new data folder in the
  * same boot (L12). The chosen folder only takes effect on the next boot -- the
@@ -72,7 +51,7 @@ function useDesktopRestart(): boolean {
  * re-open the store either.
  */
 export function RestartNotice() {
-  const canRestart = useDesktopRestart();
+  const canRestart = useDesktopVerb("restart");
   const { state, requestRestart } = useBoundedRestart();
 
   useEffect(() => {
