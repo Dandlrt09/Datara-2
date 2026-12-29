@@ -72,6 +72,16 @@ describe("BootSplash (F4 / T3)", () => {
     ).toHaveLength(0);
   });
 
+  /* The splash paints the app's own background token instead of a light colour
+   * of its own: on a hardcoded light panel, the hand-off into the dark app
+   * reads as a white flash right at start. */
+  it("paints the app background through its token, not a light colour of its own", () => {
+    renderWithProviders(<BootSplash />);
+
+    const splash = screen.getByTestId("boot-splash");
+    expect(splash.style.background).toContain("var(--d-bg-base)");
+  });
+
   it("clears its timer on unmount", () => {
     const clear = vi.spyOn(globalThis, "clearTimeout");
     const { unmount } = renderWithProviders(<BootSplash />);
