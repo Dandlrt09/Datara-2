@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 import aiosqlite
@@ -1963,3 +1965,113 @@ class SqliteStore:
             (file_id, user_id),
         )
         return dict(rows[0]) if rows else None
+
+
+# ── Whole-file checkpoint, copy and verification ─────────────────────────────
+#
+# Copying the database for a folder move is a store-boundary operation: only
+# this sanctioned module may import sqlite3 or write SQL, so the primitives live
+# here and the filesystem orchestration (staging, copytree, promote, rollback)
+# lives in ``server.services.data_folder_move``. Both helpers are module-level
+# because the move must work on the live file from outside any one store
+# instance.
+
+
+class DatabaseCopyError(RuntimeError):
+    """A database could not be checkpointed or its copy verified."""
+
+
+def checkpoint_and_table_counts(db_path: str | Path) -> dict[str, int]:
+    """Flush the WAL and return the per-table row counts of a database.
+
+    The checkpoint (``PRAGMA wal_checkpoint(TRUNCATE)``) is the ONLY write this
+    function performs: it moves committed-but-unflushed rows into the main
+    database file and truncates the WAL, so a single copy of that file is
+    complete (a just-written row cannot be left behind). ``PRAGMA
+    integrity_check`` then proves the source is structurally sound.
+
+    When another connection still holds the WAL the checkpoint cannot complete
+    (``busy`` non-zero), so this raises instead of returning counts for a file
+    that would be copied incomplete. The database is opened read-write for the
+    checkpoint; no row is inserted, updated or deleted.
+    """
+    conn = sqlite3.connect(str(db_path))
+    try:
+        row = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if row is not None and row[0]:
+            raise DatabaseCopyError(
+                "The WAL could not be checkpointed: another connection is "
+                "still using the database."
+            )
+        integrity = conn.execute("PRAGMA integrity_check").fetchall()
+        if integrity != [("ok",)]:
+            raise DatabaseCopyError(
+                "The database failed PRAGMA integrity_check."
+            )
+        return _data_table_counts(conn)
+    except DatabaseCopyError:
+        raise
+    except sqlite3.Error as exc:
+        raise DatabaseCopyError(
+            f"The database could not be prepared for copying: {exc}"
+        ) from exc
+    finally:
+        conn.close()
+
+
+def verify_database_copy(
+    source_counts: dict[str, int], db_path: str | Path
+) -> dict[str, int]:
+    """Open a copied database read-only and prove it matches *source_counts*.
+
+    Verification NEVER writes: the copy is opened with the read-only URI mode
+    and only ``PRAGMA integrity_check`` and ``COUNT(*)`` reads run. It returns
+    the copy's per-table row counts, raising when the file is not intact or its
+    counts differ from the ones the source reported, so a caller never switches
+    to a bad copy.
+    """
+    conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        integrity = conn.execute("PRAGMA integrity_check").fetchall()
+        if integrity != [("ok",)]:
+            raise DatabaseCopyError(
+                "The copied database failed PRAGMA integrity_check."
+            )
+        destination_counts = _data_table_counts(conn)
+    except DatabaseCopyError:
+        raise
+    except sqlite3.Error as exc:
+        raise DatabaseCopyError(
+            f"The copied database could not be verified: {exc}"
+        ) from exc
+    finally:
+        conn.close()
+
+    if destination_counts != source_counts:
+        raise DatabaseCopyError(
+            "The copy does not match the source: per-table row counts differ."
+        )
+    return destination_counts
+
+
+def _data_table_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Row count of every real table, discovered from ``sqlite_master``.
+
+    A table added by a future migration is verified without editing a list
+    here. Internal ``sqlite_*`` tables are skipped: they are not data and their
+    layout is not ours to compare.
+    """
+    names = [
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+    ]
+    counts: dict[str, int] = {}
+    for name in names:
+        quoted = '"' + name.replace('"', '""') + '"'
+        counts[name] = conn.execute(
+            f"SELECT COUNT(*) FROM {quoted}"
+        ).fetchone()[0]
+    return counts
