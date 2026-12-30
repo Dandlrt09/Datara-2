@@ -7,6 +7,20 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.13] - 2026-12-30
+
+Los dos defectos que salieron de validar la 0.2.12 a mano.
+
+### Fixed
+
+- «Descargar» en la lista de Archivos no hacía nada en la app de escritorio: el enlace directo al
+  archivo lo descarga el navegador, y la ventana de la app no. Ahora la app baja el archivo y lo
+  guarda con el diálogo del sistema, dice dónde lo dejó, y avisa cuando no pudo guardarlo. En el
+  navegador sigue funcionando igual que antes.
+- El ejecutable se veía con el icono por defecto de Windows en la barra de tareas, el alt-tab y el
+  explorador de archivos, porque el empaquetado no declaraba ningún icono. Ahora lleva la marca de
+  Datara en siete tamaños, de 16 a 256 px: uno por cada lugar donde Windows la dibuja.
+
 ## [0.2.12] - 2026-12-30
 
 La app prometía que la carpeta de datos se cambia desde Ajustes, y en Ajustes no había nada.
