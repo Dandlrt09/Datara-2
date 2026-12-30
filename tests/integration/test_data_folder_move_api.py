@@ -79,10 +79,76 @@ def _seed_install(folder: Path, *, upload: bytes = b"a,b\n1,2\n") -> None:
 
 
 def _source_rows(source: Path, query: str) -> list[tuple]:
-    """Read the old install directly to prove it stayed usable after a failure."""
+    """Read a database file directly to prove what a move did or did not do."""
     conn = sqlite3.connect(str(source / "datara.db"))
     try:
         return conn.execute(query).fetchall()
+    finally:
+        conn.close()
+
+
+def _db_rows(db_file: Path, query: str) -> list[tuple]:
+    """Read an explicit database FILE (unlike ``_source_rows``, which takes a folder)."""
+    conn = sqlite3.connect(str(db_file))
+    try:
+        return conn.execute(query).fetchall()
+    finally:
+        conn.close()
+
+
+def _add_seed_file(
+    folder: Path, *, rel: str, create_bytes: bool = True
+) -> Path:
+    """Seed one user/session/``files`` row and (optionally) its upload bytes.
+
+    The row's stored path is absolute, exactly as the upload handler writes it,
+    so the move has something real to rewrite.
+    """
+    target = folder / "uploads" / rel
+    if create_bytes:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"name,age\nAlice,30\n")
+    conn = sqlite3.connect(str(folder / "datara.db"))
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute(
+            "INSERT INTO users (id, email, password_hash) "
+            "VALUES (1, 'seed@datara.local', 'x')"
+        )
+        conn.execute(
+            "INSERT INTO chat_sessions (id, user_id) VALUES ('ses_seed', 1)"
+        )
+        conn.execute(
+            "INSERT INTO files "
+            "(user_id, chat_session, filename, storage_path, size_bytes, format) "
+            "VALUES (1, 'ses_seed', 'data.csv', ?, 18, 'csv')",
+            (str(target),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return target
+
+
+def _insert_file_row(db_file: Path, storage_path: str) -> None:
+    """Insert one ``files`` row (and its parents) into a migrated database."""
+    conn = sqlite3.connect(str(db_file))
+    try:
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute(
+            "INSERT INTO users (id, email, password_hash) "
+            "VALUES (1, 'stale@datara.local', 'x')"
+        )
+        conn.execute(
+            "INSERT INTO chat_sessions (id, user_id) VALUES ('ses_seed', 1)"
+        )
+        conn.execute(
+            "INSERT INTO files "
+            "(user_id, chat_session, filename, storage_path, size_bytes, format) "
+            "VALUES (1, 'ses_seed', 'data.csv', ?, 18, 'csv')",
+            (storage_path,),
+        )
+        conn.commit()
     finally:
         conn.close()
 
@@ -232,6 +298,121 @@ class TestMoveDataFolder:
         assert db_path.read_data_location() == source
         assert _source_rows(source, "SELECT COUNT(*) FROM migrations")[0][0] > 0
         assert not (destination / "datara.db").exists()
+
+
+class TestMoveRewritesFilePaths:
+    def test_move_rewrites_rows_onto_the_destination_uploads(
+        self, client, tmp_path
+    ):
+        """S1/S2: the moved copy points at the new uploads; the source does not."""
+        source = tmp_path / "source"
+        _seed_install(source)
+        original = _add_seed_file(source, rel="1/ses_seed/data.csv")
+        db_path.write_data_location(source)
+        destination = tmp_path / "destination"
+
+        response = client.post(
+            "/api/data-folder/move", json={"path": str(destination)}
+        )
+
+        assert response.status_code == 200, response.text
+        moved = destination / "uploads" / "1" / "ses_seed" / "data.csv"
+        assert _source_rows(
+            destination, "SELECT storage_path FROM files"
+        ) == [(str(moved),)]
+        assert moved.read_bytes() == b"name,age\nAlice,30\n"
+        # S2: the source stays the backup with its ORIGINAL path.
+        assert _source_rows(source, "SELECT storage_path FROM files") == [
+            (str(original),)
+        ]
+
+    def test_move_carries_a_row_whose_bytes_were_already_missing(
+        self, client, tmp_path
+    ):
+        """S3/S8: a hole the install already had must not block the switch.
+
+        The row's bytes were gone before the move, so the download guard was
+        already answering 404 for it: moving the folder cannot repair that, and
+        blocking on it would leave the analyst with a data folder that can
+        never move again. The row travels with the install; the move itself
+        still aborts when it would create a hole (covered at unit level by the
+        injected-promotion-loss test).
+        """
+        source = tmp_path / "source"
+        _seed_install(source)
+        _add_seed_file(
+            source, rel="1/ses_seed/missing.csv", create_bytes=False
+        )
+        db_path.write_data_location(source)
+        destination = tmp_path / "destination"
+
+        response = client.post(
+            "/api/data-folder/move", json={"path": str(destination)}
+        )
+
+        assert response.status_code == 200, response.text
+        assert db_path.read_data_location() == destination
+        assert (destination / "datara.db").exists()
+        assert _source_rows(
+            destination, "SELECT storage_path FROM files"
+        ) == [(str(destination / "uploads" / "1" / "ses_seed" / "missing.csv"),)]
+
+
+class TestStartupReanchor:
+    def test_boot_reanchors_a_moved_install_and_is_idempotent(
+        self, tmp_path, monkeypatch
+    ):
+        """S4/S6: a stale row is re-anchored at boot; a second boot is a no-op."""
+        data = tmp_path / "data"
+        data.mkdir()
+        db_file = data / "datara.db"
+        uploads = data / "uploads"
+        target = uploads / "1" / "ses_seed" / "data.csv"
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b"name,age\nAlice,30\n")
+        monkeypatch.setenv("DATARA_DB_PATH", str(db_file))
+        monkeypatch.setenv("DATARA_UPLOADS_DIR", str(uploads))
+        apply_migrations(str(db_file))
+        stale = str(tmp_path / "old" / "uploads" / "1" / "ses_seed" / "data.csv")
+        _insert_file_row(db_file, stale)
+
+        from server.api.main import app
+
+        for _ in range(2):
+            with TestClient(app):
+                pass
+
+        assert _db_rows(db_file, "SELECT storage_path FROM files") == [
+            (str(target),)
+        ]
+        assert target.read_bytes() == b"name,age\nAlice,30\n"
+
+    def test_boot_leaves_a_row_alone_when_the_target_is_missing(
+        self, tmp_path, monkeypatch
+    ):
+        """S4/D3: with no target on disk the row is untouched and nothing is created."""
+        data = tmp_path / "data"
+        data.mkdir()
+        db_file = data / "datara.db"
+        uploads = data / "uploads"
+        uploads.mkdir()
+        monkeypatch.setenv("DATARA_DB_PATH", str(db_file))
+        monkeypatch.setenv("DATARA_UPLOADS_DIR", str(uploads))
+        apply_migrations(str(db_file))
+        stale = str(
+            tmp_path / "old" / "uploads" / "1" / "ses_seed" / "missing.csv"
+        )
+        _insert_file_row(db_file, stale)
+
+        from server.api.main import app
+
+        with TestClient(app):
+            pass
+
+        assert _db_rows(db_file, "SELECT storage_path FROM files") == [
+            (stale,)
+        ]
+        assert list(uploads.rglob("missing.csv")) == []
 
 
 class TestMoveCarriesUnflushedRows:
