@@ -7,6 +7,24 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.14] - 2026-12-30
+
+Un defecto de la mudanza de carpeta de datos: los archivos que existían antes de moverla quedaban
+fuera del alcance de la app.
+
+### Fixed
+
+- Después de cambiar la carpeta de datos, descargar un archivo respondía «no encontrado», y leer las
+  hojas de un xlsx, generar el perfil de nuevo o exportar fallaban igual: la base guardaba la ruta
+  absoluta de cada archivo y la mudanza la copiaba sin actualizarla, así que seguía apuntando a la
+  carpeta anterior. Ahora la mudanza reescribe esas rutas y, antes de cambiar el puntero, comprueba
+  que todo archivo que la app podía servir siga siendo alcanzable; si alguno se fuera a perder, la
+  mudanza se cancela y no se toca nada. Una fila cuyos bytes ya faltaban antes se lleva con la
+  instalación, para que un archivo viejo roto no impida mover la carpeta para siempre.
+- Las instalaciones que ya se movieron con esa falla se reparan solas al abrir la app: una ruta que
+  apunta a la carpeta vieja se reancla a la nueva cuando el archivo está ahí. No se borra, mueve ni
+  copia ningún archivo.
+
 ## [0.2.13] - 2026-12-30
 
 Los dos defectos que salieron de validar la 0.2.12 a mano.
