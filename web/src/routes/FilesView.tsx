@@ -17,6 +17,7 @@ import { ProfileTable } from "../components/ProfileTable";
 import { FilePrivacySelect } from "../components/PrivacySelect";
 import { SelectFrame } from "../components/SelectFrame";
 import { UPLOAD_ACCEPT_MAP } from "../lib/uploadFormats";
+import { hasDesktopSaveShell, saveDownload } from "../lib/downloadSurface";
 import { usePreferences, formatNumber } from "../lib/preferences";
 
 /** Bytes → the per-file cap as the operator set it, in the unit that reads best.
@@ -686,6 +687,11 @@ function FileRow({
   const renameFile = useRenameFile();
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  // H18: where the download landed, or that it did not. A plain tab never sets
+  // it: there the anchor navigates, exactly as it shipped before.
+  const [downloadMessage, setDownloadMessage] = useState<
+    { kind: "saved"; path: string } | { kind: "failed" } | null
+  >(null);
 
   const startRename = () => {
     setRenameValue(file.filename);
@@ -707,6 +713,41 @@ function FileRow({
       { onSuccess: () => cancelRename() },
     );
   };
+
+  /** Download this file (H18).
+   *
+   * Inside the desktop window a plain anchor to the endpoint navigates to a
+   * `Content-Disposition: attachment` response, and the shell downloads
+   * nothing: the bytes have to be fetched and handed to the save dialog. A
+   * plain tab keeps the anchor's own navigation, so this path is only taken
+   * when the shell can write bytes. */
+  async function handleDownload() {
+    setDownloadMessage(null);
+    try {
+      const result = await saveDownload(
+        file.filename,
+        async () => {
+          const response = await fetch(`/api/files/${file.id}/download`, {
+            credentials: "same-origin",
+          });
+          if (!response.ok) {
+            throw new Error(`download_failed_${response.status}`);
+          }
+          return await response.blob();
+        },
+        () => {
+          window.location.assign(`/api/files/${file.id}/download`);
+        },
+      );
+      if (result.status === "saved") {
+        setDownloadMessage({ kind: "saved", path: result.path });
+      } else if (result.status === "failed") {
+        setDownloadMessage({ kind: "failed" });
+      }
+    } catch {
+      setDownloadMessage({ kind: "failed" });
+    }
+  }
 
   return (
     <tr>
@@ -809,6 +850,13 @@ function FileRow({
             className="d-actions-link d-lane-download"
             href={`/api/files/${file.id}/download`}
             download={file.filename}
+            onClick={(event) => {
+              // A plain tab keeps the anchor: same-origin cookie, attachment
+              // response. Only the desktop shell needs the bytes in hand.
+              if (!hasDesktopSaveShell()) return;
+              event.preventDefault();
+              void handleDownload();
+            }}
           >
             Descargar
           </a>
@@ -872,6 +920,16 @@ function FileRow({
             </div>
           )}
         </div>
+        {downloadMessage !== null &&
+          (downloadMessage.kind === "saved" ? (
+            <p className="d-status" role="status">
+              {`Guardado en ${downloadMessage.path}`}
+            </p>
+          ) : (
+            <p className="d-alert d-alert-error" role="alert">
+              No se pudo guardar el archivo. Prueba de nuevo.
+            </p>
+          ))}
       </td>
     </tr>
   );

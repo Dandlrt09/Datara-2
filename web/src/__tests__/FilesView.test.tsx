@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, fireEvent, within } from "@testing-library/react";
+import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import FilesView from "../routes/FilesView";
 import { ApiError } from "../lib/api";
@@ -1002,6 +1002,65 @@ describe("FilesView", () => {
 
     expect(link.getAttribute("href")).toBe("/api/files/42/download");
     expect(link.getAttribute("download")).toBe("sales.csv");
+  });
+
+  it("saves through the desktop shell instead of navigating when the shell can write bytes", async () => {
+    // H18: inside the pywebview window a navigation to the endpoint downloads
+    // nothing, so the row has to fetch the bytes and hand them to the dialog.
+    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
+    const save = vi.fn(async (_name: string, _data: string) => ({
+      status: "saved",
+      path: "/home/ana/sales.csv",
+    }));
+    const shellWindow = window as unknown as {
+      pywebview?: { api?: { save_file_bytes?: unknown } };
+    };
+    shellWindow.pywebview = { api: { save_file_bytes: save } };
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob([new Uint8Array([1, 2, 3])]),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      renderWithProviders(<FilesView />);
+      fireEvent.click(screen.getByRole("link", { name: "Descargar" }));
+
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+      expect(fetchMock).toHaveBeenCalledWith("/api/files/42/download", {
+        credentials: "same-origin",
+      });
+      expect(save.mock.calls[0][0]).toBe("sales.csv");
+      await screen.findByText(/\/home\/ana\/sales\.csv/);
+    } finally {
+      delete shellWindow.pywebview;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says the save failed when the shell is there and the bytes never arrive", async () => {
+    useFilesMock.mockReturnValue(listResult({ data: [sessionFile] }));
+    const save = vi.fn(async () => ({ status: "saved", path: "/tmp/x.csv" }));
+    const shellWindow = window as unknown as {
+      pywebview?: { api?: { save_file_bytes?: unknown } };
+    };
+    shellWindow.pywebview = { api: { save_file_bytes: save } };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ ok: false, status: 404, blob: async () => new Blob([]) })),
+    );
+
+    try {
+      renderWithProviders(<FilesView />);
+      fireEvent.click(screen.getByRole("link", { name: "Descargar" }));
+
+      await screen.findByText("No se pudo guardar el archivo. Prueba de nuevo.");
+      expect(save).not.toHaveBeenCalled();
+    } finally {
+      delete shellWindow.pywebview;
+      vi.unstubAllGlobals();
+    }
   });
 
   it("formats the Rows and Size cells with Spanish separators", () => {
