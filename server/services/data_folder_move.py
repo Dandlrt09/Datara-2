@@ -13,6 +13,14 @@ the sanctioned store boundary, so no ``sqlite3`` import or SQL literal lives
 here. A copy lands in a hidden staging folder inside the destination and is
 promoted (renamed) into place only after it verifies, so a failure never leaves
 a destination that looks like a real install.
+
+``files.storage_path`` holds an ABSOLUTE path, so a moved copy would keep
+pointing at the folder it came from. The move rewrites those paths on the
+staging copy -- mapping the source uploads prefix onto the destination one --
+and then proves every row resolves to a real file in the destination before it
+returns (rutas-movidas S1-S3). A single row that cannot resolve aborts the move
+and leaves the pointer untouched, rather than leaving a download button that
+answers 404.
 """
 
 from __future__ import annotations
@@ -27,6 +35,8 @@ from pathlib import Path
 from server.services.sqlite_store import (
     DatabaseCopyError,
     checkpoint_and_table_counts,
+    read_file_storage_paths,
+    rewrite_upload_paths,
     verify_database_copy,
 )
 
@@ -76,8 +86,18 @@ def move_data_folder(source: Path, destination: Path) -> MoveOutcome:
     promoted: list[Path] = []
     try:
         _copy_items(source, staging)
+        carried = _already_unservable(
+            staging / DB_FILENAME, source / UPLOADS_DIRNAME
+        )
+        _rewrite_upload_paths(staging / DB_FILENAME, source, destination)
         verified = _verify_copy(source_counts, staging / DB_FILENAME)
         promoted = _promote(staging, destination)
+        _verify_file_paths(destination / DB_FILENAME, destination, carried)
+        if carried:
+            logger.info(
+                "Moved %d file row(s) whose bytes were already unreachable",
+                len(carried),
+            )
     except BaseException:
         for item in reversed(promoted):
             _remove_path(item)
@@ -101,6 +121,91 @@ def _checkpoint_source_counts(db_path: Path) -> dict[str, int]:
         raise DataFolderMoveError(
             f"No se pudo preparar la base de datos para copiarla: {exc}"
         ) from exc
+
+
+def _rewrite_upload_paths(
+    destination_db: Path, source: Path, destination: Path
+) -> int:
+    """Re-anchor the copy's file rows onto the destination uploads (D1/D4).
+
+    Runs on the staging database, before the pointer exists, so a failure
+    leaves the live database exactly as it was (S2). Returns how many rows were
+    rewritten. The prefix mapped is ``<source>/uploads`` ->
+    ``<destination>/uploads``, never a loose text replacement.
+    """
+    try:
+        return rewrite_upload_paths(
+            destination_db,
+            source / UPLOADS_DIRNAME,
+            destination / UPLOADS_DIRNAME,
+        )
+    except DatabaseCopyError as exc:
+        raise DataFolderMoveError(
+            f"No se pudieron reescribir las rutas de los archivos: {exc}"
+        ) from exc
+
+
+def _already_unservable(staged_db: Path, source_uploads: Path) -> set[int]:
+    """Rows this install could not serve BEFORE the move (S3, refined).
+
+    The staged copy still carries the source paths, so this is the one moment
+    that can tell a hole the install already had from one the move would
+    create. A row counts as pre-existing when the download guard would already
+    have rejected it: its bytes are not inside the source uploads folder, or
+    the file is gone. ``files.storage_path`` can point at a file that no longer
+    exists (the download handler itself checks ``os.path.exists`` first), and
+    moving a folder cannot repair that: blocking on it would leave the analyst
+    with a data folder that can never be moved again.
+    """
+    upload_root = source_uploads.resolve()
+    try:
+        rows = read_file_storage_paths(staged_db)
+    except DatabaseCopyError as exc:
+        raise DataFolderMoveError(
+            f"No se pudieron leer las rutas de los archivos: {exc}"
+        ) from exc
+    carried: set[int] = set()
+    for file_id, stored in rows:
+        if not stored:
+            carried.add(file_id)
+            continue
+        resolved = Path(stored).resolve()
+        if not (resolved.is_relative_to(upload_root) and resolved.is_file()):
+            carried.add(file_id)
+    return carried
+
+
+def _verify_file_paths(
+    destination_db: Path, destination: Path, carried: frozenset[int] | set[int] = frozenset()
+) -> None:
+    """Prove every ``files`` row resolves to a file in the destination (S3).
+
+    Runs after promotion, when the rewritten paths are where they will stay: a
+    row that WAS servable before the move and does not resolve now aborts it,
+    so a moved install can never create a download that answers 404. Rows in
+    *carried* were already unreachable before the move (see
+    :func:`_already_unservable`) and travel with the install unchanged. The
+    caller rolls the promoted copy back and never writes the pointer.
+    """
+    uploads_root = (destination / UPLOADS_DIRNAME).resolve()
+    try:
+        rows = read_file_storage_paths(destination_db)
+    except DatabaseCopyError as exc:
+        raise DataFolderMoveError(
+            f"No se pudieron verificar las rutas de los archivos: {exc}"
+        ) from exc
+    for file_id, stored in rows:
+        if file_id in carried:
+            continue
+        if stored:
+            resolved = Path(stored).resolve()
+            if resolved.is_relative_to(uploads_root) and resolved.is_file():
+                continue
+        shown = stored or "(vacía)"
+        raise DataFolderMoveError(
+            "La mudanza se canceló: la ruta del archivo "
+            f"#{file_id} no existe en la carpeta nueva ({shown})."
+        )
 
 
 def _verify_copy(

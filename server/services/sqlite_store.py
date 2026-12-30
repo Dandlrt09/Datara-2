@@ -11,6 +11,7 @@ import logging
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -1978,7 +1979,26 @@ class SqliteStore:
 
 
 class DatabaseCopyError(RuntimeError):
-    """A database could not be checkpointed or its copy verified."""
+    """A database could not be checkpointed, verified or path-repaired."""
+
+
+@dataclass(frozen=True)
+class ReanchorResult:
+    """What the startup path repair did to the ``files`` rows.
+
+    ``reanchored`` counts rows whose stored path was rewritten to an existing
+    file under the current uploads folder; ``left_alone`` counts rows that could
+    not be repaired because their target does not exist (D3), so the log can
+    report both without inventing a verdict.
+    """
+
+    reanchored: int
+    left_alone: int
+
+
+# Directory name (under the data folder) that holds uploaded files; the moved
+# install's stale paths carry it as a component before ``<user>/<session>``.
+_UPLOADS_DIRNAME = "uploads"
 
 
 def checkpoint_and_table_counts(db_path: str | Path) -> dict[str, int]:
@@ -2075,3 +2095,169 @@ def _data_table_counts(conn: sqlite3.Connection) -> dict[str, int]:
             f"SELECT COUNT(*) FROM {quoted}"
         ).fetchone()[0]
     return counts
+
+
+def rewrite_upload_paths(
+    db_path: str | Path,
+    source_uploads: str | Path,
+    destination_uploads: str | Path,
+) -> int:
+    """Swap one uploads prefix for another in ``files.storage_path`` (D4).
+
+    A row is rewritten only when its stored path is *inside* ``source_uploads``;
+    the source prefix is replaced by ``destination_uploads`` and the rest of the
+    path is kept component by component. That is prefix mapping, not a loose
+    text replacement: a sibling like ``uploads-backup`` or a path that merely
+    contains the folder's name is never touched.
+
+    The move calls this on its STAGING copy, never the live database (D1), so a
+    failure here cannot leave the running install with paths that do not match
+    its folder. Returns the number of rows rewritten; a database without a
+    ``files`` table (migration 0001 never applied) is a no-op.
+    """
+    conn = sqlite3.connect(str(db_path))
+    try:
+        if not _table_exists(conn, "files"):
+            return 0
+        source = Path(source_uploads)
+        destination = Path(destination_uploads)
+        updates: list[tuple[str, int]] = []
+        for file_id, stored in conn.execute(
+            "SELECT id, storage_path FROM files"
+        ):
+            if not stored:
+                continue
+            try:
+                tail = Path(stored).relative_to(source)
+            except ValueError:
+                continue
+            updates.append((str(destination / tail), file_id))
+        if updates:
+            conn.executemany(
+                "UPDATE files SET storage_path = ? WHERE id = ?", updates
+            )
+            conn.commit()
+        return len(updates)
+    except sqlite3.Error as exc:
+        raise DatabaseCopyError(
+            f"The copied file paths could not be rewritten: {exc}"
+        ) from exc
+    finally:
+        conn.close()
+
+
+def read_file_storage_paths(db_path: str | Path) -> list[tuple[int, str]]:
+    """Return every ``files`` row as ``(id, storage_path)``, read-only.
+
+    Used by the pre-pointer check (S3): after the rewrite ran on the staging
+    copy, each stored path says where the file must be once the copy is
+    promoted, so the caller can prove they all exist before the switch.
+    """
+    conn = sqlite3.connect(
+        f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True
+    )
+    try:
+        rows = conn.execute(
+            "SELECT id, storage_path FROM files ORDER BY id"
+        ).fetchall()
+        return [(row[0], row[1] or "") for row in rows]
+    except sqlite3.Error as exc:
+        raise DatabaseCopyError(
+            f"The copied database's file paths could not be read: {exc}"
+        ) from exc
+    finally:
+        conn.close()
+
+
+def reanchor_file_paths(
+    db_path: str | Path, uploads_dir: str | Path
+) -> ReanchorResult:
+    """Re-anchor file rows left pointing at a folder this install no longer uses.
+
+    Startup repair for an install moved while the old bug existed (S4). For
+    each ``files`` row whose stored path is OUTSIDE ``uploads_dir``, the
+    ``uploads/<user>/<session>/<file>`` tail is resolved against the current
+    uploads folder, and the row is rewritten only when that target EXISTS (D3).
+    The tail is searched from the end backwards, so a folder (or file) named
+    ``uploads`` above the real one cannot mislead it; a row whose target is
+    missing -- or whose stored path carries no ``uploads`` segment -- is left
+    exactly as it is and counted in ``left_alone``.
+
+    Nothing is deleted, moved or copied (S5): the only change is the stored
+    string. A row already inside ``uploads_dir`` is healthy and untouched.
+    Idempotent: on a second run every repaired row is already inside the
+    current uploads folder, so no row is rewritten again.
+    """
+    conn = sqlite3.connect(str(db_path))
+    try:
+        if not _table_exists(conn, "files"):
+            return ReanchorResult(reanchored=0, left_alone=0)
+        current = Path(uploads_dir)
+        updates: list[tuple[str, int]] = []
+        left_alone = 0
+        for file_id, stored in conn.execute(
+            "SELECT id, storage_path FROM files ORDER BY id"
+        ):
+            if not stored:
+                left_alone += 1
+                continue
+            stored_path = Path(stored)
+            if _is_within(stored_path, current):
+                continue
+            candidate = _existing_upload_target(stored_path, current)
+            if candidate is None:
+                left_alone += 1
+                continue
+            updates.append((str(candidate), file_id))
+        if updates:
+            conn.executemany(
+                "UPDATE files SET storage_path = ? WHERE id = ?", updates
+            )
+            conn.commit()
+        return ReanchorResult(
+            reanchored=len(updates), left_alone=left_alone
+        )
+    except sqlite3.Error as exc:
+        raise DatabaseCopyError(
+            f"The file paths could not be re-anchored: {exc}"
+        ) from exc
+    finally:
+        conn.close()
+
+
+def _existing_upload_target(stored: Path, current: Path) -> Path | None:
+    """The existing file under *current* a stale stored path points at, if any.
+
+    Tries each ``uploads`` component from the end backwards and returns the
+    first candidate that is a real file. Returns ``None`` when no candidate
+    exists: the repair never invents a path (D3).
+    """
+    parts = stored.parts
+    for index in range(len(parts) - 1, -1, -1):
+        if parts[index] != _UPLOADS_DIRNAME:
+            continue
+        tail = Path(*parts[index + 1:])
+        if not tail.parts:
+            continue
+        candidate = current / tail
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _is_within(path: Path, folder: Path) -> bool:
+    """Whether *path* resolves inside *folder* (component-wise, not textual)."""
+    try:
+        path.resolve().relative_to(folder.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
+    """Whether a real table named *name* exists in this database."""
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (name,),
+    ).fetchone()
+    return row is not None

@@ -5,11 +5,13 @@ application in the `migrations` table. Called on server startup.
 """
 
 import logging
+import os
 import sqlite3
 from pathlib import Path
 
 from server.db_path import resolve_db_path
-from server.resources import resource_path
+from server.resources import default_uploads_dir, resource_path
+from server.services.sqlite_store import reanchor_file_paths
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +144,11 @@ def apply_migrations(db_path: str) -> None:
     Creates the database file and parent directories if they don't exist.
     The path is resolved through ``resolve_db_path`` so the migration runner
     and the encryption key file agree on the database directory.
+
+    After the schema is current, it also runs the idempotent file-path repair
+    (rutas-movidas S4/S5): an install that was moved while the old bug left
+    ``files.storage_path`` pointing at the previous folder gets its rows
+    re-anchored onto the current uploads folder. Nothing is deleted or copied.
     """
     db_path_obj = Path(resolve_db_path(db_path))
     db_path_obj.parent.mkdir(parents=True, exist_ok=True)
@@ -153,3 +160,22 @@ def apply_migrations(db_path: str) -> None:
         run_pending_migrations(conn)
     finally:
         conn.close()
+
+    # The repair resolves the uploads folder exactly as the files router does
+    # (``DATARA_UPLOADS_DIR`` wins, else the OS-aware default), so it can never
+    # re-anchor a row to a folder the download guard would reject. A failure
+    # here is logged, never fatal: an install that boots with stale paths is
+    # worse than one that boots and tries again on the next startup.
+    try:
+        uploads_dir = os.environ.get("DATARA_UPLOADS_DIR") or str(
+            default_uploads_dir()
+        )
+        result = reanchor_file_paths(db_path_obj, uploads_dir)
+        if result.reanchored:
+            logger.info(
+                "Re-anchored %d file path(s) to the current uploads folder (%s)",
+                result.reanchored,
+                uploads_dir,
+            )
+    except Exception:
+        logger.exception("Startup file-path re-anchor failed")
