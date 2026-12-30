@@ -7,6 +7,26 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [0.2.12] - 2026-12-30
+
+La app prometía que la carpeta de datos se cambia desde Ajustes, y en Ajustes no había nada.
+Ahora la sección existe, y mover los datos no es un cambio de puntero a ciegas.
+
+### Added
+
+- Ajustes muestra la carpeta de datos en uso y permite elegir otra. Al mover, la app copia la base
+  (`datara.db`), su clave (`.secret_key`) y los archivos subidos; lo que acabas de escribir también
+  viaja, porque antes de copiar se vuelca lo que SQLite todavía tenía pendiente en su registro.
+- La copia se verifica antes de cambiar nada: la base nueva se abre, pasa `PRAGMA integrity_check`
+  y el conteo de filas coincide con el original. Si algo no cuadra, el puntero no se reescribe y
+  la app sigue abriendo la carpeta de antes.
+- La carpeta anterior no se borra ni se toca: queda como respaldo, y la pantalla dice dónde. Si el
+  destino ya contiene un `datara.db`, la operación se rechaza en vez de mezclar dos instalaciones.
+- El cambio surte efecto en el arranque siguiente, y la sección lo avisa con el botón para
+  reiniciar, en vez de dejar la duda de si ya está aplicado.
+- Si la sección no puede leer el estado de la carpeta, lo dice con un reintento en vez de callarse:
+  un servidor caído o una respuesta ilegible no se confunden con «no hay nada que mover».
+
 ## [0.2.11] - 2026-12-29
 
 Dos hallazgos de la validación manual de la 0.2.10, más un detalle visual del arranque.
