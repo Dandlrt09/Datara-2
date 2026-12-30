@@ -124,6 +124,12 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="datara",
+    # The taskbar, alt-tab and file explorer each ask for a different size, so
+    # this is a multi-resolution .ico (16-256 px) rasterized from the project's
+    # own brand mark, Logo_Datara/SVG/datara_isotipo_animado.svg. The asset
+    # lives in assets/ and PyInstaller anchors the relative path to this spec's
+    # directory, so the release workflow needs no extra flag or step.
+    icon="assets/datara.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
